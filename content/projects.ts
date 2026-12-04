@@ -73,4 +73,30 @@ export const PROJECTS: Project[] = [
       zh: "CLIProxyAPI 下游 API Key 计费与额度插件，可按 Key 限制金额、Token、请求次数和并发，支持美元与人民币定价、模型路由规则和管理页面。",
     },
   },
+  {
+    title: "SpeedyWeather.jl",
+    href: "https://github.com/SpeedyWeather/SpeedyWeather.jl",
+    tags: [
+      { en: "Contributor", zh: "贡献者" },
+      { en: "Climate Model", zh: "气候模式" },
+      { en: "Julia", zh: "Julia" },
+    ],
+    description: {
+      en: "A global atmospheric model for research and teaching, written in Julia. It supports barotropic, shallow-water and primitive equations on many grids, runs on GPUs, and is differentiable with Enzyme.jl.",
+      zh: "用 Julia 编写、面向科研与教学的全球大气模式，支持正压涡度、浅水和原始方程及多种网格，可在 GPU 上运行，并能借助 Enzyme.jl 自动微分。",
+    },
+  },
+  {
+    title: "xue",
+    href: "https://github.com/ringsaturn/xue",
+    tags: [
+      { en: "Contributor", zh: "贡献者" },
+      { en: "Weather Data", zh: "气象数据" },
+      { en: "Visualization", zh: "可视化" },
+    ],
+    description: {
+      en: "A browser viewer for live forecast models, radar and satellite data, served as static Zarr files from a CDN with no API server, decoded in WebAssembly and drawn with WebGL2.",
+      zh: "在浏览器中查看实时数值预报、雷达和卫星资料的开源项目，数据以静态 Zarr 文件经 CDN 发布、无需 API 服务器，由 WebAssembly 解码并用 WebGL2 绘制。",
+    },
+  },
 ]
