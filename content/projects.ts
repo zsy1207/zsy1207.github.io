@@ -9,19 +9,6 @@ export interface Project {
 
 export const PROJECTS: Project[] = [
   {
-    title: "FudanGraduateTeachingEvaluation",
-    href: "https://github.com/zsy1207/FudanGraduateTeachingEvaluation",
-    tags: [
-      { en: "Userscript", zh: "油猴脚本" },
-      { en: "Automation", zh: "自动化" },
-      { en: "Fudan", zh: "复旦" },
-    ],
-    description: {
-      en: 'A Tampermonkey script for Fudan graduate course evaluations. It can auto-fill "Strongly Agree" options across pending forms or complete the current evaluation form with a lightweight Chinese control panel.',
-      zh: "一个面向复旦研究生评教系统的油猴脚本，可以一键遍历未评教课程并自动勾选“完全同意”后提交，也支持单独填充当前评教表单。",
-    },
-  },
-  {
     title: "SpeedyWeather.jl",
     href: "https://github.com/SpeedyWeather/SpeedyWeather.jl",
     tags: [
@@ -97,6 +84,19 @@ export const PROJECTS: Project[] = [
     description: {
       en: "A CLIProxyAPI plugin for billing downstream API keys. It sets spending, token, request and concurrency limits per key, supports USD and CNY pricing, routes models to upstream credentials, and offers a management page.",
       zh: "CLIProxyAPI 下游 API Key 计费与额度插件，可按 Key 限制金额、Token、请求次数和并发，支持美元与人民币定价、模型路由规则和管理页面。",
+    },
+  },
+  {
+    title: "FudanGraduateTeachingEvaluation",
+    href: "https://github.com/zsy1207/FudanGraduateTeachingEvaluation",
+    tags: [
+      { en: "Userscript", zh: "油猴脚本" },
+      { en: "Automation", zh: "自动化" },
+      { en: "Fudan", zh: "复旦" },
+    ],
+    description: {
+      en: 'A Tampermonkey script for Fudan graduate course evaluations. It can auto-fill "Strongly Agree" options across pending forms or complete the current evaluation form with a lightweight Chinese control panel.',
+      zh: "一个面向复旦研究生评教系统的油猴脚本，可以一键遍历未评教课程并自动勾选“完全同意”后提交，也支持单独填充当前评教表单。",
     },
   },
 ]
