@@ -35,19 +35,6 @@ export const PROJECTS: Project[] = [
     },
   },
   {
-    title: "atmospheric-science-research",
-    href: "https://github.com/zsy1207/atmospheric-science-research",
-    tags: [
-      { en: "Codex Skill", zh: "Codex 技能" },
-      { en: "Research Workflow", zh: "科研工作流" },
-      { en: "Atmospheric Science", zh: "大气科学" },
-    ],
-    description: {
-      en: "A Codex skill focused on atmospheric and climate science workflows. It emphasizes project structure, strict data inspection, figure review loops, and publication-oriented research standards.",
-      zh: "一个面向大气与气候科学研究流程的 Codex skill，强调项目结构、数据前置检查、图件复核迭代，以及更接近论文产出的研究规范。",
-    },
-  },
-  {
     title: "PlaSiC",
     href: "https://github.com/sunmoumou1/PlaSiC",
     tags: [
@@ -58,6 +45,19 @@ export const PROJECTS: Project[] = [
     description: {
       en: "Planet Simulator in C: a fully coupled general circulation model in about 20,000 lines of C11, written to be understood, with a 400+ page textbook, CMIP-style experiments and a desktop interface.",
       zh: "Planet Simulator in C：用约两万行 C11 写成、以易读为目标的全耦合大气环流模式，配有 400 多页教程、CMIP 风格试验和桌面图形界面。",
+    },
+  },
+  {
+    title: "atmospheric-science-research",
+    href: "https://github.com/zsy1207/atmospheric-science-research",
+    tags: [
+      { en: "AI Agent Skill", zh: "AI Agent 技能" },
+      { en: "Research Workflow", zh: "科研工作流" },
+      { en: "Atmospheric Science", zh: "大气科学" },
+    ],
+    description: {
+      en: "An AI agent skill focused on atmospheric and climate science workflows. It emphasizes project structure, strict data inspection, figure review loops, and publication-oriented research standards.",
+      zh: "一个面向大气与气候科学研究流程的 AI Agent 技能，强调项目结构、数据前置检查、图件复核迭代，以及更接近论文产出的研究规范。",
     },
   },
   {
