@@ -48,6 +48,19 @@ export const PROJECTS: Project[] = [
     },
   },
   {
+    title: "Skyborn",
+    href: "https://github.com/skyborn-org/Skyborn",
+    tags: [
+      { en: "Contributor", zh: "贡献者" },
+      { en: "Atmospheric Science", zh: "大气科学" },
+      { en: "Python / Rust", zh: "Python / Rust" },
+    ],
+    description: {
+      en: "A Python toolkit for atmospheric science research backed by Rust kernels: trend tests, convective indices such as CAPE and GPI, regridding and gap filling, spherical harmonic transforms, filters and causality analysis.",
+      zh: "面向大气科学研究的 Python 工具包，底层由 Rust 内核加速，提供趋势检验、CAPE 与 GPI 等对流指数、插值与缺测填补、球谐变换、滤波和因果分析等功能。",
+    },
+  },
+  {
     title: "atmospheric-science-research",
     href: "https://github.com/zsy1207/atmospheric-science-research",
     tags: [
