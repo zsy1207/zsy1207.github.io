@@ -109,7 +109,7 @@ async function main() {
       const scale = canvas.width / canvas.clientWidth
       return [3, 6].map(y => canvas.getContext('2d').getImageData(canvas.width / 2, y * scale, 1, 1).data[3])
     })
-    assert.ok(apex > 0 && gap === 0, 'the globe outline is separated from the wind')
+    assert.ok(apex > 0 && apex <= 24 && gap === 0, 'the globe outline is faint and separated from the wind')
     pass('native 500 hPa wind renders inside a separate dotted outline')
 
     await page.keyboard.press('Tab')
@@ -281,6 +281,30 @@ async function main() {
       assert.ok(bounds && bounds.width >= 44 && bounds.height >= 44, `${name}: 44px touch target ${JSON.stringify(bounds)}`)
     }
     pass('mobile header controls provide at least 44px touch targets')
+    for (const language of ['en', 'zh-CN']) {
+      if (language === 'zh-CN') await touchPage.getByRole('button', { name: 'Switch to Chinese' }).click()
+      await expect(touchPage.locator('html')).toHaveAttribute('lang', language)
+      for (const width of [320, 375, 430]) {
+        await touchPage.setViewportSize({ width, height: 800 })
+        await assertNoNewMobileOverflow(touchPage, language)
+        await expect(touchPage.locator('.home-intro')).toHaveCSS('text-align', 'center')
+        const layout = await touchPage.evaluate(() => {
+          const title = document.querySelector('main h1')
+          const links = document.querySelector('main ul')
+          const wind = document.querySelector('canvas.weather-horizon').getBoundingClientRect()
+          return {
+            lines: Math.round(title.clientHeight / parseFloat(getComputedStyle(title).lineHeight)),
+            rows: new Set(Array.from(links.children, item => item.offsetTop)).size,
+            gap: wind.top - links.getBoundingClientRect().bottom,
+            overlap: wind.bottom - document.querySelector('footer').getBoundingClientRect().top,
+          }
+        })
+        assert.equal(layout.lines, 1, `${language} at ${width}px: name stays on one line`)
+        assert.equal(layout.rows, 2, `${language} at ${width}px: contact links use two rows`)
+        assert.ok(layout.gap >= 20 && layout.overlap <= 1, 'wind clears the links and footer text')
+      }
+    }
+    pass('mobile profiles are centered in both languages with room for the wind')
     await touchContext.close()
 
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })

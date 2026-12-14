@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { isForecast, projectPoint, sample, weatherAt } from "../lib/aifs"
+import { traceWind } from "../lib/horizon"
 import forecast from "../public/aifs.json"
 
 test("the forecast contains native 0.25-degree 500 hPa wind grids", () => {
@@ -40,5 +41,29 @@ test("native nodes and interpolation are continuous across the date line", () =>
     assert.equal(sample(field, -138, 21), field[field.length - 1])
     assert.equal(sample(field, 153.75, 50), null)
     assert.equal(sample(field, 180, 20.75), null)
+  }
+})
+
+test("calm air leaves no stationary wind pixels", () => {
+  assert.ok(isForecast(forecast))
+  const calm = { ...forecast, u: forecast.u.map(() => 0), v: forecast.v.map(() => 0) }
+  assert.equal(traceWind(calm, 375, 112).tracks.length, 0)
+})
+
+test("trails follow eastward flow, stay inside the rim and do not retrace occupied cells", () => {
+  assert.ok(isForecast(forecast))
+  const wind = { ...forecast, u: forecast.u.map(() => 120), v: forecast.v.map(() => 0) }
+  const { tracks, radius } = traceWind(wind, 390, 112)
+  assert.ok(tracks.length > 0)
+  const cells = new Set<number>()
+  for (const { path, rate } of tracks) {
+    assert.ok(rate > 0)
+    for (const [i, point] of path.entries()) {
+      assert.ok(point.x >= 0 && point.x < 390 && point.y < 112)
+      assert.ok(Math.hypot(point.x - 195, point.y - radius - 3) <= radius - 6)
+      assert.ok(i === 0 || point.x > path[i - 1].x)
+      assert.ok(!cells.has(point.index))
+      cells.add(point.index)
+    }
   }
 })

@@ -186,15 +186,27 @@ html[data-motion="reduced"] *::after {
   scroll-behavior: auto !important;
 }
 
+/* Reserve room for the globe in normal flow, even when the biography wraps. */
+main:has(.home-profile) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  padding-block: clamp(2rem, 14dvh - 3rem, 6rem) 2rem;
+}
+
+footer:has(.weather-horizon) {
+  --globe-height: clamp(7rem, 35dvh - 8rem, 18rem);
+  margin-top: var(--globe-height);
+}
+
 .weather-horizon {
   position: absolute;
-  z-index: -1;
-  inset: auto 0 0;
+  inset: auto 0 100%;
   width: 100%;
-  height: clamp(154px, calc(50dvh - 183px), 335px);
+  height: var(--globe-height);
   pointer-events: none;
   opacity: .76;
-  mask-image: linear-gradient(black calc(100% - 100px), rgb(0 0 0 / .12) calc(100% - 49px), transparent);
+  mask-image: linear-gradient(black 52%, rgb(0 0 0 / .76) 73%, transparent 98%);
 }
 
 .weather-credit {
@@ -204,15 +216,36 @@ html[data-motion="reduced"] *::after {
   color: hsl(var(--muted-foreground));
 }
 
-@media (max-width: 1023px) {
-  footer:has(.weather-horizon) { margin-top: 3rem; }
-  .weather-horizon { height: 175px; }
+.home-intro strong > a,
+.home-intro > span:first-child > strong,
+.home-intro:lang(zh-CN) a { white-space: nowrap; }
+.home-intro:lang(zh-CN) { word-break: keep-all; overflow-wrap: anywhere; }
+
+@media (min-width: 768px) {
+  .home-intro:lang(zh-CN) { text-wrap: balance; }
+  footer:has(.weather-horizon) .site-container {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    column-gap: 1rem;
+  }
+  footer:has(.weather-horizon) p:last-child { grid-column: 3; text-align: right; }
 }
 
 @media (max-width: 767px) {
-  footer:has(.weather-horizon) { margin-top: 4rem; }
-  .weather-horizon {
-    height: 224px;
-    mask-image: linear-gradient(black 30%, rgb(0 0 0 / .13) 53%, transparent);
+  main:has(.home-profile) { padding-block: 2.25rem 1.75rem; }
+  .home-intro { line-height: 1.62; }
+  .home-intro > span { display: block; text-wrap: balance; }
+  .home-intro > span + span { margin-top: .65rem; }
+  .home-intro:lang(zh-CN) { line-height: 1.8; }
+  footer:has(.weather-horizon) {
+    --globe-height: clamp(7rem, 28vw, 10rem);
   }
+  footer:has(.weather-horizon) .site-container {
+    flex-direction: column;
+    gap: .25rem;
+    padding-block: 1.25rem;
+    font-size: 13px;
+    text-align: center;
+  }
+  .weather-credit { order: 1; margin-top: .25rem; }
 }
