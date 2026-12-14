@@ -93,6 +93,17 @@ async function main() {
     }
 
     await page.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    await expect(page.locator('.weather-credit')).toContainText('500 hPa')
+    const peakWindAlpha = () => page.locator('canvas.weather-horizon').evaluate((canvas) => {
+      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
+      let peak = 0
+      for (let i = 3; i < pixels.length; i += 4) peak = Math.max(peak, pixels[i])
+      return peak
+    })
+    await expect.poll(peakWindAlpha).toBeGreaterThan(0)
+    assert.ok(await peakWindAlpha() <= 128, 'intersections respect the 50% opacity limit')
+    pass('500 hPa wind renders with bounded opacity')
+
     await page.keyboard.press('Tab')
     const skipLink = page.getByRole('link', { name: 'Skip to content', exact: true })
     await expect(skipLink).toBeFocused()

@@ -185,3 +185,34 @@ html[data-motion="reduced"] *::after {
   transition: none !important;
   scroll-behavior: auto !important;
 }
+
+.weather-horizon {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  width: 100%;
+  height: clamp(154px, calc(50dvh - 183px), 335px);
+  pointer-events: none;
+  opacity: .76;
+  mask-image: linear-gradient(black calc(100% - 100px), rgb(0 0 0 / .12) calc(100% - 49px), transparent);
+}
+
+.weather-credit {
+  font-size: 11px;
+  letter-spacing: .025em;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--muted-foreground));
+}
+
+@media (max-width: 1023px) {
+  footer:has(.weather-horizon) { margin-top: 3rem; }
+  .weather-horizon { height: 175px; }
+}
+
+@media (max-width: 767px) {
+  footer:has(.weather-horizon) { margin-top: 4rem; }
+  .weather-horizon {
+    height: 224px;
+    mask-image: linear-gradient(black 30%, rgb(0 0 0 / .13) 53%, transparent);
+  }
+}
