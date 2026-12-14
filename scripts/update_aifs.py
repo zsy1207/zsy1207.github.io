@@ -22,6 +22,9 @@ MIRRORS = (
 )
 LEVEL_HPA = 500
 FIELDS = {"u", "v"}
+STEP = 0.25
+WEST, EAST = 154, 222
+SOUTH, NORTH = 21, 62
 
 
 def decode(raw, key, run, valid):
@@ -31,7 +34,7 @@ def decode(raw, key, run, valid):
             "shortName": key, "units": "m s**-1", "gridType": "regular_ll",
             "typeOfLevel": "isobaricInhPa", "level": LEVEL_HPA,
             "Ni": 1440, "Nj": 721, "scanningMode": 0,
-            "iDirectionIncrementInDegrees": 0.25, "jDirectionIncrementInDegrees": 0.25,
+            "iDirectionIncrementInDegrees": STEP, "jDirectionIncrementInDegrees": STEP,
             "latitudeOfFirstGridPointInDegrees": 90,
             "longitudeOfFirstGridPointInDegrees": 180,
             "dataDate": int(run.strftime("%Y%m%d")), "dataTime": run.hour * 100,
@@ -44,8 +47,10 @@ def decode(raw, key, run, valid):
         grid = ec.codes_get_values(message).reshape(721, 1440)
     finally:
         ec.codes_release(message)
-    # 1 degree, north to south; rotate the first column from 180 to 0 degrees.
-    subset = np.roll(grid[:361:4, ::4], 180, axis=1)
+    # The source starts at 180°E. Wrap the crop across the date line without resampling.
+    rows = slice(round((90 - NORTH) / STEP), round((90 - SOUTH) / STEP) + 1)
+    columns = np.arange(round((WEST - 180) / STEP), round((EAST - 180) / STEP) + 1)
+    subset = grid[rows, columns % grid.shape[1]]
     if not np.isfinite(subset).all():
         raise ValueError(f"Non-finite values in {key}")
     return np.rint(subset * 10).astype(int).ravel().tolist()
@@ -75,8 +80,14 @@ def download(mirror, run, valid):
         fields[key] = decode(raw, key, run, valid)
     if fields.keys() != FIELDS:
         raise ValueError("Incomplete AIFS forecast")
-    return {"run": run.strftime("%Y-%m-%dT%H:00:00Z"), "valid": valid.strftime("%Y-%m-%dT%H:00:00Z"),
-            "levelHpa": LEVEL_HPA, "source": base + ".grib2", **fields}
+    return {
+        "run": run.strftime("%Y-%m-%dT%H:00:00Z"),
+        "valid": valid.strftime("%Y-%m-%dT%H:00:00Z"),
+        "levelHpa": LEVEL_HPA,
+        "source": base + ".grib2",
+        "grid": {"step": STEP, "west": WEST, "east": EAST, "south": SOUTH, "north": NORTH},
+        **fields,
+    }
 
 
 def main():

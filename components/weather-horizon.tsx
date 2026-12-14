@@ -91,7 +91,7 @@ export function WeatherHorizon() {
       <canvas aria-hidden="true" ref={ref} className="weather-horizon dark:invert" />
       {forecast && (
         <a className="weather-credit focus-ring" href="https://www.ecmwf.int/en/forecasts/datasets/open-data"
-          title={`ECMWF AIFS · Run ${formatTime(forecast.run)} · ${forecast.levelHpa} hPa wind · 1° grid · CC BY 4.0`}>
+          title={`ECMWF AIFS · Run ${formatTime(forecast.run)} · ${forecast.levelHpa} hPa wind · ${forecast.grid.step}° grid · CC BY 4.0`}>
           ECMWF AIFS · {forecast.levelHpa} hPa · <time dateTime={forecast.valid}>{formatTime(forecast.valid)}</time>
         </a>
       )}
