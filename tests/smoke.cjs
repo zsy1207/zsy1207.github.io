@@ -93,7 +93,7 @@ async function main() {
     }
 
     await page.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-    await expect(page.locator('.weather-credit')).toContainText('500 hPa')
+    await expect(page.locator('.weather-credit')).toContainText('500 hPa wind')
     await expect(page.locator('.weather-credit')).toHaveAttribute('title', /0\.25° grid/)
     const horizon = page.locator('canvas.weather-horizon')
     const peakWindAlpha = () => horizon.evaluate((canvas) => {
@@ -103,14 +103,17 @@ async function main() {
       for (let i = 3; i < pixels.length; i += 4) peak = Math.max(peak, pixels[i])
       return peak
     })
-    await expect.poll(peakWindAlpha).toBeGreaterThan(0)
+    await expect.poll(peakWindAlpha).toBeGreaterThan(90)
     assert.ok(await peakWindAlpha() <= 128, 'intersections respect the 50% opacity limit')
-    const [apex, gap] = await horizon.evaluate((canvas) => {
+    const [apex, gap, bottom] = await horizon.evaluate((canvas) => {
       const scale = canvas.width / canvas.clientWidth
-      return [3, 6].map(y => canvas.getContext('2d').getImageData(canvas.width / 2, y * scale, 1, 1).data[3])
+      return [3, 6, canvas.clientHeight - 3].map(y => canvas.getContext('2d').getImageData(canvas.width / 2, y * scale, 1, 1).data[3])
     })
-    assert.ok(apex > 0 && apex <= 24 && gap === 0, 'the globe outline is faint and separated from the wind')
-    pass('native 500 hPa wind renders inside a separate dotted outline')
+    assert.ok(apex > 0 && apex <= 24 && bottom > 0 && bottom <= 24 && gap === 0, 'both poles of the outline are faint and separated from the wind')
+    const globe = await horizon.boundingBox()
+    assert.ok(Math.abs(globe.width - globe.height) < 1 && globe.y + globe.height <= page.viewportSize().height)
+    await expect(horizon).toHaveCSS('background-image', /earth\.svg/)
+    pass('native 500 hPa wind renders on a complete globe with a faint dotted outline')
 
     await page.keyboard.press('Tab')
     const skipLink = page.getByRole('link', { name: 'Skip to content', exact: true })

@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["eccodes==2.50.1", "numpy==2.5.5"]
 # ///
-"""Refresh the home page's North Pacific 500 hPa wind field atomically."""
+"""Refresh the home page's 500 hPa wind field atomically."""
 
 from datetime import UTC, datetime, timedelta
 from http.client import HTTPException
@@ -23,8 +23,8 @@ MIRRORS = (
 LEVEL_HPA = 500
 FIELDS = {"u", "v"}
 STEP = 0.25
-WEST, EAST = 154, 222
-SOUTH, NORTH = 21, 62
+WEST, EAST = -180, 180 - STEP
+SOUTH, NORTH = -60, 90
 
 
 def decode(raw, key, run, valid):
@@ -47,10 +47,9 @@ def decode(raw, key, run, valid):
         grid = ec.codes_get_values(message).reshape(721, 1440)
     finally:
         ec.codes_release(message)
-    # The source starts at 180°E. Wrap the crop across the date line without resampling.
-    rows = slice(round((90 - NORTH) / STEP), round((90 - SOUTH) / STEP) + 1)
-    columns = np.arange(round((WEST - 180) / STEP), round((EAST - 180) / STEP) + 1)
-    subset = grid[rows, columns % grid.shape[1]]
+    # 180 E is the first column. Keep all longitudes, including the far side
+    # of the pole. Only rows below 60 S are always hidden from 30 N.
+    subset = grid[:round((NORTH - SOUTH) / STEP) + 1]
     if not np.isfinite(subset).all():
         raise ValueError(f"Non-finite values in {key}")
     return np.rint(subset * 10).astype(int).ravel().tolist()

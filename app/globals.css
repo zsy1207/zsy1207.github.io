@@ -191,25 +191,29 @@ main:has(.home-profile) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  padding-block: clamp(2rem, 14dvh - 3rem, 6rem) 2rem;
+  padding-block: clamp(2rem, 7dvh - 1rem, 4rem) 1.75rem;
 }
 
 footer:has(.weather-horizon) {
-  --globe-height: clamp(7rem, 35dvh - 8rem, 18rem);
-  margin-top: var(--globe-height);
+  --globe-size: clamp(17rem, 60dvh - 13rem, 26rem);
+  --globe-gap: 1.25rem;
+  margin-top: calc(var(--globe-size) + var(--globe-gap));
 }
 
 .weather-horizon {
   position: absolute;
-  inset: auto 0 100%;
-  width: 100%;
-  height: var(--globe-height);
+  inset: auto 0 calc(100% + var(--globe-gap));
+  margin-inline: auto;
+  width: var(--globe-size);
+  height: var(--globe-size);
+  background: url("/earth.svg") center / calc(100% - 12px) no-repeat;
   pointer-events: none;
-  opacity: .76;
-  mask-image: linear-gradient(black 52%, rgb(0 0 0 / .76) 73%, transparent 98%);
 }
 
 .weather-credit {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
   font-size: 11px;
   letter-spacing: .025em;
   font-variant-numeric: tabular-nums;
@@ -238,7 +242,7 @@ footer:has(.weather-horizon) {
   .home-intro > span + span { margin-top: .65rem; }
   .home-intro:lang(zh-CN) { line-height: 1.8; }
   footer:has(.weather-horizon) {
-    --globe-height: clamp(7rem, 28vw, 10rem);
+    --globe-size: min(78vw, 21rem);
   }
   footer:has(.weather-horizon) .site-container {
     flex-direction: column;

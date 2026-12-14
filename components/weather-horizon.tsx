@@ -1,7 +1,9 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { Wind } from "lucide-react"
 import { useAnimation } from "@/context/animation-context"
+import { useLanguage } from "@/context/language-context"
 import { isForecast, type Forecast } from "@/lib/aifs"
 import { createHorizon } from "@/lib/horizon"
 
@@ -12,6 +14,7 @@ function formatTime(time: string) {
 export function WeatherHorizon() {
   const ref = useRef<HTMLCanvasElement>(null)
   const { enabled } = useAnimation()
+  const { language } = useLanguage()
   const [forecast, setForecast] = useState<Forecast>()
 
   useEffect(() => {
@@ -92,7 +95,8 @@ export function WeatherHorizon() {
       {forecast && (
         <a className="weather-credit focus-ring" href="https://www.ecmwf.int/en/forecasts/datasets/open-data"
           title={`ECMWF AIFS · Run ${formatTime(forecast.run)} · ${forecast.levelHpa} hPa wind · ${forecast.grid.step}° grid · CC BY 4.0`}>
-          ECMWF AIFS · {forecast.levelHpa} hPa · <time dateTime={forecast.valid}>{formatTime(forecast.valid)}</time>
+          <Wind aria-hidden="true" size={15} strokeWidth={1.6} />
+          <span>ECMWF AIFS · {forecast.levelHpa} hPa {language === "en" ? "wind" : "风场"} · <time dateTime={forecast.valid}>{formatTime(forecast.valid)}</time></span>
         </a>
       )}
     </>
