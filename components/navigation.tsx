@@ -91,16 +91,16 @@ export function Navigation() {
             : "border-border/75",
         )}
       >
-        <div className="site-container grid h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 max-[380px]:gap-1 max-[380px]:px-4 max-[340px]:px-2.5 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4">
+        <div className="site-container grid h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4">
           <Link
             href="/"
-            className="focus-ring group -ml-1 flex min-h-11 max-w-full min-w-0 items-center justify-self-start gap-1.5 rounded-sm max-[360px]:gap-1"
+            className="focus-ring group -ml-1 flex min-h-11 max-w-full min-w-0 items-center justify-self-start gap-1.5 rounded-sm"
             aria-label={language === "en" ? "Shiyang Zhou — Home" : "周世扬 — 首页"}
           >
-            <span className={cn("flex size-8 shrink-0 items-center justify-center max-[360px]:size-6", enabled && "brand-icon-motion")}>
+            <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center", enabled && "brand-icon-motion")}>
               <Image src="/weather-icons-59-svgrepo-com.svg" alt="" width={26} height={26} className="dark:invert" />
             </span>
-            <span className="truncate whitespace-nowrap text-[15px] font-semibold tracking-tight text-foreground max-[360px]:text-[4vw] sm:text-[17px]">
+            <span className="truncate whitespace-nowrap text-[15px] font-semibold tracking-tight text-foreground sm:text-[17px]">
               {language === "en" ? (
                 "Shiyang Zhou"
               ) : (
@@ -126,7 +126,7 @@ export function Navigation() {
               </Link>
             ))}
           </nav>
-          <div className="flex items-center justify-end gap-2 max-[380px]:gap-1 max-[340px]:gap-0.5 sm:gap-2.5">
+          <div className="flex items-center justify-end gap-2 sm:gap-2.5">
             <ThemeToggle />
             <LanguageSwitcher />
             <button

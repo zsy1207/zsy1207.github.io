@@ -3,19 +3,17 @@
 import { usePathname } from "next/navigation"
 import { useLanguage } from "@/context/language-context"
 import { SOCIAL_LINKS } from "@/content/home"
-import { WeatherHorizon } from "@/components/weather-horizon"
 
 export function Footer() {
   const { language } = useLanguage()
   const pathname = usePathname()
 
   return (
-    <footer className="relative isolate border-t border-border/75">
+    <footer className="border-t border-border/75">
       <div className="site-container flex flex-wrap items-center justify-between gap-x-8 gap-y-2 py-7 text-sm text-muted-foreground">
         <p suppressHydrationWarning>
           © {new Date().getFullYear()} {language === "en" ? "Shiyang (Zephyr) Zhou" : "周世扬"}
         </p>
-        {pathname === "/" && <WeatherHorizon />}
         {/* The home page already shows social links next to the introduction. */}
         {pathname === "/" ? (
           <p className="text-muted-foreground/85">

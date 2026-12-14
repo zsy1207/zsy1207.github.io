@@ -89,17 +89,7 @@ Browser regression checks cover keyboard filtering, native theme controls, touch
 
 ## Deployment
 
-`.github/workflows/deploy.yml` validates, builds, and deploys `out/` to GitHub Pages on pushes to `main`, by manual workflow dispatch, and at 00:17, 06:17, 12:17 and 18:17 UTC. Each run refreshes the forecast before testing and building. The workflow publishes `out/` with `.nojekyll` and never commits generated data back to the repository.
-
-### Home page wind
-
-Run `uv run --python 3.13 scripts/update_aifs.py` to refresh the local sample. The script requests the ECMWF AIFS Single 500 hPa eastward and northward wind components for the current six-hour UTC interval. It tries the six-hour forecast first, then the previous run's twelve-hour forecast for the same valid time. Both components must pass GRIB validation before the file is replaced. If no pair is available, the build stops and the last successful deployment stays online. Visible pages recheck `/aifs.json` every 15 minutes and when the tab becomes visible again.
-
-The globe uses an orthographic projection centered at 120°E, 30°N. Each 500 hPa wind component has 1440 columns and 601 rows at the native 0.25° spacing, from 90°N to 60°S. Values are in tenths of a metre per second. The renderer interpolates across the date line and projects the east and north wind vectors onto the same sphere as the map. Motion is illustrative. The footer reports the forecast valid time in UTC.
-
-The background in `public/earth.svg` uses [Natural Earth land at 1:110m](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/) and a 30° graticule. Its d3-geo projection is `geoOrthographic().translate([300,300]).scale(300).rotate([-120,-30])`.
-
-This service is based on [ECMWF Open Data](https://www.ecmwf.int/en/forecasts/datasets/open-data), © European Centre for Medium-Range Weather Forecasts (ECMWF), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). ECMWF does not accept liability for errors or omissions in the data, their availability, or loss or damage arising from their use.
+`.github/workflows/deploy.yml` validates, builds, and deploys `out/` to GitHub Pages on pushes to `main`, or by manual workflow dispatch. Other branches do not deploy. The workflow adds `.nojekyll` to the artifact. The legacy `npm run deploy` command publishes to the `gh-pages` branch and is not required for the Actions-based deployment.
 
 ## License
 
