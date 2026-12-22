@@ -22,6 +22,19 @@ export const PROJECTS: Project[] = [
     },
   },
   {
+    title: "Graph Weather",
+    href: "https://github.com/openclimatefix/graph_weather",
+    tags: [
+      { en: "Contributor", zh: "贡献者" },
+      { en: "Weather Forecasting", zh: "天气预报" },
+      { en: "PyTorch", zh: "PyTorch" },
+    ],
+    description: {
+      en: "A PyTorch library for weather forecasting and data assimilation with graph neural networks. I submitted a fix for graph edges that linked sparse observations to the wrong sample in a batch, along with CI checks for PyTorch and PyG.",
+      zh: "用图神经网络做天气预报和资料同化的 PyTorch 开源库。我提交了索引修复，避免批处理时将稀疏观测连到其他样本，并为 PyTorch 和 PyG 补充了 CI 检查。",
+    },
+  },
+  {
     title: "xue",
     href: "https://github.com/ringsaturn/xue",
     tags: [
