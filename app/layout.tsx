@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
+import "@fontsource-variable/noto-sans-sc/wght.css"
 import "./globals.css"
 import { THEME_INIT_SCRIPT } from "@/lib/theme-init"
 import { ThemeProvider } from "@/context/theme-context"
@@ -7,7 +8,6 @@ import { LanguageProvider } from "@/context/language-context"
 import { AnimationProvider } from "@/context/animation-context"
 import { Navigation } from "@/components/navigation"
 import { Footer } from "@/components/footer"
-import { CjkFontFallback } from "@/components/cjk-font-fallback"
 
 const inter = localFont({
   src: "../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
@@ -44,7 +44,6 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head><script id="theme-init" dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} /></head>
       <body className={`${inter.variable} font-sans`}>
-        <CjkFontFallback />
         <ThemeProvider>
           <LanguageProvider>
             <AnimationProvider>

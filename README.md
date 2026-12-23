@@ -13,7 +13,7 @@ npm run dev
 
 Development runs on port 3000. It uses the normal Next.js router, including dynamic blog routes. Production uses `output: 'export'`; `.next/` holds build internals and `out/` holds the deployable site. Do not run development and production builds concurrently in the same checkout.
 
-Inter (Latin) is bundled locally through `@fontsource-variable/inter`, so builds make no Google Fonts requests. Chinese text prefers native system CJK sans-serif fonts (`PingFang SC`, `Hiragino Sans GB`, `Source Han Sans SC`, `Noto Sans CJK SC`, `Microsoft YaHei`) so systems with native CJK fonts download zero CJK webfonts; `@fontsource-variable/noto-sans-sc` remains bundled locally and is loaded on demand as a non-render-blocking fallback when native system CJK fonts are unavailable. Font licensing is included in the packages. No application secrets or backend services are required.
+Inter (Latin) is bundled locally through `@fontsource-variable/inter`, so builds make no Google Fonts requests. Chinese text prefers native system CJK sans-serif fonts (`PingFang SC`, `Hiragino Sans GB`, `Source Han Sans SC`, `Noto Sans CJK SC`, `Microsoft YaHei`, and generic system fallbacks) with locally bundled `@fontsource-variable/noto-sans-sc` (`unicode-range` subsets) as the final per-glyph CSS fallback, so systems with native CJK fonts download zero CJK `.woff2` subsets while systems without CJK fonts (even with JavaScript disabled or with partial native fonts) still render Chinese text cleanly. Font licensing is included in the packages. No application secrets or backend services are required.
 
 ## Project structure
 
