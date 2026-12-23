@@ -7,35 +7,22 @@ import { filterBlogPosts } from "@/lib/content-queries"
 import { formatDate } from "@/lib/format-date"
 import { useLanguage } from "@/context/language-context"
 import { FilterChip } from "@/components/ui/filter-chip"
-import { SearchInput } from "@/components/ui/search-input"
 import { EmptyList, ListEntry } from "@/components/list-entry"
 import { PageHeader } from "@/components/page-header"
 
 export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
   const { language } = useLanguage()
-  const [searchQuery, setSearchQuery] = useState("")
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
 
   const allTagIds = Array.from(new Set(posts.flatMap((post) => post.tags)))
-  const filteredPosts = filterBlogPosts({ posts, language, searchQuery, selectedTag })
-  const countLabel = language === "en"
-    ? `${filteredPosts.length} ${filteredPosts.length === 1 ? "post" : "posts"}`
-    : `${filteredPosts.length} 篇文章`
+  const filteredPosts = filterBlogPosts({ posts, selectedTag })
 
   return (
     <>
       <PageHeader
         title={language === "en" ? "Blogs" : "博客"}
         description={language === "en" ? "Writing, notes, and practical guides." : "记录阅读、思考与实践经验。"}
-      >
-        <SearchInput
-          aria-label={language === "en" ? "Search posts" : "搜索文章"}
-          aria-controls="blogs-results"
-          placeholder={language === "en" ? "Search posts..." : "搜索文章..."}
-          value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
-        />
-      </PageHeader>
+      />
 
       <div
         role="group"
@@ -50,16 +37,7 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
             {TAGS[tagId]?.name[language] ?? tagId}
           </FilterChip>
         ))}
-        <span aria-hidden="true" className="ml-auto hidden text-sm tabular-nums text-muted-foreground sm:inline">
-          {countLabel}
-        </span>
       </div>
-
-      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {language === "en"
-          ? `${filteredPosts.length} ${filteredPosts.length === 1 ? "post" : "posts"} found`
-          : `找到 ${filteredPosts.length} 篇文章`}
-      </p>
 
       <div id="blogs-results">
         <ul>

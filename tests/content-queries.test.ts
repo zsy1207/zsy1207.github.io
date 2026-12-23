@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { filterBlogPosts, filterProjects } from "../lib/content-queries"
+import { filterBlogPosts } from "../lib/content-queries"
 
 const posts = [
   {
@@ -26,91 +26,30 @@ const posts = [
   },
 ]
 
-const projects = [
-  {
-    title: "OceanTools",
-    description: { en: "Process field measurements.", zh: "处理海洋观测数据。" },
-    tags: [{ en: "Science", zh: "科学" }],
-  },
-  {
-    title: "CodexWorkflows",
-    description: { en: "Automate climate research.", zh: "自动化气候研究。" },
-    tags: [{ en: "Science", zh: "科学" }, { en: "Automation", zh: "自动化" }],
-  },
-]
-
-const defaultSearch = { language: "en" as const, searchQuery: "" }
-const defaultFilters = { ...defaultSearch, selectedTag: null }
 const postIds = (entries: typeof posts) => entries.map(({ id }) => id)
-const projectTitles = (entries: typeof projects) => entries.map(({ title }) => title)
 
 test("blog results are newest first across year boundaries, with stable order for equal dates", () => {
   const entries = [...posts, { ...posts[1], id: "same-date" }]
-  const result = filterBlogPosts({ ...defaultFilters, posts: entries })
+  const result = filterBlogPosts({ selectedTag: null, posts: entries })
   assert.deepEqual(postIds(result), ["codex", "same-date", "climate", "ocean"])
 })
 
-test("blog search matches title or excerpt without case sensitivity", () => {
-  assert.deepEqual(postIds(filterBlogPosts({ ...defaultFilters, posts, searchQuery: "cOdEx" })), ["codex"])
-  assert.deepEqual(postIds(filterBlogPosts({ ...defaultFilters, posts, searchQuery: "OCEAN" })), ["climate", "ocean"])
-})
-
-test("blog search uses the selected language rather than silently matching a translation", () => {
-  assert.deepEqual(postIds(filterBlogPosts({ ...defaultFilters, posts, language: "zh", searchQuery: "海洋" })), ["climate", "ocean"])
-  assert.deepEqual(filterBlogPosts({ ...defaultFilters, posts, language: "en", searchQuery: "海洋" }), [])
-})
-
-test("blog topic and query filters must both match", () => {
-  assert.deepEqual(postIds(filterBlogPosts({ ...defaultFilters, posts, searchQuery: "ocean", selectedTag: "expression" })), ["climate"])
-  assert.deepEqual(filterBlogPosts({ ...defaultFilters, posts, searchQuery: "codex", selectedTag: "unknown" }), [])
-  assert.deepEqual(filterBlogPosts({ ...defaultFilters, posts, searchQuery: "absent" }), [])
-})
-
-test("blog search keeps literal whitespace and does not introduce token or tag searching", () => {
-  assert.deepEqual(filterBlogPosts({ ...defaultFilters, posts, searchQuery: "  codex  " }), [])
-  assert.deepEqual(filterBlogPosts({ ...defaultFilters, posts, searchQuery: "ocean notes" }), [])
-  assert.deepEqual(filterBlogPosts({ ...defaultFilters, posts, searchQuery: "experience" }), [])
+test("blog topic filters preserve newest-first order and reject unmatched tags", () => {
+  assert.deepEqual(postIds(filterBlogPosts({ posts, selectedTag: "experience" })), ["codex", "ocean"])
+  assert.deepEqual(postIds(filterBlogPosts({ posts, selectedTag: "expression" })), ["codex", "climate"])
+  assert.deepEqual(filterBlogPosts({ posts, selectedTag: "unknown" }), [])
 })
 
 test("blog queries never reorder or modify the source collection", () => {
   const before = structuredClone(posts)
   const immutableOrder = Object.freeze([...posts])
-  const result = filterBlogPosts({ ...defaultFilters, posts: immutableOrder })
+  const result = filterBlogPosts({ selectedTag: null, posts: immutableOrder })
   assert.deepEqual(posts, before)
   assert.deepEqual(immutableOrder.map(({ id }) => id), ["ocean", "codex", "climate"])
   assert.notEqual(result, immutableOrder)
   assert.equal(result[0], posts[1])
 })
 
-test("project search preserves its existing trimming and case-insensitive substring behavior", () => {
-  assert.deepEqual(projectTitles(filterProjects({ ...defaultSearch, projects, searchQuery: "  oCeAn  " })), ["OceanTools"])
-  assert.deepEqual(projectTitles(filterProjects({ ...defaultSearch, projects, searchQuery: "CLIMATE" })), ["CodexWorkflows"])
-  assert.deepEqual(projectTitles(filterProjects({ ...defaultSearch, projects, searchQuery: "   " })), ["OceanTools", "CodexWorkflows"])
-})
-
-test("project search matches descriptions in the active language", () => {
-  assert.deepEqual(projectTitles(filterProjects({ ...defaultSearch, projects, language: "zh", searchQuery: "研究" })), ["CodexWorkflows"])
-  assert.deepEqual(filterProjects({ ...defaultSearch, projects, language: "en", searchQuery: "研究" }), [])
-  assert.deepEqual(projectTitles(filterProjects({ ...defaultSearch, projects, language: "zh", searchQuery: "海洋" })), ["OceanTools"])
-})
-
-test("project search does not match card tags alone", () => {
-  assert.deepEqual(filterProjects({ ...defaultSearch, projects, searchQuery: "Science" }), [])
-  assert.deepEqual(filterProjects({ ...defaultSearch, projects, language: "zh", searchQuery: "科学" }), [])
-})
-
-test("project filtering keeps source order and leaves the original data unchanged", () => {
-  const before = structuredClone(projects)
-  const immutableOrder = Object.freeze([...projects])
-  const result = filterProjects({ ...defaultSearch, projects: immutableOrder })
-  assert.deepEqual(projectTitles(result), ["OceanTools", "CodexWorkflows"])
-  assert.deepEqual(projects, before)
-  assert.notEqual(result, immutableOrder)
-  assert.equal(result[0], projects[0])
-})
-
-test("empty collections and unmatched searches return empty results", () => {
-  assert.deepEqual(filterBlogPosts({ ...defaultFilters, posts: [] }), [])
-  assert.deepEqual(filterProjects({ ...defaultSearch, projects: [] }), [])
-  assert.deepEqual(filterProjects({ ...defaultSearch, projects, searchQuery: "absent" }), [])
+test("an empty blog collection remains empty", () => {
+  assert.deepEqual(filterBlogPosts({ posts: [], selectedTag: null }), [])
 })

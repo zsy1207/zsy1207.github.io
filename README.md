@@ -70,7 +70,7 @@ npm run test:e2e
 HOMEPAGE_TEST_URL=http://127.0.0.1:3002 CHROMIUM_PATH=/usr/bin/chromium npm run test:e2e
 ```
 
-The checks cover existing routes, desktop/mobile overflow regressions, language/theme persistence, search and filtering, mobile navigation, article 404s, CV download, and browser errors. A failing assertion exits nonzero. The existing Markdown image renderer intentionally retains its HTML output and can produce a Next.js image optimization advisory.
+The checks cover existing routes, desktop/mobile overflow regressions, language/theme persistence, the project and blog lists, blog tag filtering, mobile navigation, article 404s, CV download, and browser errors. A failing assertion exits nonzero. The existing Markdown image renderer intentionally retains its HTML output and can produce a Next.js image optimization advisory.
 
 ## UI and motion conventions
 
