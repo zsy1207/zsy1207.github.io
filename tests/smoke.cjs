@@ -1,4 +1,7 @@
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 const { gzipSync } = require('node:zlib')
 const { chromium } = require('playwright')
 const { expect: baseExpect } = require('playwright/test')
@@ -112,6 +115,62 @@ async function assertNoNewMobileOverflow(page, route) {
 
 const MAX_ROUTE_CSS_RAW_BYTES = 60 * 1024
 const MAX_ROUTE_CSS_GZIP_BYTES = 15 * 1024
+const NATIVE_CJK_STACK =
+  '"PingFang SC", "Hiragino Sans GB", "Source Han Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif'
+
+async function probeCjkGlyphs(page, fontFamily) {
+  return page.evaluate((family) => {
+    const chars = ['项', '目', '中']
+    const sentinel = '\uE000'
+    const size = 48
+    const threshold = 16
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) throw new Error('2d canvas context unavailable')
+
+    function renderAlpha(ch) {
+      ctx.clearRect(0, 0, size, size)
+      ctx.font = `32px ${family}`
+      ctx.textBaseline = 'top'
+      ctx.fillStyle = '#000'
+      ctx.fillText(ch, 4, 4)
+      const data = ctx.getImageData(0, 0, size, size).data
+      const alpha = new Uint8Array(size * size)
+      let inked = 0
+      for (let i = 0, p = 3; i < alpha.length; i += 1, p += 4) {
+        alpha[i] = data[p]
+        if (data[p] > threshold) inked += 1
+      }
+      return { alpha, inked }
+    }
+
+    function diffPixels(a, b) {
+      let diffs = 0
+      for (let i = 0; i < a.length; i += 1) {
+        if (Math.abs(a[i] - b[i]) > threshold) diffs += 1
+      }
+      return diffs
+    }
+
+    const rendered = chars.map((ch) => ({ ch, ...renderAlpha(ch) }))
+    const notdef = renderAlpha(sentinel)
+    const pairDiffs = [
+      diffPixels(rendered[0].alpha, rendered[1].alpha),
+      diffPixels(rendered[1].alpha, rendered[2].alpha),
+      diffPixels(rendered[0].alpha, rendered[2].alpha),
+    ]
+    const notdefDiffs = rendered.map((item) => diffPixels(item.alpha, notdef.alpha))
+    const inked = rendered.map((item) => item.inked)
+    const distinctAndInked =
+      inked.every((count) => count >= 20) &&
+      pairDiffs.every((diffs) => diffs >= 20) &&
+      notdefDiffs.every((diffs) => diffs >= 20)
+
+    return { family, inked, pairDiffs, notdefDiffs, distinctAndInked }
+  }, fontFamily)
+}
 
 async function assertFontAndCssBudget(browser, errors) {
   const budgetContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
@@ -121,6 +180,10 @@ async function assertFontAndCssBudget(browser, errors) {
     const cdp = await budgetContext.newCDPSession(budgetPage)
     await cdp.send('Network.enable')
     await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+
+    await budgetPage.goto('about:blank')
+    const nativeProbe = await probeCjkGlyphs(budgetPage, NATIVE_CJK_STACK)
+    const hostHasNativeCjk = nativeProbe.distinctAndInked
 
     const checks = [
       ...routes.map((route) => ({ route, language: 'en' })),
@@ -163,26 +226,154 @@ async function assertFontAndCssBudget(browser, errors) {
         budgetPage.off('response', onResponse)
       }
 
-      assert.deepEqual(
-        notoFontRequests,
-        [],
-        `${route} (${language}): unexpected noto-sans-sc font downloads: ${JSON.stringify(notoFontRequests)}`,
-      )
       assert.ok(cssBodies.length > 0, `${route} (${language}): expected at least one stylesheet response`)
-      const totalCssRaw = cssBodies.reduce((sum, item) => sum + item.body.length, 0)
-      const totalCssGzip = cssBodies.reduce((sum, item) => sum + gzipSync(item.body).length, 0)
-      assert.ok(
-        totalCssRaw <= MAX_ROUTE_CSS_RAW_BYTES,
-        `${route} (${language}): CSS raw bytes ${totalCssRaw} exceeds budget ${MAX_ROUTE_CSS_RAW_BYTES}`,
-      )
-      assert.ok(
-        totalCssGzip <= MAX_ROUTE_CSS_GZIP_BYTES,
-        `${route} (${language}): CSS gzip bytes ${totalCssGzip} exceeds budget ${MAX_ROUTE_CSS_GZIP_BYTES}`,
-      )
+      if (hostHasNativeCjk) {
+        assert.deepEqual(
+          notoFontRequests,
+          [],
+          `${route} (${language}): unexpected noto-sans-sc font downloads when native CJK fonts exist: ${JSON.stringify(notoFontRequests)}`,
+        )
+        const totalCssRaw = cssBodies.reduce((sum, item) => sum + item.body.length, 0)
+        const totalCssGzip = cssBodies.reduce((sum, item) => sum + gzipSync(item.body).length, 0)
+        assert.ok(
+          totalCssRaw <= MAX_ROUTE_CSS_RAW_BYTES,
+          `${route} (${language}): CSS raw bytes ${totalCssRaw} exceeds budget ${MAX_ROUTE_CSS_RAW_BYTES}`,
+        )
+        assert.ok(
+          totalCssGzip <= MAX_ROUTE_CSS_GZIP_BYTES,
+          `${route} (${language}): CSS gzip bytes ${totalCssGzip} exceeds budget ${MAX_ROUTE_CSS_GZIP_BYTES}`,
+        )
+      } else {
+        // Even without native CJK fonts, the initial render-blocking stylesheet in <head> stays within budget.
+        const initialStylesheetHrefs = await budgetPage.evaluate(() =>
+          Array.from(document.querySelectorAll('head link[rel="stylesheet"][data-precedence]')).map((el) => el.href),
+        )
+        const initialCssBodies = cssBodies.filter((item) => initialStylesheetHrefs.includes(item.url))
+        const initialRaw = initialCssBodies.reduce((sum, item) => sum + item.body.length, 0)
+        const initialGzip = initialCssBodies.reduce((sum, item) => sum + gzipSync(item.body).length, 0)
+        assert.ok(initialRaw <= MAX_ROUTE_CSS_RAW_BYTES, `${route}: initial CSS raw bytes ${initialRaw} exceeds budget`)
+        assert.ok(initialGzip <= MAX_ROUTE_CSS_GZIP_BYTES, `${route}: initial CSS gzip bytes ${initialGzip} exceeds budget`)
+      }
     }
-    pass('routes load zero noto-sans-sc fonts and stay within CSS budget')
+    pass('routes stay within initial CSS budget and skip noto-sans-sc when native CJK fonts are available')
   } finally {
     await budgetContext.close()
+  }
+}
+
+async function assertNoCjkSystemFontRendering(errors) {
+  if (process.platform !== 'linux') {
+    pass('no-CJK system font rendering check skipped on non-Linux platform')
+    return
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'homepage-no-cjk-'))
+  const emptyFontsDir = path.join(tmpDir, 'empty-fonts')
+  fs.mkdirSync(emptyFontsDir)
+  const latinFontDir = [
+    '/usr/share/fonts/truetype/dejavu',
+    '/usr/share/fonts/truetype/liberation',
+    '/usr/share/fonts/truetype/freefont',
+  ].find((dir) => fs.existsSync(dir))
+  const fontDir = latinFontDir || emptyFontsDir
+  const fontconfigPath = path.join(tmpDir, 'fonts.conf')
+  fs.writeFileSync(
+    fontconfigPath,
+    `<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <dir>${fontDir}</dir>
+  <cachedir>${path.join(tmpDir, 'cache')}</cachedir>
+</fontconfig>
+`,
+  )
+
+  const noCjkBrowser = await chromium.launch({
+    headless: true,
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    env: { ...process.env, FONTCONFIG_FILE: fontconfigPath },
+  })
+
+  try {
+    const context = await noCjkBrowser.newContext({ viewport: { width: 1440, height: 1000 } })
+    const page = await newPage(context)
+    collectBrowserErrors(page, errors)
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('Network.enable')
+    await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+
+    // Negative control: confirm this Chromium instance truly has no native CJK system font.
+    await page.goto('about:blank')
+    const nativeControl = await probeCjkGlyphs(page, NATIVE_CJK_STACK)
+    assert.equal(
+      nativeControl.distinctAndInked,
+      false,
+      `no-CJK control expected missing-glyph collapse without bundled fallback, got ${JSON.stringify(nativeControl)}`,
+    )
+
+    await context.addInitScript(() => localStorage.setItem('language', 'zh'))
+
+    const baseOrigin = new URL(baseURL).origin
+    for (const route of ['/', '/projects']) {
+      const notoFontResponses = []
+      const externalFontRequests = []
+      const onResponse = (response) => {
+        const url = response.url()
+        if (/\.woff2?(?:\?.*)?$/i.test(url)) {
+          if (new URL(url).origin !== baseOrigin) {
+            externalFontRequests.push(url)
+          }
+          if (/noto-sans-sc.*\.woff2(?:\?.*)?$/i.test(url) && response.status() === 200) {
+            notoFontResponses.push(url)
+          }
+        }
+      }
+
+      page.on('response', onResponse)
+      try {
+        const response = await page.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
+        assert.equal(response.status(), 200, `no-CJK ${route}: response status`)
+        await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+        await page.waitForFunction(
+          () => Array.from(document.fonts).some(
+            (face) => face.family.includes('Noto Sans SC Variable') && face.status === 'loaded',
+          ),
+          undefined,
+          { timeout: 15000 },
+        )
+        await page.evaluate(() => document.fonts.ready)
+      } finally {
+        page.off('response', onResponse)
+      }
+
+      assert.deepEqual(
+        externalFontRequests,
+        [],
+        `no-CJK ${route}: unexpected external font requests: ${JSON.stringify(externalFontRequests)}`,
+      )
+      assert.ok(
+        notoFontResponses.length > 0,
+        `no-CJK ${route}: expected locally bundled noto-sans-sc .woff2 fallback to load`,
+      )
+
+      const bodyFontFamily = await page.evaluate(() => getComputedStyle(document.body).fontFamily)
+      const renderedProbe = await probeCjkGlyphs(page, bodyFontFamily)
+      assert.equal(
+        renderedProbe.distinctAndInked,
+        true,
+        `no-CJK ${route}: expected 项/目/中 to render as distinct inked glyphs via bundled fallback, got ${JSON.stringify(renderedProbe)}`,
+      )
+      assert.ok(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+        `no-CJK ${route}: desktop overflow`,
+      )
+    }
+
+    await context.close()
+    pass('Chinese characters (项/目/中) render as distinct glyphs via local Noto Sans SC fallback when no CJK system fonts exist')
+  } finally {
+    await noCjkBrowser.close()
+    fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 }
 
@@ -551,6 +742,7 @@ async function main() {
     await sharedStorage.close()
 
     await assertFontAndCssBudget(browser, errors)
+    await assertNoCjkSystemFontRendering(errors)
 
     async function assertKeyboardFocusOutline(targetPage, locator, label) {
       await targetPage.keyboard.press('Tab')
