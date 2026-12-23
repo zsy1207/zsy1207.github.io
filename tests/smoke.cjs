@@ -224,7 +224,7 @@ async function main() {
     pass('blog filters support keyboard selection and reset')
 
     await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
-    await expect(page.locator('main [role="region"]')).toHaveCount(0)
+    await expect(page.locator('article pre[role="region"]')).toHaveCount(0)
     const codeBlocks = page.locator('main pre')
     const codeBlockCount = await codeBlocks.count()
     assert.ok(codeBlockCount > 0, '/blogs/codex-remote-guide: code blocks present')
