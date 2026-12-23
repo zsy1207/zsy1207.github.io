@@ -167,6 +167,43 @@ async function main() {
     await expect(blogFilter).toHaveAttribute('aria-pressed', 'false')
     pass('blog filters support keyboard selection and reset')
 
+    await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    const codeBlocks = page.locator('main pre')
+    const codeBlockCount = await codeBlocks.count()
+    assert.ok(codeBlockCount > 0, '/blogs/codex-remote-guide: code blocks present')
+    const enCodeBlocks = await codeBlocks.evaluateAll((elements) => elements.map((el) => ({
+      role: el.getAttribute('role'),
+      tabIndex: el.getAttribute('tabindex'),
+      ariaLabel: el.getAttribute('aria-label'),
+    })))
+    for (const block of enCodeBlocks) {
+      assert.equal(block.role, 'region', `English code block role: ${JSON.stringify(block)}`)
+      assert.equal(block.tabIndex, '0', `English code block tabIndex: ${JSON.stringify(block)}`)
+      assert.match(block.ariaLabel ?? '', /^(?:.+ code block|Code block)$/, `English code block label: ${JSON.stringify(block)}`)
+    }
+    assert.ok(enCodeBlocks.some((block) => block.ariaLabel === 'powershell code block'), 'English powershell code block label')
+    assert.ok(enCodeBlocks.some((block) => block.ariaLabel === 'bash code block'), 'English bash code block label')
+
+    await page.getByRole('button', { name: 'Switch to Chinese', exact: true }).click()
+    await page.waitForFunction(() => localStorage.getItem('language') === 'zh')
+    await expect(codeBlocks.first()).toHaveAttribute('aria-label', 'powershell 代码块')
+    const zhCodeBlocks = await codeBlocks.evaluateAll((elements) => elements.map((el) => ({
+      role: el.getAttribute('role'),
+      tabIndex: el.getAttribute('tabindex'),
+      ariaLabel: el.getAttribute('aria-label'),
+    })))
+    for (const block of zhCodeBlocks) {
+      assert.equal(block.role, 'region', `Chinese code block role: ${JSON.stringify(block)}`)
+      assert.equal(block.tabIndex, '0', `Chinese code block tabIndex: ${JSON.stringify(block)}`)
+      assert.match(block.ariaLabel ?? '', /^(?:.+ 代码块|代码块)$/, `Chinese code block label: ${JSON.stringify(block)}`)
+    }
+    assert.ok(zhCodeBlocks.some((block) => block.ariaLabel === 'bash 代码块'), 'Chinese bash code block label')
+
+    await page.getByRole('button', { name: '切换到英文', exact: true }).click()
+    await page.waitForFunction(() => localStorage.getItem('language') === 'en')
+    await expect(codeBlocks.first()).toHaveAttribute('aria-label', 'powershell code block')
+    pass('blog code blocks expose localized keyboard-focusable region semantics')
+
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
     await page.getByRole('button', { name: 'Open Menu', exact: true }).click()

@@ -1,6 +1,7 @@
-import { isValidElement, type ReactElement, type ReactNode } from "react"
+import { isValidElement, type ComponentProps, type ReactElement, type ReactNode } from "react"
 import ReactMarkdown from "react-markdown"
 import { CodeBlock } from "@/components/blog-posts/code-block"
+import { ScrollableTable } from "@/components/blog-posts/scrollable-table"
 
 function normalizeCodeBlock(content: string) {
   const lines = content.replace(/\n$/, "").split("\n")
@@ -18,9 +19,15 @@ function extractText(node: ReactNode): string {
   return ""
 }
 
-export function BlogPostBody({ markdown }: { markdown: string }) {
+interface BlogPostBodyProps {
+  markdown: string
+  remarkPlugins?: ComponentProps<typeof ReactMarkdown>["remarkPlugins"]
+}
+
+export function BlogPostBody({ markdown, remarkPlugins }: BlogPostBodyProps) {
   return (
     <ReactMarkdown
+      remarkPlugins={remarkPlugins}
       components={{
         h1: ({ children }) => (
           <h1 className="mt-2.5 text-balance text-[1.875rem] font-semibold leading-[1.15] tracking-display text-foreground sm:text-[2.25rem]">
@@ -78,13 +85,7 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
           </blockquote>
         ),
         hr: () => <hr className="my-8 border-border/75" />,
-        table: ({ children }) => (
-          <div className="my-6 max-w-full overflow-x-auto overscroll-x-contain">
-            <table className="w-full border-collapse text-left text-sm leading-relaxed">
-              {children}
-            </table>
-          </div>
-        ),
+        table: ({ children }) => <ScrollableTable>{children}</ScrollableTable>,
         thead: ({ children }) => (
           <thead className="border-b border-border/85 text-foreground">{children}</thead>
         ),
@@ -92,7 +93,7 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
           <tbody className="divide-y divide-border/70 text-foreground/[0.82]">{children}</tbody>
         ),
         th: ({ children }) => (
-          <th className="py-2.5 pr-4 font-semibold tracking-tight first:pl-0 last:pr-0">{children}</th>
+          <th scope="col" className="py-2.5 pr-4 font-semibold tracking-tight first:pl-0 last:pr-0">{children}</th>
         ),
         td: ({ children }) => (
           <td className="py-2.5 pr-4 align-top first:pl-0 last:pr-0">{children}</td>
