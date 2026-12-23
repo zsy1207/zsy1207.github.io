@@ -136,7 +136,11 @@ export function Navigation() {
               aria-controls="mobile-navigation"
               onClick={() => setMobileMenuOpen((previous) => !previous)}
               className="focus-ring -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-foreground/80 transition-colors duration-150 hover:bg-accent hover:text-foreground active:bg-accent lg:hidden"
-              aria-label={mobileMenuOpen ? "Close Menu" : "Open Menu"}
+              aria-label={
+                language === "en"
+                  ? mobileMenuOpen ? "Close menu" : "Open menu"
+                  : mobileMenuOpen ? "关闭菜单" : "打开菜单"
+              }
             >
               {mobileMenuOpen ? <X className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" /> : <Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}
             </button>

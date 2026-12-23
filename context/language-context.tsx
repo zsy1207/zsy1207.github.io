@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react"
 import { usePreference } from "@/lib/use-preference"
+import { toBcp47LanguageTag } from "@/lib/language"
 
 import type { Language } from "@/content/types"
 export type { Language } from "@/content/types"
@@ -13,7 +14,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const { value: language, update: setLanguage } = usePreference("language", "en", LANGUAGES)
   const value = useMemo(() => ({ language, setLanguage }), [language, setLanguage])
   // Browsers pick CJK glyphs and hyphenation from the document language.
-  useEffect(() => { document.documentElement.lang = language === "zh" ? "zh-CN" : "en" }, [language])
+  useEffect(() => { document.documentElement.lang = toBcp47LanguageTag(language) }, [language])
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
 }
 

@@ -197,17 +197,17 @@ async function main() {
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: 'Open Menu', exact: true }).click()
+    await page.getByRole('button', { name: 'Open menu', exact: true }).click()
     await page.keyboard.press('Escape')
-    const menuButton = page.getByRole('button', { name: 'Open Menu', exact: true })
+    const menuButton = page.getByRole('button', { name: 'Open menu', exact: true })
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
     await expect(menuButton).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('button', { name: 'Close Menu', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByRole('button', { name: 'Close menu', exact: true })).toHaveAttribute('aria-expanded', 'true')
     pass('mobile menu supports Escape and keyboard reopening')
     await page.locator('header nav:visible a[href="/resume"]').click()
     await page.waitForURL('**/resume')
-    await expect(page.getByRole('button', { name: 'Open Menu', exact: true })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Open menu', exact: true })).toHaveCount(1)
     pass('mobile menu closes after navigation')
 
     await menuButton.click()
@@ -217,11 +217,16 @@ async function main() {
 
     await menuButton.click()
     await page.getByRole('button', { name: 'Switch to Chinese', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Close Menu', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByRole('button', { name: '关闭菜单', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    await page.getByRole('button', { name: '关闭菜单', exact: true }).click()
+    await expect(page.getByRole('button', { name: '打开菜单', exact: true })).toHaveAttribute('aria-expanded', 'false')
+    await page.getByRole('button', { name: '打开菜单', exact: true }).click()
+    await expect(page.getByRole('button', { name: '关闭菜单', exact: true })).toHaveAttribute('aria-expanded', 'true')
     await page.getByRole('button', { name: '切换到英文', exact: true }).click()
-    pass('switching language keeps the surrounding navigation open')
+    await expect(page.getByRole('button', { name: 'Close menu', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    pass('switching language keeps the surrounding navigation open and localizes the menu button label')
 
-    await page.getByRole('button', { name: 'Close Menu', exact: true }).click()
+    await page.getByRole('button', { name: 'Close menu', exact: true }).click()
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
     await page.keyboard.press('Tab')
     assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('#mobile-navigation'))), false)
@@ -233,6 +238,36 @@ async function main() {
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
     pass('desktop breakpoint resets the mobile menu')
+
+    await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    const articleMeta = page.locator('article > p').first()
+    assert.equal(await articleMeta.getAttribute('lang'), null)
+    const articleBody = page.locator('article > div').first()
+    await expect(articleBody).toHaveAttribute('lang', 'zh-CN')
+    const copyButton = articleBody.locator('button[aria-label^="Copy "]').first()
+    await expect(copyButton).toHaveAttribute('lang', 'en')
+    await page.getByRole('button', { name: 'Switch to Chinese', exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect.poll(() => articleBody.getAttribute('lang')).toBe(null)
+    const zhCopyButton = articleBody.locator('button[aria-label^="复制 "]').first()
+    await expect(zhCopyButton).toHaveAttribute('lang', 'zh-CN')
+    pass('blog post content language boundary and code block copy button preserve WCAG 3.1.2 lang attributes')
+
+    await page.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    const citations = page.locator('main ol > li > span:nth-child(2)')
+    const citationCount = await citations.count()
+    assert.ok(citationCount > 0, 'publications page renders citations')
+    for (let index = 0; index < citationCount; index += 1) {
+      await expect(citations.nth(index)).toHaveAttribute('lang', 'en')
+    }
+    await page.getByRole('button', { name: '切换到英文', exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    for (let index = 0; index < citationCount; index += 1) {
+      await expect.poll(() => citations.nth(index).getAttribute('lang')).toBe(null)
+    }
+    pass('publications citations toggle lang="en" only when active language is Chinese')
 
     for (const route of routes) {
       const response = await page.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
@@ -258,8 +293,8 @@ async function main() {
       return { tag: element.tagName, animation: style.animationDuration, transition: style.transitionDuration }
     }).filter(({ animation, transition }) => [...animation.split(','), ...transition.split(',')].some((duration) => parseFloat(duration) > 0.0001)))
     assert.deepEqual(motion, [], 'reduced motion disables animated CSS transitions')
-    await page.getByRole('button', { name: 'Open Menu', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Close Menu', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    await page.getByRole('button', { name: 'Open menu', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Close menu', exact: true })).toHaveAttribute('aria-expanded', 'true')
     await page.keyboard.press('Escape')
     const previousTheme = await themeControl.getAttribute('aria-pressed')
     await themeControl.click()
@@ -282,7 +317,7 @@ async function main() {
     const touchPage = await newPage(touchContext)
     collectBrowserErrors(touchPage, errors)
     await touchPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-    for (const name of ['Toggle color theme', 'Switch to Chinese', 'Open Menu']) {
+    for (const name of ['Toggle color theme', 'Switch to Chinese', 'Open menu']) {
       const bounds = await touchPage.getByRole('button', { name, exact: true }).boundingBox()
       assert.ok(bounds && bounds.width >= 44 && bounds.height >= 44, `${name}: 44px touch target ${JSON.stringify(bounds)}`)
     }
