@@ -507,7 +507,31 @@ async function probePageCjkCoverage(page, fontFamily, explicitChars = null) {
   }, { family: fontFamily, charsArg: explicitChars, charPattern: CJK_PAGE_CHAR_RE.source })
 }
 
-async function assertNativeCjkSkipsWebfontDownloads(browser, errors) {
+async function pageUsesBundledNoto(cdp) {
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1 })
+  const parents = []
+  function collect(node) {
+    if (['HEAD', 'SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT'].includes(node.nodeName)) return
+    const children = node.children || []
+    if (children.some((child) => child.nodeType === 3 && child.nodeValue.trim())) {
+      parents.push(node.nodeId)
+    }
+    for (const child of children) {
+      if (child.nodeType === 1) collect(child)
+    }
+  }
+  collect(root)
+
+  for (const nodeId of parents) {
+    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId })
+    if (fonts.some((font) =>
+      font.isCustomFont && font.glyphCount > 0 && /^Noto Sans SC(?: |$)/i.test(font.familyName),
+    )) return true
+  }
+  return false
+}
+
+async function assertRouteCjkFontUsage(browser, errors) {
   const budgetContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
   const homepageCjkChars = new Set()
   try {
@@ -516,6 +540,8 @@ async function assertNativeCjkSkipsWebfontDownloads(browser, errors) {
     const cdp = await budgetContext.newCDPSession(budgetPage)
     await cdp.send('Network.enable')
     await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+    await cdp.send('DOM.enable')
+    await cdp.send('CSS.enable')
 
     const baseOrigin = new URL(baseURL).origin
 
@@ -525,8 +551,7 @@ async function assertNativeCjkSkipsWebfontDownloads(browser, errors) {
       { route: '/blogs/codex-remote-guide', language: 'zh' },
     ]
 
-    let fullNativeRoutes = 0
-    let partialOrFallbackRoutes = 0
+    let routesUsingNoto = 0
 
     for (const { route, language } of checks) {
       const notoFontRequests = []
@@ -565,37 +590,24 @@ async function assertNativeCjkSkipsWebfontDownloads(browser, errors) {
         `${route} (${language}): unexpected external font requests: ${JSON.stringify(externalFontRequests)}`,
       )
 
-      const nativeCoverage = await probePageCjkCoverage(budgetPage, NATIVE_CJK_STACK)
-      if (route === '/') {
-        for (const ch of nativeCoverage.chars) homepageCjkChars.add(ch)
+      // A native-only canvas can use implicit system fallback that the actual CSS
+      // stack never selects. Check which font painted this document instead.
+      if (notoFontRequests.length > 0) {
+        assert.ok(
+          await pageUsesBundledNoto(cdp),
+          `${route} (${language}): downloaded Noto without rendering any glyphs with it: ${JSON.stringify(notoFontRequests)}`,
+        )
+        routesUsingNoto += 1
       }
 
-      if (nativeCoverage.coversAll) {
-        fullNativeRoutes += 1
-        assert.deepEqual(
-          notoFontRequests,
-          [],
-          `${route} (${language}): unexpected noto-sans-sc font downloads when native CJK fonts cover all ${nativeCoverage.totalChars} page CJK glyphs: ${JSON.stringify(notoFontRequests)}`,
-        )
-      } else {
-        // Host has missing or partial native CJK coverage for this page: local Noto Sans SC fallback is expected and permitted.
-        partialOrFallbackRoutes += 1
-        const bodyFontFamily = await budgetPage.evaluate(() => getComputedStyle(document.body).fontFamily)
-        const fallbackCheck = await probePageCjkCoverage(
-          budgetPage,
-          bodyFontFamily,
-          nativeCoverage.uncoveredChars.slice(0, 12),
-        )
-        assert.equal(
-          fallbackCheck.coversAll,
-          true,
-          `${route} (${language}): expected local Noto Sans SC fallback to cover native-uncovered glyphs ${JSON.stringify(nativeCoverage.uncoveredChars.slice(0, 12))}, got ${JSON.stringify(fallbackCheck)}`,
-        )
+      const bodyFontFamily = await budgetPage.evaluate(() => getComputedStyle(document.body).fontFamily)
+      const coverage = await probePageCjkCoverage(budgetPage, bodyFontFamily)
+      assert.ok(coverage.coversAll, `${route} (${language}): rendered CJK glyphs missing: ${JSON.stringify(coverage.uncoveredChars)}`)
+      if (route === '/') {
+        for (const ch of coverage.chars) homepageCjkChars.add(ch)
       }
     }
-    pass(
-      `routes make zero external font requests (${fullNativeRoutes} full-native routes skipped noto-sans-sc, ${partialOrFallbackRoutes} partial/no-native routes permitted local fallback)`,
-    )
+    pass(`routes render CJK without external fonts (${routesUsingNoto}/${checks.length} routes used bundled Noto)`)
   } finally {
     await budgetContext.close()
   }
@@ -1367,7 +1379,7 @@ async function main() {
     pass('preferences synchronize across tabs, including storage clearing')
     await sharedStorage.close()
 
-    const homepageCjkChars = await assertNativeCjkSkipsWebfontDownloads(browser, errors)
+    const homepageCjkChars = await assertRouteCjkFontUsage(browser, errors)
     await assertControlledFullNativeCjkSkipsWebfontDownloads(homepageCjkChars, errors)
     await assertNoCjkSystemFontRendering(errors)
     await assertPartialCjkSystemFontRendering(errors)
