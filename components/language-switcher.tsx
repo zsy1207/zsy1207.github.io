@@ -2,34 +2,54 @@
 
 import { useLanguage } from "@/context/language-context"
 import { useAnimation } from "@/context/animation-context"
-import { SWITCH_BUTTON, SWITCH_THUMB, SWITCH_TRACK } from "@/components/theme-toggle"
+import { SWITCH_THUMB, SWITCH_TRACK } from "@/components/theme-toggle"
 import { cn } from "@/lib/utils"
 
-/** Two-option switch that matches the theme toggle: one click changes language. */
+const LANGUAGE_BUTTON =
+  "relative inline-flex h-11 min-w-11 items-center justify-center rounded-full transition-colors duration-150 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+
+/** Two-option language toggle group matching the theme toggle pill aesthetic. */
 export function LanguageSwitcher() {
   const { language, setLanguage } = useLanguage()
   const { enabled } = useAnimation()
   const isEnglish = language === "en"
 
   return (
-    <button
-      type="button"
-      className={SWITCH_BUTTON}
-      onClick={() => setLanguage(isEnglish ? "zh" : "en")}
-      aria-label={isEnglish ? "Switch to Chinese" : "切换到英文"}
+    <div
+      role="group"
+      aria-label={isEnglish ? "Language" : "语言"}
+      className="group relative inline-grid h-11 shrink-0 grid-cols-2 items-center text-[13px] font-medium leading-none tracking-normal"
     >
-      <span aria-hidden="true" className={`${SWITCH_TRACK} grid w-[76px] grid-cols-2 items-center text-[13px] font-medium leading-none tracking-normal`}>
-        <span
-          className={cn(
-            SWITCH_THUMB,
-            "w-[35px]",
-            enabled && "transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
-            !isEnglish && "translate-x-[35px]",
-          )}
-        />
-        <span className={cn("relative text-center transition-colors duration-150", isEnglish ? "text-foreground" : "text-muted-foreground")}>EN</span>
-        <span className={cn("relative text-center transition-colors duration-150", isEnglish ? "text-muted-foreground" : "text-foreground")}>中文</span>
+      <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2">
+        <span className={cn(SWITCH_TRACK, "w-full")}>
+          <span
+            className={cn(
+              SWITCH_THUMB,
+              "w-[41px]",
+              enabled && "transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+              !isEnglish && "translate-x-[41px]",
+            )}
+          />
+        </span>
       </span>
-    </button>
+      <button
+        type="button"
+        lang="en"
+        aria-pressed={isEnglish}
+        onClick={() => setLanguage("en")}
+        className={cn(LANGUAGE_BUTTON, isEnglish ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
+      >
+        EN
+      </button>
+      <button
+        type="button"
+        lang="zh-CN"
+        aria-pressed={!isEnglish}
+        onClick={() => setLanguage("zh")}
+        className={cn(LANGUAGE_BUTTON, !isEnglish ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
+      >
+        中文
+      </button>
+    </div>
   )
 }
