@@ -1,6 +1,7 @@
 "use client"
 
 import { useLanguage } from "@/context/language-context"
+import { ContentLanguageBoundary } from "@/components/content-language-boundary"
 import { EmptyList } from "@/components/list-entry"
 import { PageHeader } from "@/components/page-header"
 import { PUBLICATION_GROUPS } from "@/content/publications"
@@ -37,7 +38,9 @@ export function PublicationsPage() {
                   >
                     [{offset + index + 1}]
                   </span>
-                  <span>{pub.citation}</span>
+                  <ContentLanguageBoundary as="span" contentLanguage={pub.language}>
+                    {pub.citation}
+                  </ContentLanguageBoundary>
                 </li>
               ))}
             </ol>

@@ -1,5 +1,5 @@
-import type { LocalizedText } from "@/content/types"
-export type { LocalizedText } from "@/content/types"
+import type { Language, LocalizedText } from "@/content/types"
+export type { Language, LocalizedText } from "@/content/types"
 
 export interface BlogPost {
   id: string
@@ -8,5 +8,6 @@ export interface BlogPost {
   date: string
   tags: string[]
   excerpt: LocalizedText
+  contentLanguage: Language
   markdown: string
 }
