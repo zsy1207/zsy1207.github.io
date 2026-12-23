@@ -115,7 +115,18 @@ async function assertNoNewMobileOverflow(page, route) {
 const NATIVE_CJK_STACK =
   '"PingFang SC", "Hiragino Sans GB", "Source Han Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif'
 
-function buildPartialCjkTtf(familyName = 'Noto Sans CJK SC') {
+const CJK_PAGE_CHAR_RE = /[\u3001-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff01-\uffef]/g
+
+function buildCjkTtf(familyName = 'Noto Sans CJK SC', chars = ['中', '目', '项']) {
+  const codepoints = Array.from(
+    new Set(
+      chars
+        .map((ch) => ch.charCodeAt(0))
+        .filter((cp) => Number.isInteger(cp) && cp > 0 && cp < 0xffff),
+    ),
+  ).sort((a, b) => a - b)
+  assert.ok(codepoints.length > 0, 'buildCjkTtf requires at least one BMP character')
+
   function pad4(buf) {
     const rem = buf.length % 4
     return rem === 0 ? buf : Buffer.concat([buf, Buffer.alloc(4 - rem)])
@@ -156,12 +167,23 @@ function buildPartialCjkTtf(familyName = 'Noto Sans CJK SC') {
     return pad4(buf)
   }
 
-  // Glyph 0 = .notdef (empty), Glyph 1 = 中 (U+4E2D), Glyph 2 = 目 (U+76EE), Glyph 3 = 项 (U+9879)
+  // Glyph 0 = .notdef (empty); Glyphs 1..N = distinct inked rectangles for each requested codepoint.
+  const presetRects = [
+    [300, 100, 700, 800],
+    [100, 250, 900, 550],
+    [100, 100, 500, 500],
+  ]
+  const rects = codepoints.map((_, idx) => {
+    if (idx < presetRects.length) return presetRects[idx]
+    const xMin = 100 + ((idx * 73) % 350)
+    const yMin = 100 + ((idx * 113) % 300)
+    const xMax = xMin + 250 + ((idx * 53) % 250)
+    const yMax = yMin + 250 + ((idx * 89) % 250)
+    return [xMin, yMin, xMax, yMax]
+  })
   const glyphs = [
     Buffer.alloc(0),
-    buildRectGlyph(300, 100, 700, 800),
-    buildRectGlyph(100, 250, 900, 550),
-    buildRectGlyph(100, 100, 500, 500),
+    ...rects.map(([xMin, yMin, xMax, yMax]) => buildRectGlyph(xMin, yMin, xMax, yMax)),
   ]
   const glyf = Buffer.concat(glyphs)
   const loca = Buffer.alloc((glyphs.length + 1) * 4)
@@ -172,9 +194,11 @@ function buildPartialCjkTtf(familyName = 'Noto Sans CJK SC') {
   }
   loca.writeUInt32BE(glyfOffset, glyphs.length * 4)
 
-  // cmap format 4 mapping ONLY U+4E2D (中), U+76EE (目), U+9879 (项)
-  const codepoints = [0x4e2d, 0x76ee, 0x9879]
+  // cmap format 4 mapping ONLY the requested codepoints
   const segCount = codepoints.length + 1
+  const cmapEntrySelector = Math.floor(Math.log2(segCount))
+  const cmapSearchRange = (1 << cmapEntrySelector) * 2
+  const cmapRangeShift = segCount * 2 - cmapSearchRange
   const endCodes = [...codepoints, 0xffff]
   const startCodes = [...codepoints, 0xffff]
   const idDeltas = [...codepoints.map((cp, idx) => ((idx + 1) - cp) & 0xffff), 1]
@@ -186,9 +210,9 @@ function buildPartialCjkTtf(familyName = 'Noto Sans CJK SC') {
   fmt4.writeUInt16BE(fmt4Len, o); o += 2 // length
   fmt4.writeUInt16BE(0, o); o += 2 // language
   fmt4.writeUInt16BE(segCount * 2, o); o += 2 // segCountX2
-  fmt4.writeUInt16BE(8, o); o += 2 // searchRange
-  fmt4.writeUInt16BE(2, o); o += 2 // entrySelector
-  fmt4.writeUInt16BE(0, o); o += 2 // rangeShift
+  fmt4.writeUInt16BE(cmapSearchRange, o); o += 2 // searchRange
+  fmt4.writeUInt16BE(cmapEntrySelector, o); o += 2 // entrySelector
+  fmt4.writeUInt16BE(cmapRangeShift, o); o += 2 // rangeShift
   for (const v of endCodes) { fmt4.writeUInt16BE(v, o); o += 2 }
   fmt4.writeUInt16BE(0, o); o += 2 // reservedPad
   for (const v of startCodes) { fmt4.writeUInt16BE(v, o); o += 2 }
@@ -210,7 +234,7 @@ function buildPartialCjkTtf(familyName = 'Noto Sans CJK SC') {
   head.writeUInt16BE(0x000b, 16) // flags
   head.writeUInt16BE(1000, 18) // unitsPerEm
   head.writeInt16BE(100, 36); head.writeInt16BE(100, 38)
-  head.writeInt16BE(900, 40); head.writeInt16BE(800, 42)
+  head.writeInt16BE(900, 40); head.writeInt16BE(850, 42)
   head.writeUInt16BE(0, 44) // macStyle
   head.writeUInt16BE(8, 46) // lowestRecPPEM
   head.writeInt16BE(2, 48) // fontDirectionHint
@@ -219,7 +243,7 @@ function buildPartialCjkTtf(familyName = 'Noto Sans CJK SC') {
 
   const hhea = Buffer.alloc(36)
   hhea.writeUInt32BE(0x00010000, 0)
-  hhea.writeInt16BE(800, 4) // ascender
+  hhea.writeInt16BE(850, 4) // ascender
   hhea.writeInt16BE(-200, 6) // descender
   hhea.writeInt16BE(0, 8) // lineGap
   hhea.writeUInt16BE(1000, 10) // advanceWidthMax
@@ -230,7 +254,7 @@ function buildPartialCjkTtf(familyName = 'Noto Sans CJK SC') {
   hhea.writeUInt16BE(glyphs.length, 34) // numberOfHMetrics
 
   const hmtx = Buffer.alloc(glyphs.length * 4)
-  const lsbs = [0, 300, 100, 100]
+  const lsbs = [0, ...rects.map(([xMin]) => xMin)]
   for (let i = 0; i < glyphs.length; i += 1) {
     hmtx.writeUInt16BE(1000, i * 4)
     hmtx.writeInt16BE(lsbs[i], i * 4 + 2)
@@ -250,11 +274,11 @@ function buildPartialCjkTtf(familyName = 'Noto Sans CJK SC') {
   os2.writeUInt16BE(5, 6) // usWidthClass
   os2.write('TEST', 58, 4, 'ascii')
   os2.writeUInt16BE(0x0040, 62) // fsSelection = REGULAR
-  os2.writeUInt16BE(0x4e2d, 64) // usFirstCharIndex
-  os2.writeUInt16BE(0x9879, 66) // usLastCharIndex
-  os2.writeInt16BE(800, 68) // sTypoAscender
+  os2.writeUInt16BE(codepoints[0], 64) // usFirstCharIndex
+  os2.writeUInt16BE(codepoints[codepoints.length - 1], 66) // usLastCharIndex
+  os2.writeInt16BE(850, 68) // sTypoAscender
   os2.writeInt16BE(-200, 70) // sTypoDescender
-  os2.writeUInt16BE(800, 74) // usWinAscent
+  os2.writeUInt16BE(850, 74) // usWinAscent
   os2.writeUInt16BE(200, 76) // usWinDescent
   os2.writeUInt32BE(0x00040000, 78) // ulCodePageRange1 (Simplified Chinese)
   os2.writeInt16BE(500, 86) // sxHeight
@@ -421,8 +445,71 @@ async function probeCjkGlyphs(page, fontFamily, chars = ['项', '目', '中']) {
   }, { family: fontFamily, probeChars: chars })
 }
 
+async function probePageCjkCoverage(page, fontFamily, explicitChars = null) {
+  return page.evaluate(({ family, charsArg, charPattern }) => {
+    const chars = charsArg ?? Array.from(new Set((document.body.innerText || '').match(new RegExp(charPattern, 'g')) || []))
+    if (chars.length === 0) {
+      return { family, chars, totalChars: 0, uncoveredChars: [], coversAll: true }
+    }
+
+    const size = 48
+    const threshold = 16
+    const minPixels = 8
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) throw new Error('2d canvas context unavailable')
+
+    function renderAlpha(ch) {
+      ctx.clearRect(0, 0, size, size)
+      ctx.font = `32px ${family}`
+      ctx.textBaseline = 'top'
+      ctx.fillStyle = '#000'
+      ctx.fillText(ch, 4, 4)
+      const data = ctx.getImageData(0, 0, size, size).data
+      const alpha = new Uint8Array(size * size)
+      let inked = 0
+      for (let i = 0, p = 3; i < alpha.length; i += 1, p += 4) {
+        alpha[i] = data[p]
+        if (data[p] > threshold) inked += 1
+      }
+      return { alpha, inked }
+    }
+
+    function diffPixels(a, b) {
+      let diffs = 0
+      for (let i = 0; i < a.length; i += 1) {
+        if (Math.abs(a[i] - b[i]) > threshold) diffs += 1
+      }
+      return diffs
+    }
+
+    const notdefE000 = renderAlpha('\uE000')
+    const notdefFdd0 = renderAlpha('\uFDD0')
+    const uncoveredChars = []
+    for (const ch of chars) {
+      const rendered = renderAlpha(ch)
+      const covered =
+        rendered.inked >= minPixels &&
+        diffPixels(rendered.alpha, notdefE000.alpha) >= minPixels &&
+        diffPixels(rendered.alpha, notdefFdd0.alpha) >= minPixels
+      if (!covered) uncoveredChars.push(ch)
+    }
+
+    return {
+      family,
+      chars,
+      totalChars: chars.length,
+      uncoveredChars,
+      coversAll: uncoveredChars.length === 0,
+    }
+  }, { family: fontFamily, charsArg: explicitChars, charPattern: CJK_PAGE_CHAR_RE.source })
+}
+
 async function assertNativeCjkSkipsWebfontDownloads(browser, errors) {
   const budgetContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+  const homepageCjkChars = new Set()
   try {
     const budgetPage = await newPage(budgetContext)
     collectBrowserErrors(budgetPage, errors)
@@ -430,9 +517,6 @@ async function assertNativeCjkSkipsWebfontDownloads(browser, errors) {
     await cdp.send('Network.enable')
     await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
 
-    await budgetPage.goto('about:blank')
-    const nativeProbe = await probeCjkGlyphs(budgetPage, NATIVE_CJK_STACK, ['项', '目', '中', '周', '世', '扬'])
-    const hostHasNativeCjk = nativeProbe.distinctAndInked
     const baseOrigin = new URL(baseURL).origin
 
     const checks = [
@@ -440,6 +524,9 @@ async function assertNativeCjkSkipsWebfontDownloads(browser, errors) {
       { route: '/', language: 'zh' },
       { route: '/blogs/codex-remote-guide', language: 'zh' },
     ]
+
+    let fullNativeRoutes = 0
+    let partialOrFallbackRoutes = 0
 
     for (const { route, language } of checks) {
       const notoFontRequests = []
@@ -477,17 +564,133 @@ async function assertNativeCjkSkipsWebfontDownloads(browser, errors) {
         [],
         `${route} (${language}): unexpected external font requests: ${JSON.stringify(externalFontRequests)}`,
       )
-      if (hostHasNativeCjk) {
+
+      const nativeCoverage = await probePageCjkCoverage(budgetPage, NATIVE_CJK_STACK)
+      if (route === '/') {
+        for (const ch of nativeCoverage.chars) homepageCjkChars.add(ch)
+      }
+
+      if (nativeCoverage.coversAll) {
+        fullNativeRoutes += 1
         assert.deepEqual(
           notoFontRequests,
           [],
-          `${route} (${language}): unexpected noto-sans-sc font downloads when native CJK fonts exist: ${JSON.stringify(notoFontRequests)}`,
+          `${route} (${language}): unexpected noto-sans-sc font downloads when native CJK fonts cover all ${nativeCoverage.totalChars} page CJK glyphs: ${JSON.stringify(notoFontRequests)}`,
+        )
+      } else {
+        // Host has missing or partial native CJK coverage for this page: local Noto Sans SC fallback is expected and permitted.
+        partialOrFallbackRoutes += 1
+        const bodyFontFamily = await budgetPage.evaluate(() => getComputedStyle(document.body).fontFamily)
+        const fallbackCheck = await probePageCjkCoverage(
+          budgetPage,
+          bodyFontFamily,
+          nativeCoverage.uncoveredChars.slice(0, 12),
+        )
+        assert.equal(
+          fallbackCheck.coversAll,
+          true,
+          `${route} (${language}): expected local Noto Sans SC fallback to cover native-uncovered glyphs ${JSON.stringify(nativeCoverage.uncoveredChars.slice(0, 12))}, got ${JSON.stringify(fallbackCheck)}`,
         )
       }
     }
-    pass('routes make zero external font requests and skip noto-sans-sc subsets when native CJK fonts are available')
+    pass(
+      `routes make zero external font requests (${fullNativeRoutes} full-native routes skipped noto-sans-sc, ${partialOrFallbackRoutes} partial/no-native routes permitted local fallback)`,
+    )
   } finally {
     await budgetContext.close()
+  }
+  return Array.from(homepageCjkChars)
+}
+
+async function assertControlledFullNativeCjkSkipsWebfontDownloads(homepageCjkChars, errors) {
+  if (process.platform !== 'linux') {
+    pass('controlled full-native CJK zero-download fixture skipped on non-Linux platform')
+    return
+  }
+
+  assert.ok(homepageCjkChars.length > 0, 'controlled full-native fixture expected homepage CJK characters')
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'homepage-full-cjk-'))
+  const fullFontDir = path.join(tmpDir, 'full-fonts')
+  fs.mkdirSync(fullFontDir, { recursive: true })
+  fs.writeFileSync(
+    path.join(fullFontDir, 'full-homepage-noto-cjk-sc.ttf'),
+    buildCjkTtf('Noto Sans CJK SC', homepageCjkChars),
+  )
+  const fontconfigPath = writeTempFontconfig(tmpDir, [fullFontDir, getLatinFontDir(tmpDir)])
+
+  const fullBrowser = await chromium.launch({
+    headless: true,
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    env: { ...process.env, FONTCONFIG_FILE: fontconfigPath },
+  })
+
+  try {
+    const baseOrigin = new URL(baseURL).origin
+    const context = await fullBrowser.newContext({ viewport: { width: 1440, height: 1000 } })
+    try {
+      const page = await newPage(context)
+      collectBrowserErrors(page, errors)
+      const cdp = await context.newCDPSession(page)
+      await cdp.send('Network.enable')
+      await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+
+      for (const language of ['en', 'zh']) {
+        if (language === 'zh') {
+          await page.addInitScript(() => localStorage.setItem('language', 'zh'))
+        }
+
+        const notoFontRequests = []
+        const externalFontRequests = []
+        const onResponse = (response) => {
+          const url = response.url()
+          if (/\.woff2?(?:\?.*)?$/i.test(url)) {
+            if (new URL(url).origin !== baseOrigin) externalFontRequests.push(url)
+            if (/noto-sans-sc.*\.woff2(?:\?.*)?$/i.test(url)) notoFontRequests.push(url)
+          }
+        }
+
+        page.on('response', onResponse)
+        try {
+          const response = await page.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+          assert.equal(response.status(), 200, `controlled full-native / (${language}): response status`)
+          await page.evaluate(() => document.fonts.ready)
+          if (language === 'zh') {
+            await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+          }
+        } finally {
+          page.off('response', onResponse)
+        }
+
+        const nativeCoverage = await probePageCjkCoverage(page, NATIVE_CJK_STACK)
+        assert.equal(
+          nativeCoverage.coversAll,
+          true,
+          `controlled full-native / (${language}): expected fixture font to cover all page CJK chars, missing ${JSON.stringify(nativeCoverage.uncoveredChars)}`,
+        )
+        assert.deepEqual(
+          externalFontRequests,
+          [],
+          `controlled full-native / (${language}): unexpected external font requests: ${JSON.stringify(externalFontRequests)}`,
+        )
+        assert.deepEqual(
+          notoFontRequests,
+          [],
+          `controlled full-native / (${language}): unexpected noto-sans-sc font downloads with full native coverage: ${JSON.stringify(notoFontRequests)}`,
+        )
+        assert.ok(
+          await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+          `controlled full-native / (${language}): desktop overflow`,
+        )
+      }
+      pass(
+        `controlled full-native CJK fixture (${homepageCjkChars.length} homepage glyphs) skips all noto-sans-sc downloads`,
+      )
+    } finally {
+      await context.close()
+    }
+  } finally {
+    await fullBrowser.close()
+    fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 }
 
@@ -649,7 +852,7 @@ async function assertPartialCjkSystemFontRendering(errors) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'homepage-partial-cjk-'))
   const partialFontDir = path.join(tmpDir, 'partial-fonts')
   fs.mkdirSync(partialFontDir, { recursive: true })
-  fs.writeFileSync(path.join(partialFontDir, 'partial-noto-cjk-sc.ttf'), buildPartialCjkTtf('Noto Sans CJK SC'))
+  fs.writeFileSync(path.join(partialFontDir, 'partial-noto-cjk-sc.ttf'), buildCjkTtf('Noto Sans CJK SC', ['中', '目', '项']))
   const fontconfigPath = writeTempFontconfig(tmpDir, [partialFontDir, getLatinFontDir(tmpDir)])
 
   const partialBrowser = await chromium.launch({
@@ -1100,7 +1303,8 @@ async function main() {
     pass('preferences synchronize across tabs, including storage clearing')
     await sharedStorage.close()
 
-    await assertNativeCjkSkipsWebfontDownloads(browser, errors)
+    const homepageCjkChars = await assertNativeCjkSkipsWebfontDownloads(browser, errors)
+    await assertControlledFullNativeCjkSkipsWebfontDownloads(homepageCjkChars, errors)
     await assertNoCjkSystemFontRendering(errors)
     await assertPartialCjkSystemFontRendering(errors)
 
