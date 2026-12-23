@@ -283,6 +283,35 @@ async function main() {
     assert.equal((await pdf.body()).subarray(0, 4).toString(), '%PDF')
     pass('resume PDF download')
 
+    const resumeContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+    const resumePage = await newPage(resumeContext)
+    collectBrowserErrors(resumePage, errors)
+    const resume404s = []
+    resumePage.on('response', (res) => {
+      if (res.status() === 404) resume404s.push(res.url())
+    })
+    const directResume = await resumePage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+    assert.equal(directResume.status(), 200)
+    assert.deepEqual(resume404s, [], 'direct /resume load should emit zero 404 responses')
+
+    await resumePage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    await resumePage.locator('header nav:visible a[href="/resume"]').click()
+    await resumePage.waitForURL('**/resume')
+    await resumePage.waitForLoadState('networkidle')
+    assert.deepEqual(resume404s, [], 'client-side navigation to /resume should emit zero 404 responses')
+
+    const downloadLink = resumePage.locator('main a[download]')
+    await expect(downloadLink).toHaveAttribute('href', '/周世扬_复旦大学_简历.pdf')
+    const [download] = await Promise.all([
+      resumePage.waitForEvent('download'),
+      downloadLink.click(),
+    ])
+    assert.equal(download.url(), `${baseURL}/${encodeURIComponent('周世扬_复旦大学_简历.pdf')}`)
+    assert.equal(await download.failure(), null)
+    assert.deepEqual(resume404s, [], 'clicking resume download should emit zero 404 responses')
+    pass('resume page emits zero 404s and triggers native PDF download')
+    await resumeContext.close()
+
     const missing = await page.goto(`${baseURL}/blogs/does-not-exist`, { waitUntil: 'networkidle' })
     assert.equal(missing.status(), 404)
     pass('unknown article returns 404')
