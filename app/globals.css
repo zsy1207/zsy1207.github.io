@@ -22,6 +22,7 @@
     --accent-ink: 213 52% 33%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 98%;
+    --destructive-ink: 0 72% 42%;
     --border: 216 14% 90%;
     --input: 216 14% 87%;
     --control-border: 216 14% 52%;
@@ -49,6 +50,7 @@
     --accent-ink: 211 66% 70%;
     --destructive: 0 62.8% 36%;
     --destructive-foreground: 0 0% 98%;
+    --destructive-ink: 0 84% 72%;
     --border: 220 15% 19.5%;
     --input: 220 15% 22%;
     --control-border: 220 15% 52%;

@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { CodeBlock } from "@/components/blog-posts/code-block"
 import { ScrollableTable } from "@/components/blog-posts/scrollable-table"
+import { getPublicImageDimensions } from "@/lib/image-dimensions"
 import { cn } from "@/lib/utils"
 
 function normalizeCodeBlock(content: string) {
@@ -69,14 +70,20 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
             {children}
           </p>
         ),
-        img: ({ src, alt }) => (
-          <img
-            src={src ?? ""}
-            decoding="async"
-            alt={alt ?? ""}
-            className="mt-6 w-full rounded-xl border border-border/75 bg-card object-cover p-1.5 shadow-[0_8px_24px_-14px_hsl(var(--foreground)/0.12)]"
-          />
-        ),
+        img: ({ src, alt }) => {
+          const resolvedSrc = typeof src === "string" ? src : ""
+          const dimensions = getPublicImageDimensions(resolvedSrc)
+          return (
+            <img
+              src={resolvedSrc}
+              width={dimensions?.width}
+              height={dimensions?.height}
+              decoding="async"
+              alt={alt ?? ""}
+              className="mt-6 h-auto w-full rounded-xl border border-border/75 bg-card object-cover p-1.5 shadow-[0_8px_24px_-14px_hsl(var(--foreground)/0.12)]"
+            />
+          )
+        },
         ul: ({ children }) => (
           <ul className="mt-4 list-disc space-y-1.5 pl-5 text-base prose-leading text-foreground/[0.82] marker:text-muted-foreground/60">
             {children}

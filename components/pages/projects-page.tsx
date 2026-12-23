@@ -3,7 +3,6 @@
 import { useState } from "react"
 import { PROJECTS } from "@/content/projects"
 import { filterProjects } from "@/lib/content-queries"
-import { FilterChip } from "@/components/ui/filter-chip"
 import { SearchInput } from "@/components/ui/search-input"
 import { EmptyList, ListEntry } from "@/components/list-entry"
 import { PageHeader } from "@/components/page-header"
@@ -12,15 +11,7 @@ import { useLanguage } from "@/context/language-context"
 export function ProjectsPage() {
   const { language } = useLanguage()
   const [searchQuery, setSearchQuery] = useState("")
-  const [selectedTag, setSelectedTag] = useState<string | null>(null)
-  const allTags = Array.from(
-    new Map(PROJECTS.flatMap((project) => project.tags).map((tag) => [tag.en, tag])).values(),
-  )
-
-  const filteredProjects = filterProjects({ projects: PROJECTS, language, searchQuery, selectedTag })
-  const countLabel = language === "en"
-    ? `${filteredProjects.length} ${filteredProjects.length === 1 ? "project" : "projects"}`
-    : `${filteredProjects.length} 个项目`
+  const filteredProjects = filterProjects({ projects: PROJECTS, language, searchQuery })
 
   return (
     <>
@@ -37,31 +28,18 @@ export function ProjectsPage() {
         />
       </PageHeader>
 
-      <div
-        role="group"
-        aria-label={language === "en" ? "Filter projects by tag" : "按标签筛选项目"}
-        className="mb-0 flex flex-wrap items-center gap-x-4 gap-y-0 border-b border-border/75 pb-0 sm:gap-x-5 sm:gap-y-1"
+      <p
+        className="sr-only sm:not-sr-only sm:mb-2 sm:text-right sm:text-sm sm:tabular-nums sm:text-muted-foreground"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
       >
-        <FilterChip selected={selectedTag === null} onClick={() => setSelectedTag(null)}>
-          {language === "en" ? "All" : "全部"}
-        </FilterChip>
-        {allTags.map((tag) => (
-          <FilterChip key={tag.en} selected={selectedTag === tag.en} onClick={() => setSelectedTag(tag.en)}>
-            {tag[language]}
-          </FilterChip>
-        ))}
-        <span aria-hidden="true" className="ml-auto hidden text-sm tabular-nums text-muted-foreground sm:inline">
-          {countLabel}
-        </span>
-      </div>
-
-      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {language === "en"
           ? `${filteredProjects.length} ${filteredProjects.length === 1 ? "project" : "projects"} found`
           : `找到 ${filteredProjects.length} 个项目`}
       </p>
 
-      <div id="projects-results">
+      <div id="projects-results" className="border-t border-border/75">
         <ul>
           {filteredProjects.map((project) => (
             <ListEntry
@@ -84,8 +62,8 @@ export function ProjectsPage() {
         {filteredProjects.length === 0 && (
           <EmptyList>
             {language === "en"
-              ? "No projects match your current search or filter."
-              : "没有符合当前搜索或标签条件的项目。"}
+              ? "No projects match your search."
+              : "没有符合搜索条件的项目。"}
           </EmptyList>
         )}
       </div>
