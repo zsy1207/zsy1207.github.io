@@ -9,7 +9,15 @@ export const metadata: Metadata = {
 
 export default function BlogsRoute() {
   const posts = BLOG_POSTS
-    .map(({ id, slug, title, date, tags, excerpt }) => ({ id, slug, title, date, tags, excerpt }))
+    .map(({ id, slug, title, date, tags, excerpt, contentLanguage }) => ({
+      id,
+      slug,
+      title,
+      date,
+      tags,
+      excerpt,
+      contentLanguage,
+    }))
 
   return <BlogsPage posts={posts} />
 }

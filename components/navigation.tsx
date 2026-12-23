@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import Image from "next/image"
 import { Menu, X } from "lucide-react"
 import { useLanguage } from "@/context/language-context"
 import { useAnimation } from "@/context/animation-context"
@@ -95,10 +94,9 @@ export function Navigation() {
           <Link
             href="/"
             className="focus-ring group -ml-1 flex min-h-11 max-w-full min-w-0 items-center justify-self-start gap-1.5 rounded-sm"
-            aria-label={language === "en" ? "Shiyang Zhou — Home" : "周世扬 — 首页"}
           >
             <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center", enabled && "brand-icon-motion")}>
-              <Image src="/weather-icons-59-svgrepo-com.svg" alt="" width={26} height={26} className="dark:invert" />
+              <img src="/weather-icons-59-svgrepo-com.svg" alt="" width={26} height={26} decoding="async" className="dark:invert" />
             </span>
             <span className="truncate whitespace-nowrap text-[15px] font-semibold tracking-tight text-foreground sm:text-[17px]">
               {language === "en" ? (
@@ -110,6 +108,7 @@ export function Navigation() {
                 </>
               )}
             </span>
+            <span className="sr-only">{language === "en" ? " — Home" : " — 首页"}</span>
           </Link>
           <nav aria-label={language === "en" ? "Main navigation" : "主导航"} className="hidden min-w-0 items-center justify-center gap-6 text-sm lg:flex">
             {NAV_ITEMS.map((item) => (
@@ -136,7 +135,11 @@ export function Navigation() {
               aria-controls="mobile-navigation"
               onClick={() => setMobileMenuOpen((previous) => !previous)}
               className="focus-ring -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-foreground/80 transition-colors duration-150 hover:bg-accent hover:text-foreground active:bg-accent lg:hidden"
-              aria-label={mobileMenuOpen ? "Close Menu" : "Open Menu"}
+              aria-label={
+                language === "en"
+                  ? mobileMenuOpen ? "Close menu" : "Open menu"
+                  : mobileMenuOpen ? "关闭菜单" : "打开菜单"
+              }
             >
               {mobileMenuOpen ? <X className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" /> : <Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}
             </button>

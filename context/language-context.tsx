@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, type ReactNode } from "r
 import { usePathname } from "next/navigation"
 import { resolveDocumentTitle } from "@/lib/document-title"
 import { usePreference } from "@/lib/use-preference"
+import { toBcp47LanguageTag } from "@/lib/language"
 
 import type { Language } from "@/content/types"
 export type { Language } from "@/content/types"
@@ -18,7 +19,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   // Browsers pick CJK glyphs and hyphenation from the document language, and
   // screen readers announce the page title using that active language.
   useEffect(() => {
-    document.documentElement.lang = language === "zh" ? "zh-CN" : "en"
+    document.documentElement.lang = toBcp47LanguageTag(language)
     document.title = resolveDocumentTitle(pathname, language)
   }, [language, pathname])
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
