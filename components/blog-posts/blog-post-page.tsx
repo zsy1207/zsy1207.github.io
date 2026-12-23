@@ -4,12 +4,14 @@ import type { ReactNode } from "react"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import { BLOG_TAGS } from "@/content/blog-posts/tags"
-import { useLanguage } from "@/context/language-context"
+import { ContentLanguageBoundary } from "@/components/content-language-boundary"
+import { useLanguage, type Language } from "@/context/language-context"
 import { formatDate } from "@/lib/format-date"
 
 interface BlogPostPageProps {
   date: string
   tags: string[]
+  contentLanguage: Language
   children: ReactNode
 }
 
@@ -28,7 +30,7 @@ function BackToPostsLink({ label }: { label: string }) {
   )
 }
 
-export function BlogPostPage({ date, tags, children }: BlogPostPageProps) {
+export function BlogPostPage({ date, tags, contentLanguage, children }: BlogPostPageProps) {
   const { language } = useLanguage()
   const backLabel = language === "en" ? "Back to all posts" : "返回所有文章"
 
@@ -46,7 +48,9 @@ export function BlogPostPage({ date, tags, children }: BlogPostPageProps) {
             </span>
           ))}
         </p>
-        {children}
+        <ContentLanguageBoundary contentLanguage={contentLanguage}>
+          {children}
+        </ContentLanguageBoundary>
       </article>
 
       <div className="mt-14 border-t border-border/75 pt-6">
