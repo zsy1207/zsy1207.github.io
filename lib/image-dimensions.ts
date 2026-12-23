@@ -157,10 +157,10 @@ export function parseImageDimensions(buffer: Buffer): ImageDimensions | null {
   )
 }
 
-export function getPublicImageDimensions(
+export function resolvePublicImagePath(
   src: string | undefined,
   publicDir: string = path.join(process.cwd(), "public"),
-): ImageDimensions | null {
+): string | null {
   if (!src || !src.startsWith("/") || src.startsWith("//")) return null
 
   const cleanPath = src.split(/[?#]/, 1)[0]
@@ -178,6 +178,20 @@ export function getPublicImageDimensions(
   try {
     const stat = fs.statSync(resolvedFile)
     if (!stat.isFile()) return null
+    return resolvedFile
+  } catch {
+    return null
+  }
+}
+
+export function getPublicImageDimensions(
+  src: string | undefined,
+  publicDir: string = path.join(process.cwd(), "public"),
+): ImageDimensions | null {
+  const resolvedFile = resolvePublicImagePath(src, publicDir)
+  if (!resolvedFile) return null
+
+  try {
     const buffer = fs.readFileSync(resolvedFile)
     return parseImageDimensions(buffer)
   } catch {

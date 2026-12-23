@@ -12,6 +12,7 @@ import {
   SUPPORTED_DIMENSION_EXTENSIONS,
   getPublicImageDimensions,
   parseImageDimensions,
+  resolvePublicImagePath,
 } from "../lib/image-dimensions"
 
 // tsx compiles .tsx files using classic React.createElement because tsconfig sets jsx: "preserve".
@@ -216,7 +217,47 @@ test("getPublicImageDimensions resolves WebP and legacy public assets and reject
   assert.equal(getPublicImageDimensions(undefined), null)
 })
 
-test("BlogPostBody emits intrinsic width and height for local Markdown images and omits them for external URLs", () => {
+function assertMarkdownImagesValid(
+  html: string,
+  label: string,
+  publicDir: string = PUBLIC_DIR,
+): void {
+  const imgTags = html.match(/<img\b[^>]*>/g) ?? []
+
+  for (const tag of imgTags) {
+    const srcMatch = /\bsrc="([^"]+)"/.exec(tag)
+    assert.ok(srcMatch, `expected src attribute on ${tag}`)
+    const src = srcMatch[1]
+    if (src.startsWith("/") && !src.startsWith("//")) {
+      const resolvedFile = resolvePublicImagePath(src, publicDir)
+      assert.ok(
+        resolvedFile,
+        `local Markdown image ${src} in ${label} must resolve to an existing file in public/`,
+      )
+
+      const ext = path.extname(resolvedFile).toLowerCase()
+      const buffer = fs.readFileSync(resolvedFile)
+      if (RASTER_EXTENSIONS.has(ext)) {
+        assert.ok(
+          buffer.length <= MAX_RASTER_BYTES,
+          `local Markdown image ${src} in ${label} is ${buffer.length} bytes, exceeding the ${MAX_RASTER_BYTES}-byte budget`,
+        )
+      }
+
+      const expected = getPublicImageDimensions(src, publicDir)
+      if (SUPPORTED_DIMENSION_EXTENSIONS.has(ext)) {
+        assert.ok(expected, `local Markdown image ${src} in ${label} must resolve to valid dimensions`)
+      }
+      if (expected) {
+        assert.match(tag, new RegExp(`\\bwidth="${expected.width}"`), `missing width="${expected.width}" on ${tag}`)
+        assert.match(tag, new RegExp(`\\bheight="${expected.height}"`), `missing height="${expected.height}" on ${tag}`)
+      }
+      assert.match(tag, /\bh-auto\b/, `missing h-auto class on ${tag}`)
+    }
+  }
+}
+
+test("BlogPostBody emits intrinsic width and height for supported local Markdown images and validates other local formats", () => {
   const renderMarkdown = (markdown: string) =>
     renderToStaticMarkup(
       React.createElement(LanguageProvider, null, React.createElement(BlogPostBody, { markdown })),
@@ -224,20 +265,56 @@ test("BlogPostBody emits intrinsic width and height for local Markdown images an
 
   for (const post of BLOG_POSTS) {
     const html = renderMarkdown(post.markdown)
-    const imgTags = html.match(/<img\b[^>]*>/g) ?? []
+    assertMarkdownImagesValid(html, post.slug)
+  }
 
-    for (const tag of imgTags) {
-      const srcMatch = /\bsrc="([^"]+)"/.exec(tag)
-      assert.ok(srcMatch, `expected src attribute on ${tag}`)
-      const src = srcMatch[1]
-      if (src.startsWith("/") && !src.startsWith("//")) {
-        const expected = getPublicImageDimensions(src)
-        assert.ok(expected, `local Markdown image ${src} in ${post.slug} must resolve to valid dimensions`)
-        assert.match(tag, new RegExp(`\\bwidth="${expected.width}"`), `missing width="${expected.width}" on ${tag}`)
-        assert.match(tag, new RegExp(`\\bheight="${expected.height}"`), `missing height="${expected.height}" on ${tag}`)
-        assert.match(tag, /\bh-auto\b/, `missing h-auto class on ${tag}`)
-      }
-    }
+  // Existing SVG in public/ passes safe-path/existence without requiring raster dimension parsing
+  const svgHtml = renderMarkdown("![Google Scholar](/google-scholar.svg)")
+  assertMarkdownImagesValid(svgHtml, "local-svg")
+  assert.doesNotMatch(svgHtml, /\bwidth=/)
+  assert.doesNotMatch(svgHtml, /\bheight=/)
+
+  // Unsupported raster format (AVIF) passes safe-path/existence + byte budget, while oversized/missing/traversal fail
+  const tmpPublicDir = fs.mkdtempSync(path.join(os.tmpdir(), "markdown-img-test-"))
+  try {
+    const validAvif = Buffer.from([
+      0x00, 0x00, 0x00, 0x10, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66, 0, 0, 0, 0,
+    ])
+    fs.writeFileSync(path.join(tmpPublicDir, "tiny.avif"), validAvif)
+    const avifHtml = renderMarkdown("![Tiny AVIF](/tiny.avif)")
+    assert.doesNotThrow(() => assertMarkdownImagesValid(avifHtml, "local-avif", tmpPublicDir))
+    assert.doesNotMatch(avifHtml, /\bwidth=/)
+    assert.doesNotMatch(avifHtml, /\bheight=/)
+
+    // Oversized AVIF still fails the applicable byte budget
+    fs.writeFileSync(path.join(tmpPublicDir, "huge.avif"), Buffer.alloc(MAX_RASTER_BYTES + 1))
+    const hugeAvifHtml = renderMarkdown("![Huge AVIF](/huge.avif)")
+    assert.throws(
+      () => assertMarkdownImagesValid(hugeAvifHtml, "huge-avif", tmpPublicDir),
+      /exceeding the 200000-byte budget/,
+    )
+
+    // Missing file and path traversal still fail safe-path/existence checks
+    const missingHtml = renderMarkdown("![Missing](/does-not-exist.svg)")
+    assert.throws(
+      () => assertMarkdownImagesValid(missingHtml, "missing-svg", tmpPublicDir),
+      /must resolve to an existing file in public\//,
+    )
+    const traversalHtml = renderMarkdown("![Traversal](/../package.json)")
+    assert.throws(
+      () => assertMarkdownImagesValid(traversalHtml, "traversal", tmpPublicDir),
+      /must resolve to an existing file in public\//,
+    )
+
+    // Supported format with unparseable content still fails mandatory dimension check
+    fs.writeFileSync(path.join(tmpPublicDir, "broken.png"), Buffer.from("not a png"))
+    const brokenPngHtml = renderMarkdown("![Broken PNG](/broken.png)")
+    assert.throws(
+      () => assertMarkdownImagesValid(brokenPngHtml, "broken-png", tmpPublicDir),
+      /must resolve to valid dimensions/,
+    )
+  } finally {
+    fs.rmSync(tmpPublicDir, { recursive: true, force: true })
   }
 
   const externalHtml = renderMarkdown("![Remote](https://example.com/photo.webp)")
