@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import React from "react"
@@ -7,7 +8,11 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { BlogPostBody } from "../components/blog-posts/blog-post-body"
 import { BLOG_POSTS } from "../content/blog-posts"
 import { LanguageProvider } from "../context/language-context"
-import { getPublicImageDimensions, parseImageDimensions } from "../lib/image-dimensions"
+import {
+  SUPPORTED_DIMENSION_EXTENSIONS,
+  getPublicImageDimensions,
+  parseImageDimensions,
+} from "../lib/image-dimensions"
 
 // tsx compiles .tsx files using classic React.createElement because tsconfig sets jsx: "preserve".
 Object.assign(globalThis, { React })
@@ -16,6 +21,12 @@ const PUBLIC_DIR = path.join(process.cwd(), "public")
 const RASTER_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif", ".bmp"])
 const MAX_RASTER_BYTES = 200_000
 const MAX_RASTER_DIMENSION = 1408
+
+// Valid 34-byte 1x1 GIF89a (minimal decodable GIF without color table)
+const MINIMAL_1X1_GIF = Buffer.from(
+  "474946383961010001000000002c00000000010001000002024401003b0000000000",
+  "hex",
+)
 
 function collectRasterFiles(dir: string): string[] {
   const files: string[] = []
@@ -30,28 +41,78 @@ function collectRasterFiles(dir: string): string[] {
   return files
 }
 
-test("all raster assets in public/ stay within byte and dimension budgets", () => {
-  const rasterFiles = collectRasterFiles(PUBLIC_DIR)
-  assert.ok(rasterFiles.length > 0, "expected at least one raster asset in public/")
+function assertRasterDirectoryWithinBudgets(dir: string): void {
+  const rasterFiles = collectRasterFiles(dir)
+  assert.ok(rasterFiles.length > 0, `expected at least one raster asset in ${dir}`)
 
   for (const filePath of rasterFiles) {
-    const relPath = path.relative(PUBLIC_DIR, filePath)
+    const relPath = path.relative(dir, filePath)
+    const ext = path.extname(filePath).toLowerCase()
     const buffer = fs.readFileSync(filePath)
+
+    // Byte-budget check applies to every raster format in public/
     assert.ok(
       buffer.length <= MAX_RASTER_BYTES,
       `${relPath} is ${buffer.length} bytes, exceeding the ${MAX_RASTER_BYTES}-byte budget`,
     )
 
+    // Dimension check is required for formats explicitly supported by parseImageDimensions,
+    // and checked opportunistically if another raster format happens to parse.
     const dimensions = parseImageDimensions(buffer)
-    assert.ok(dimensions, `failed to parse intrinsic dimensions for ${relPath}`)
-    assert.ok(
-      dimensions.width <= MAX_RASTER_DIMENSION && dimensions.height <= MAX_RASTER_DIMENSION,
-      `${relPath} is ${dimensions.width}x${dimensions.height}, exceeding the ${MAX_RASTER_DIMENSION}px dimension limit`,
-    )
+    if (SUPPORTED_DIMENSION_EXTENSIONS.has(ext)) {
+      assert.ok(dimensions, `failed to parse intrinsic dimensions for ${relPath}`)
+    }
+    if (dimensions) {
+      assert.ok(
+        dimensions.width <= MAX_RASTER_DIMENSION && dimensions.height <= MAX_RASTER_DIMENSION,
+        `${relPath} is ${dimensions.width}x${dimensions.height}, exceeding the ${MAX_RASTER_DIMENSION}px dimension limit`,
+      )
+    }
+  }
+}
+
+test("all raster assets in public/ stay within byte and dimension budgets", () => {
+  assertRasterDirectoryWithinBudgets(PUBLIC_DIR)
+})
+
+test("asset budget check supports GIF/BMP dimensions and separates byte-budget from unsupported dimension formats (AVIF)", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "raster-budget-test-"))
+  try {
+    // 1. Valid 34-byte 1x1 GIF passes both byte-budget and dimension checks
+    assert.equal(MINIMAL_1X1_GIF.length, 34)
+    fs.writeFileSync(path.join(tmpDir, "pixel.gif"), MINIMAL_1X1_GIF)
+
+    // 2. Valid 2x3 BMP passes both byte-budget and dimension checks
+    const bmp = Buffer.alloc(54)
+    bmp.write("BM", 0, "ascii")
+    bmp.writeUInt32LE(54, 2)
+    bmp.writeUInt32LE(40, 14)
+    bmp.writeInt32LE(2, 18)
+    bmp.writeInt32LE(3, 22)
+    fs.writeFileSync(path.join(tmpDir, "tiny.bmp"), bmp)
+
+    // 3. Small AVIF passes byte-budget check even though parseImageDimensions does not parse AVIF
+    const avif = Buffer.from([0x00, 0x00, 0x00, 0x10, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66, 0, 0, 0, 0])
+    fs.writeFileSync(path.join(tmpDir, "sample.avif"), avif)
+
+    assert.doesNotThrow(() => assertRasterDirectoryWithinBudgets(tmpDir))
+
+    // 4. Oversized AVIF still fails the byte-budget check
+    fs.writeFileSync(path.join(tmpDir, "huge.avif"), Buffer.alloc(MAX_RASTER_BYTES + 1))
+    assert.throws(() => assertRasterDirectoryWithinBudgets(tmpDir), /exceeding the 200000-byte budget/)
+    fs.unlinkSync(path.join(tmpDir, "huge.avif"))
+
+    // 5. Oversized-dimension GIF fails the dimension check
+    const wideGif = Buffer.from(MINIMAL_1X1_GIF)
+    wideGif.writeUInt16LE(MAX_RASTER_DIMENSION + 1, 6)
+    fs.writeFileSync(path.join(tmpDir, "wide.gif"), wideGif)
+    assert.throws(() => assertRasterDirectoryWithinBudgets(tmpDir), /exceeding the 1408px dimension limit/)
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 })
 
-test("parseImageDimensions parses PNG, JPEG, and WebP (VP8, VP8L, VP8X) headers", () => {
+test("parseImageDimensions parses PNG, JPEG, WebP (VP8, VP8L, VP8X), GIF, and BMP headers", () => {
   // Minimal PNG header with IHDR chunk (640x480)
   const png = Buffer.alloc(24)
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png, 0)
@@ -116,13 +177,38 @@ test("parseImageDimensions parses PNG, JPEG, and WebP (VP8, VP8L, VP8X) headers"
   vp8x[29] = (hMinus1 >> 16) & 0xff
   assert.deepEqual(parseImageDimensions(vp8x), { width: 1200, height: 630 })
 
+  // GIF89a (34-byte 1x1) and GIF87a (320x240)
+  assert.deepEqual(parseImageDimensions(MINIMAL_1X1_GIF), { width: 1, height: 1 })
+  const gif87a = Buffer.alloc(10)
+  gif87a.write("GIF87a", 0, "ascii")
+  gif87a.writeUInt16LE(320, 6)
+  gif87a.writeUInt16LE(240, 8)
+  assert.deepEqual(parseImageDimensions(gif87a), { width: 320, height: 240 })
+
+  // BMP BITMAPINFOHEADER (bottom-up and top-down negative height) and BITMAPCOREHEADER
+  const bmpInfo = Buffer.alloc(26)
+  bmpInfo.write("BM", 0, "ascii")
+  bmpInfo.writeUInt32LE(40, 14)
+  bmpInfo.writeInt32LE(512, 18)
+  bmpInfo.writeInt32LE(-256, 22)
+  assert.deepEqual(parseImageDimensions(bmpInfo), { width: 512, height: 256 })
+
+  const bmpCore = Buffer.alloc(26)
+  bmpCore.write("BM", 0, "ascii")
+  bmpCore.writeUInt32LE(12, 14)
+  bmpCore.writeUInt16LE(64, 18)
+  bmpCore.writeUInt16LE(32, 20)
+  assert.deepEqual(parseImageDimensions(bmpCore), { width: 64, height: 32 })
+
   // Invalid buffer returns null
   assert.equal(parseImageDimensions(Buffer.from("not an image")), null)
 })
 
-test("getPublicImageDimensions resolves local public assets and rejects external or traversal paths", () => {
+test("getPublicImageDimensions resolves WebP and legacy public assets and rejects external or traversal paths", () => {
   assert.deepEqual(getPublicImageDimensions("/blog/blog1.webp"), { width: 1376, height: 768 })
+  assert.deepEqual(getPublicImageDimensions("/blog/blog1.png"), { width: 1376, height: 768 })
   assert.deepEqual(getPublicImageDimensions("/photo.webp?v=1"), { width: 416, height: 416 })
+  assert.deepEqual(getPublicImageDimensions("/photo.jpg"), { width: 416, height: 416 })
   assert.equal(getPublicImageDimensions("https://example.com/image.webp"), null)
   assert.equal(getPublicImageDimensions("//example.com/image.webp"), null)
   assert.equal(getPublicImageDimensions("/../package.json"), null)

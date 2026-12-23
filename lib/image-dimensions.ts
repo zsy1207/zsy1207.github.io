@@ -6,6 +6,15 @@ export interface ImageDimensions {
   height: number
 }
 
+export const SUPPORTED_DIMENSION_EXTENSIONS: ReadonlySet<string> = new Set([
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".webp",
+  ".gif",
+  ".bmp",
+])
+
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
 const JPEG_SOF_MARKERS = new Set([
@@ -107,8 +116,45 @@ function parseWebpDimensions(buffer: Buffer): ImageDimensions | null {
   return null
 }
 
+function parseGifDimensions(buffer: Buffer): ImageDimensions | null {
+  if (buffer.length < 10) return null
+  const header = buffer.toString("ascii", 0, 6)
+  if (header !== "GIF87a" && header !== "GIF89a") return null
+
+  const width = buffer.readUInt16LE(6)
+  const height = buffer.readUInt16LE(8)
+  return width > 0 && height > 0 ? { width, height } : null
+}
+
+function parseBmpDimensions(buffer: Buffer): ImageDimensions | null {
+  if (buffer.length < 26) return null
+  if (buffer[0] !== 0x42 || buffer[1] !== 0x4d) return null
+
+  const dibHeaderSize = buffer.readUInt32LE(14)
+  if (dibHeaderSize === 12) {
+    const width = buffer.readUInt16LE(18)
+    const height = buffer.readUInt16LE(20)
+    return width > 0 && height > 0 ? { width, height } : null
+  }
+
+  if (dibHeaderSize >= 40) {
+    const width = buffer.readInt32LE(18)
+    const rawHeight = buffer.readInt32LE(22)
+    const height = rawHeight === -2147483648 ? 0 : Math.abs(rawHeight)
+    return width > 0 && height > 0 ? { width, height } : null
+  }
+
+  return null
+}
+
 export function parseImageDimensions(buffer: Buffer): ImageDimensions | null {
-  return parsePngDimensions(buffer) ?? parseJpegDimensions(buffer) ?? parseWebpDimensions(buffer)
+  return (
+    parsePngDimensions(buffer) ??
+    parseJpegDimensions(buffer) ??
+    parseWebpDimensions(buffer) ??
+    parseGifDimensions(buffer) ??
+    parseBmpDimensions(buffer)
+  )
 }
 
 export function getPublicImageDimensions(
