@@ -4,7 +4,7 @@ import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import BlogPostRoute from "../app/(routes)/blogs/[slug]/page"
 import { BlogPostBody } from "../components/blog-posts/blog-post-body"
-import { getCodeBlockRegionLabel } from "../components/blog-posts/code-block"
+import { getCodeBlockLabel } from "../components/blog-posts/code-block"
 import { getScrollableTableLabel } from "../components/blog-posts/scrollable-table"
 import { BLOG_POSTS } from "../content/blog-posts"
 import { LanguageProvider } from "../context/language-context"
@@ -21,14 +21,34 @@ function renderBody(markdown: string) {
   )
 }
 
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+function assertHiddenLabel(html: string, id: string, expectedLang: string, expectedText: string) {
+  const pattern = new RegExp(
+    `<span\\b([^>]*\\bid="${escapeRegExp(id)}"[^>]*)>${escapeRegExp(expectedText)}</span>`,
+  )
+  const match = html.match(pattern)
+  assert.ok(match, `expected hidden label span #${id} with text "${expectedText}": ${html}`)
+  assert.match(match[1], new RegExp(`\\blang="${escapeRegExp(expectedLang)}"`))
+  assert.match(match[1], /\bhidden(?:=""|\b)/)
+}
+
 function assertAccessibleTable(html: string) {
-  const wrapperMatch = html.match(/<div([^>]*)><table/)
+  const wrapperMatch = html.match(/<div([^>]*)><table([^>]*)>/)
   assert.ok(wrapperMatch, `expected scrollable wrapper div around table: ${html}`)
   const wrapperAttrs = wrapperMatch[1]
+  const tableAttrs = wrapperMatch[2]
   assert.match(wrapperAttrs, /\btabindex="0"/i)
   assert.match(wrapperAttrs, /\brole="region"/)
-  assert.match(wrapperAttrs, /\baria-label="Scrollable table"/)
+  assert.doesNotMatch(wrapperAttrs, /\blang=/)
+  assert.doesNotMatch(tableAttrs, /\blang=/)
   assert.match(wrapperAttrs, /\bclass="[^"]*\bfocus-ring\b[^"]*"/)
+
+  const labelledByMatch = wrapperAttrs.match(/\baria-labelledby="([^"]+)"/)
+  assert.ok(labelledByMatch, `expected aria-labelledby on table wrapper: ${wrapperAttrs}`)
+  assertHiddenLabel(html, labelledByMatch[1], "en", "Scrollable table")
 
   const thMatches = Array.from(html.matchAll(/<th\b([^>]*)>/g))
   assert.equal(thMatches.length, 2, "expected two table header cells")
@@ -52,7 +72,7 @@ test("BlogPostBody parses pipe tables in production and wraps them in a keyboard
   assertAccessibleTable(html)
 })
 
-test("BlogPostRoute renders pipe tables through the real server-rendered blog entry point", () => {
+test("BlogPostRoute preserves article contentLanguage while marking table and code UI labels in the active UI language", () => {
   const slug = "__test-table-post__"
   BLOG_POSTS.push({
     id: slug,
@@ -61,14 +81,17 @@ test("BlogPostRoute renders pipe tables through the real server-rendered blog en
     date: "2026-04-18",
     tags: ["experience"],
     excerpt: { en: "Table test excerpt", zh: "表格测试摘要" },
-    contentLanguage: "en",
+    contentLanguage: "zh",
     markdown: [
-      "# Table Test",
+      "# 表格测试",
       "",
       "| Command | Purpose |",
       "| --- | --- |",
-      "| `srun` | Interactive job |",
-      "| `sbatch` | Batch job |",
+      "| `srun` | Batch job |",
+      "",
+      "```bash",
+      "echo hello",
+      "```",
     ].join("\n"),
   })
 
@@ -80,7 +103,20 @@ test("BlogPostRoute renders pipe tables through the real server-rendered blog en
         React.createElement(BlogPostRoute, { params: { slug } }),
       ),
     )
+    assert.match(html, /<article\b[^>]*>[\s\S]*?<div\b[^>]*\blang="zh-CN"[^>]*>/)
     assertAccessibleTable(html)
+
+    const preMatch = html.match(/<pre([^>]*)><code([^>]*)>/)
+    assert.ok(preMatch, `expected code block pre element: ${html}`)
+    assert.match(preMatch[1], /\btabindex="0"/i)
+    assert.match(preMatch[1], /\brole="group"/)
+    assert.doesNotMatch(preMatch[1], /\brole="region"/)
+    assert.doesNotMatch(preMatch[1], /\blang=/)
+    assert.doesNotMatch(preMatch[2], /\blang=/)
+
+    const preLabelledBy = preMatch[1].match(/\baria-labelledby="([^"]+)"/)
+    assert.ok(preLabelledBy, `expected aria-labelledby on pre element: ${preMatch[1]}`)
+    assertHiddenLabel(html, preLabelledBy[1], "en", "bash code block")
   } finally {
     const index = BLOG_POSTS.findIndex((post) => post.slug === slug)
     if (index !== -1) BLOG_POSTS.splice(index, 1)
@@ -92,7 +128,7 @@ test("getScrollableTableLabel returns localized region names", () => {
   assert.equal(getScrollableTableLabel("zh"), "可横向滚动的表格")
 })
 
-test("BlogPostBody renders fenced code blocks with focusable region semantics and clean fallback labels", () => {
+test("BlogPostBody renders fenced code blocks as keyboard-focusable non-landmark groups with language-tagged labels", () => {
   const markdown = [
     "```bash",
     "echo hello",
@@ -108,23 +144,31 @@ test("BlogPostBody renders fenced code blocks with focusable region semantics an
   assert.equal(preMatches.length, 2, "expected two code blocks")
 
   assert.match(preMatches[0][1], /\btabindex="0"/i)
-  assert.match(preMatches[0][1], /\brole="region"/)
-  assert.match(preMatches[0][1], /\baria-label="bash code block"/)
+  assert.match(preMatches[0][1], /\brole="group"/)
+  assert.doesNotMatch(preMatches[0][1], /\brole="region"/)
+  assert.doesNotMatch(preMatches[0][1], /\blang=/)
   assert.match(preMatches[0][1], /\bclass="[^"]*\bfocus-ring\b[^"]*"/)
+  const firstLabelId = preMatches[0][1].match(/\baria-labelledby="([^"]+)"/)?.[1]
+  assert.ok(firstLabelId, `expected aria-labelledby on first code block: ${preMatches[0][1]}`)
+  assertHiddenLabel(html, firstLabelId, "en", "bash code block")
 
   assert.match(preMatches[1][1], /\btabindex="0"/i)
-  assert.match(preMatches[1][1], /\brole="region"/)
-  assert.match(preMatches[1][1], /\baria-label="Code block"/)
+  assert.match(preMatches[1][1], /\brole="group"/)
+  assert.doesNotMatch(preMatches[1][1], /\brole="region"/)
+  assert.doesNotMatch(preMatches[1][1], /\blang=/)
   assert.match(preMatches[1][1], /\bclass="[^"]*\bfocus-ring\b[^"]*"/)
+  const secondLabelId = preMatches[1][1].match(/\baria-labelledby="([^"]+)"/)?.[1]
+  assert.ok(secondLabelId, `expected aria-labelledby on second code block: ${preMatches[1][1]}`)
+  assertHiddenLabel(html, secondLabelId, "en", "Code block")
 })
 
-test("getCodeBlockRegionLabel localizes labels and avoids repeating 'code'", () => {
-  assert.equal(getCodeBlockRegionLabel("en", "bash"), "bash code block")
-  assert.equal(getCodeBlockRegionLabel("zh", "bash"), "bash 代码块")
-  assert.equal(getCodeBlockRegionLabel("en"), "Code block")
-  assert.equal(getCodeBlockRegionLabel("zh"), "代码块")
-  assert.equal(getCodeBlockRegionLabel("en", "   "), "Code block")
-  assert.equal(getCodeBlockRegionLabel("zh", "   "), "代码块")
-  assert.equal(getCodeBlockRegionLabel("en", "code"), "Code block")
-  assert.equal(getCodeBlockRegionLabel("zh", "CODE"), "代码块")
+test("getCodeBlockLabel localizes labels and avoids repeating 'code'", () => {
+  assert.equal(getCodeBlockLabel("en", "bash"), "bash code block")
+  assert.equal(getCodeBlockLabel("zh", "bash"), "bash 代码块")
+  assert.equal(getCodeBlockLabel("en"), "Code block")
+  assert.equal(getCodeBlockLabel("zh"), "代码块")
+  assert.equal(getCodeBlockLabel("en", "   "), "Code block")
+  assert.equal(getCodeBlockLabel("zh", "   "), "代码块")
+  assert.equal(getCodeBlockLabel("en", "code"), "Code block")
+  assert.equal(getCodeBlockLabel("zh", "CODE"), "代码块")
 })

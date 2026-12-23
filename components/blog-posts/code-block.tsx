@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { Check, Copy } from "lucide-react"
 import { useLanguage, type Language } from "@/context/language-context"
 import { toBcp47LanguageTag } from "@/lib/language"
@@ -11,7 +11,7 @@ interface CodeBlockProps {
   language?: string
 }
 
-export function getCodeBlockRegionLabel(uiLanguage: Language, language?: string): string {
+export function getCodeBlockLabel(uiLanguage: Language, language?: string): string {
   const trimmed = language?.trim()
   if (trimmed && trimmed.toLowerCase() !== "code") {
     return uiLanguage === "en" ? `${trimmed} code block` : `${trimmed} 代码块`
@@ -50,6 +50,7 @@ async function copyText(text: string): Promise<boolean> {
 
 export function CodeBlock({ code, language }: CodeBlockProps) {
   const { language: uiLanguage } = useLanguage()
+  const labelId = useId()
   const [copied, setCopied] = useState(false)
   const timeoutRef = useRef<number | null>(null)
 
@@ -78,7 +79,7 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
   const label = language?.trim() || "code"
   const copyLabel = uiLanguage === "en" ? "Copy" : "复制"
   const copiedLabel = uiLanguage === "en" ? "Copied" : "已复制"
-  const regionLabel = getCodeBlockRegionLabel(uiLanguage, language)
+  const codeBlockLabel = getCodeBlockLabel(uiLanguage, language)
 
   return (
     <div className="my-5 max-w-full overflow-hidden rounded-xl border border-border/85 bg-card/85 shadow-[0_2px_10px_-6px_hsl(var(--foreground)/0.08)] dark:bg-card/95">
@@ -99,10 +100,13 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
           <span>{copied ? copiedLabel : copyLabel}</span>
         </button>
       </div>
+      <span id={labelId} lang={toBcp47LanguageTag(uiLanguage)} hidden>
+        {codeBlockLabel}
+      </span>
       <pre
         tabIndex={0}
-        role="region"
-        aria-label={regionLabel}
+        role="group"
+        aria-labelledby={labelId}
         className="focus-ring max-w-full overflow-x-auto overscroll-x-contain whitespace-pre px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground/[0.92] [overflow-wrap:normal]"
       >
         <code className={cn("font-mono", language && `language-${language}`)}>{code}</code>
