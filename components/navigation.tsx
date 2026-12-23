@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import Image from "next/image"
 import { Menu, X } from "lucide-react"
 import { useLanguage } from "@/context/language-context"
 import { useAnimation } from "@/context/animation-context"
@@ -98,7 +97,7 @@ export function Navigation() {
             aria-label={language === "en" ? "Shiyang Zhou — Home" : "周世扬 — 首页"}
           >
             <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center", enabled && "brand-icon-motion")}>
-              <Image src="/weather-icons-59-svgrepo-com.svg" alt="" width={26} height={26} className="dark:invert" />
+              <img src="/weather-icons-59-svgrepo-com.svg" alt="" width={26} height={26} decoding="async" className="dark:invert" />
             </span>
             <span className="truncate whitespace-nowrap text-[15px] font-semibold tracking-tight text-foreground sm:text-[17px]">
               {language === "en" ? (
