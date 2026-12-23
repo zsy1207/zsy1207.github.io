@@ -39,22 +39,50 @@ async function newPage(owner, options) {
 async function sampleThemeMotion(page) {
   const control = page.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
   const previous = await control.getAttribute('aria-pressed')
+  const expectedPressed = String(previous !== 'true')
   const target = previous === 'true' ? 24 : 0
-  const readX = () => control.evaluate((button) => {
+  const samples = await control.evaluate((button, { expectedPressed, target }) => new Promise((resolve, reject) => {
     const thumb = button.querySelector('[aria-hidden="true"] > span')
-    if (!thumb) throw new Error('Theme thumb missing')
-    return new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41
-  })
-  await page.clock.runFor(32)
-  const samples = [await readX()]
-  await control.evaluate((button) => button.click())
-  await expect(control).toHaveAttribute('aria-pressed', String(previous !== 'true'))
-  // Advance the installed browser clock, not wall time, so CI CPU speed cannot
-  // turn a valid 180ms animation into an unobserved jump between two frames.
-  for (const elapsed of [16, 16, 32, 32, 32, 64, 64]) {
-    await page.clock.runFor(elapsed)
-    samples.push(await readX())
-  }
+    if (!thumb) {
+      reject(new Error('Theme thumb missing'))
+      return
+    }
+    const readX = () => new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41
+    const recorded = [readX()]
+    const start = performance.now()
+    let settledAt = null
+
+    button.click()
+
+    function sample(now) {
+      const x = readX()
+      recorded.push(x)
+      const activeTransformTransition = thumb.getAnimations().some(
+        (animation) => animation.transitionProperty === 'transform' && animation.playState === 'running',
+      )
+      const pressedUpdated = button.getAttribute('aria-pressed') === expectedPressed
+      const atTarget = Math.abs(x - target) < 0.01
+
+      if (pressedUpdated && atTarget && !activeTransformTransition) {
+        if (settledAt === null) settledAt = now
+        if (now - settledAt >= 50) {
+          resolve(recorded)
+          return
+        }
+      } else {
+        settledAt = null
+      }
+
+      if (now - start > 3000) {
+        resolve(recorded)
+        return
+      }
+      requestAnimationFrame(sample)
+    }
+
+    requestAnimationFrame(sample)
+  }), { expectedPressed, target })
+  await expect(control).toHaveAttribute('aria-pressed', expectedPressed)
   assert.ok(Math.abs(samples.at(-1) - target) < 0.01, `theme thumb settles at ${target}: ${JSON.stringify(samples)}`)
   return samples
 }
@@ -218,11 +246,8 @@ async function main() {
     const motionContext = await browser.newContext({ colorScheme: 'light' })
     const motionPage = await newPage(motionContext)
     collectBrowserErrors(motionPage, errors)
-    // Install before loading Framer Motion so it captures the controlled RAF.
-    await motionPage.clock.install()
     await motionPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
     await expect(motionPage.locator('html')).toHaveAttribute('data-motion', 'full')
-    await motionPage.clock.pauseAt(await motionPage.evaluate(() => Date.now() + 1000))
     const animatedPositions = await sampleThemeMotion(motionPage)
     assert.ok(animatedPositions.some((position) => position > 0.01 && position < 23.99), `normal theme transition includes intermediate frames: ${JSON.stringify(animatedPositions)}`)
     pass('normal theme transition has real intermediate motion frames')
