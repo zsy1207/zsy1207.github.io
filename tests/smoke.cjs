@@ -589,6 +589,79 @@ async function main() {
     }
     pass('code block copy failure announces error status, meets 4.5:1 contrast in light and dark modes, and preserves focus')
 
+    const codeCopyRaceContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+    await codeCopyRaceContext.addInitScript(() => {
+      const pending = []
+      window.__copyAttempts = pending
+      window.__execCommandCalls = 0
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: () => new Promise((resolve, reject) => {
+            pending.push({ resolve, reject })
+          }),
+        },
+      })
+      document.execCommand = () => {
+        window.__execCommandCalls += 1
+        return false
+      }
+    })
+    const codeCopyRacePage = await newPage(codeCopyRaceContext)
+    collectBrowserErrors(codeCopyRacePage, errors)
+    await codeCopyRacePage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    const raceCodeBlock = codeCopyRacePage.locator('main div:has(> pre)').first()
+    const raceCopyButton = raceCodeBlock.locator('button[aria-label^="Copy "]')
+    const raceStatusRegion = raceCodeBlock.locator('[role="status"]')
+
+    // Second click succeeds first, then older first click fails: latest success must not be overwritten.
+    await raceCopyButton.click()
+    await raceCopyButton.click()
+    await codeCopyRacePage.waitForFunction(() => window.__copyAttempts.length === 2)
+
+    await codeCopyRacePage.evaluate(() => {
+      window.__copyAttempts[1].resolve()
+    })
+    await expect(raceStatusRegion).toHaveText('Code copied to clipboard')
+    await expect(raceCopyButton).toContainText('Copied')
+
+    await codeCopyRacePage.evaluate(() => {
+      window.__copyAttempts[0].reject(new DOMException('Stale clipboard failure', 'NotAllowedError'))
+    })
+    await codeCopyRacePage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    await expect(raceStatusRegion).toHaveText('Code copied to clipboard')
+    await expect(raceCopyButton).toContainText('Copied')
+    assert.equal(
+      await codeCopyRacePage.evaluate(() => window.__execCommandCalls),
+      0,
+      'stale rejected copy attempt does not fall back to document.execCommand',
+    )
+    await expect(raceStatusRegion).toHaveText('')
+    await expect(raceCopyButton).toContainText('Copy')
+
+    // Reverse order: second click fails first, then older first click succeeds: latest failure must not be overwritten.
+    await raceCopyButton.click()
+    await raceCopyButton.click()
+    await codeCopyRacePage.waitForFunction(() => window.__copyAttempts.length === 4)
+
+    await codeCopyRacePage.evaluate(() => {
+      window.__copyAttempts[3].reject(new DOMException('Latest clipboard failure', 'NotAllowedError'))
+    })
+    await expect(raceStatusRegion).toHaveText('Failed to copy code to clipboard')
+    await expect(raceCopyButton).toContainText('Copy failed')
+
+    await codeCopyRacePage.evaluate(() => {
+      window.__copyAttempts[2].resolve()
+    })
+    await codeCopyRacePage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    await expect(raceStatusRegion).toHaveText('Failed to copy code to clipboard')
+    await expect(raceCopyButton).toContainText('Copy failed')
+    await expect(raceStatusRegion).toHaveText('')
+    await expect(raceCopyButton).toContainText('Copy')
+
+    pass('code block copy ignores stale out-of-order completions for live status, visible state, and reset timer')
+    await codeCopyRaceContext.close()
+
     async function assertKeyboardFocusOutline(targetPage, locator, label) {
       await targetPage.keyboard.press('Tab')
       await locator.focus()

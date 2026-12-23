@@ -13,7 +13,7 @@ interface CodeBlockProps {
 
 type CopyStatus = "idle" | "copied" | "error"
 
-async function copyText(text: string): Promise<boolean> {
+async function copyText(text: string, isCurrentAttempt?: () => boolean): Promise<boolean> {
   try {
     if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text)
@@ -23,6 +23,7 @@ async function copyText(text: string): Promise<boolean> {
     // Fall back to execCommand when Clipboard API is unavailable or denied.
   }
 
+  if (isCurrentAttempt && !isCurrentAttempt()) return false
   if (typeof document === "undefined") return false
 
   const previousFocus = document.activeElement
@@ -56,11 +57,13 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
   const timeoutRef = useRef<number | null>(null)
   const announceTimeoutRef = useRef<number | null>(null)
   const mountedRef = useRef(true)
+  const attemptIdRef = useRef(0)
 
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      attemptIdRef.current += 1
       if (timeoutRef.current !== null) {
         window.clearTimeout(timeoutRef.current)
       }
@@ -71,8 +74,10 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
   }, [])
 
   async function handleCopy() {
-    const ok = await copyText(code)
-    if (!mountedRef.current) return
+    const attemptId = ++attemptIdRef.current
+    const isCurrentAttempt = () => mountedRef.current && attemptId === attemptIdRef.current
+    const ok = await copyText(code, isCurrentAttempt)
+    if (!isCurrentAttempt()) return
 
     const nextStatus: CopyStatus = ok ? "copied" : "error"
 
@@ -89,6 +94,7 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
       setIsAnnouncementReset(true)
       setCopyStatus(nextStatus)
       announceTimeoutRef.current = window.setTimeout(() => {
+        if (!isCurrentAttempt()) return
         setIsAnnouncementReset(false)
         announceTimeoutRef.current = null
       }, 0)
@@ -98,6 +104,7 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
     }
 
     timeoutRef.current = window.setTimeout(() => {
+      if (!isCurrentAttempt()) return
       setCopyStatus("idle")
       setIsAnnouncementReset(false)
       timeoutRef.current = null
