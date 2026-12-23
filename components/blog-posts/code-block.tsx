@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { AlertCircle, Check, Copy } from "lucide-react"
 import { useLanguage } from "@/context/language-context"
+import { toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
 
 interface CodeBlockProps {
@@ -124,6 +125,7 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
         <span className="select-none truncate font-mono tracking-normal">{label}</span>
         <button
           type="button"
+          lang={toBcp47LanguageTag(uiLanguage)}
           onClick={handleCopy}
           aria-label={copyActionLabel}
           className={cn(
@@ -149,7 +151,13 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
           </span>
         </button>
       </div>
-      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+      <p
+        className="sr-only"
+        lang={toBcp47LanguageTag(uiLanguage)}
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
         {liveMessage}
       </p>
       <pre

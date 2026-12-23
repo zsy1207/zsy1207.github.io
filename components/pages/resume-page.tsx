@@ -1,7 +1,6 @@
 "use client"
 
 import { Download } from "lucide-react"
-import Link from "next/link"
 import { useLanguage } from "@/context/language-context"
 import { Button } from "@/components/ui/button"
 import { Section } from "@/components/section"
@@ -21,13 +20,13 @@ export function ResumePage() {
           size="sm"
           className="group gap-2 rounded-lg px-3.5 text-sm font-medium"
         >
-          <Link href="/周世扬_复旦大学_简历.pdf" download>
+          <a href="/周世扬_复旦大学_简历.pdf" download>
             <Download
               className="h-4 w-4 transition-transform duration-150 motion-safe:group-hover:translate-y-0.5"
               aria-hidden="true"
             />
             {RESUME_COPY.download[language]}
-          </Link>
+          </a>
         </Button>
       </PageHeader>
 

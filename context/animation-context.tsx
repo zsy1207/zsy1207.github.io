@@ -1,7 +1,6 @@
 "use client"
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
-import { MotionConfig } from "framer-motion"
 
 interface AnimationContextType {
   enabled: boolean
@@ -38,9 +37,7 @@ export function AnimationProvider({ children }: { children: ReactNode }) {
 
   return (
     <AnimationContext.Provider value={value}>
-      <MotionConfig reducedMotion={enabled ? "never" : "always"} transition={{ duration: enabled ? 0.18 : 0, ease: [0.22, 1, 0.36, 1] }}>
-        {children}
-      </MotionConfig>
+      {children}
     </AnimationContext.Provider>
   )
 }

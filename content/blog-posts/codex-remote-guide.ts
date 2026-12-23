@@ -225,5 +225,6 @@ export const codexRemoteHpcGuidePost: BlogPost = {
     en: "From SSH keys and port forwarding to Codex remote access, this guide turns the original notes into a cleaner HPC workflow walkthrough.",
     zh: "从密钥登录、端口转发到 Codex 远程连接，把 use.md 原文整理成一篇更适合阅读的博客文章。",
   },
+  contentLanguage: "zh",
   markdown: CODEX_REMOTE_HPC_GUIDE_MARKDOWN,
 }
