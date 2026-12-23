@@ -1,7 +1,6 @@
 "use client"
 
 import { Mail, Github } from "lucide-react"
-import Image from "next/image"
 import Link from "next/link"
 import { useLanguage } from "@/context/language-context"
 import { Avatar } from "@/components/ui/avatar"
@@ -17,13 +16,13 @@ export function HomePage() {
     <div className="flex min-h-[calc(100dvh-15rem)] items-center justify-center py-4">
       <div className="flex w-full flex-col items-center gap-8 md:flex-row md:items-center md:justify-center md:gap-14">
         <Avatar className="h-36 w-36 ring-1 ring-border/90 ring-offset-4 ring-offset-background shadow-[0_14px_36px_-14px_hsl(var(--foreground)/0.16)] sm:h-44 sm:w-44 md:h-52 md:w-52">
-          <Image
+          <img
             src="/photo.jpg"
             alt={language === "en" ? "Shiyang Zhou" : "周世扬"}
             width={224}
             height={224}
-            priority
-            sizes="(min-width: 768px) 208px, (min-width: 640px) 176px, 144px"
+            fetchPriority="high"
+            decoding="async"
             className="h-full w-full object-cover dark:brightness-[0.94] dark:contrast-[1.02]"
           />
           <span
@@ -63,11 +62,13 @@ function SocialIcon({ icon }: { icon: SocialLink["icon"] }) {
   if (icon === "mail") return <Mail className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
   if (icon === "github") return <Github className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
   return (
-    <Image
+    <img
       src={BRAND_ICONS[icon]}
       alt=""
       width={16}
       height={16}
+      loading="lazy"
+      decoding="async"
       className="h-4 w-4 shrink-0 opacity-65 transition-opacity duration-150 group-hover:opacity-100 dark:invert"
     />
   )
