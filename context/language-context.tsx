@@ -1,6 +1,8 @@
 "use client"
 
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react"
+import { usePathname } from "next/navigation"
+import { resolveDocumentTitle } from "@/lib/document-title"
 import { usePreference } from "@/lib/use-preference"
 import { toBcp47LanguageTag } from "@/lib/language"
 
@@ -12,9 +14,14 @@ const LanguageContext = createContext<LanguageContextType | null>(null)
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const { value: language, update: setLanguage } = usePreference("language", "en", LANGUAGES)
+  const pathname = usePathname()
   const value = useMemo(() => ({ language, setLanguage }), [language, setLanguage])
-  // Browsers pick CJK glyphs and hyphenation from the document language.
-  useEffect(() => { document.documentElement.lang = toBcp47LanguageTag(language) }, [language])
+  // Browsers pick CJK glyphs and hyphenation from the document language, and
+  // screen readers announce the page title using that active language.
+  useEffect(() => {
+    document.documentElement.lang = toBcp47LanguageTag(language)
+    document.title = resolveDocumentTitle(pathname, language)
+  }, [language, pathname])
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
 }
 
