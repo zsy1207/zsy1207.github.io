@@ -473,6 +473,70 @@ async function main() {
     pass('preferences synchronize across tabs, including storage clearing')
     await sharedStorage.close()
 
+    async function assertKeyboardFocusOutline(targetPage, locator, label) {
+      await targetPage.keyboard.press('Tab')
+      await locator.focus()
+      const style = await locator.evaluate((element) => {
+        const computed = getComputedStyle(element)
+        return {
+          focusVisible: element.matches(':focus-visible'),
+          outlineStyle: computed.outlineStyle,
+          outlineWidth: computed.outlineWidth,
+          outlineOffset: computed.outlineOffset,
+          outlineColor: computed.outlineColor,
+        }
+      })
+      assert.equal(style.focusVisible, true, `${label}: matches :focus-visible on keyboard focus`)
+      assert.equal(style.outlineStyle, 'solid', `${label}: solid focus outline`)
+      assert.equal(style.outlineWidth, '2px', `${label}: 2px focus outline`)
+      assert.equal(style.outlineOffset, '3px', `${label}: 3px outline offset`)
+      return style
+    }
+
+    for (const colorScheme of ['light', 'dark']) {
+      const focusContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
+      const focusPage = await newPage(focusContext)
+      collectBrowserErrors(focusPage, errors)
+      await focusPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+      const themeBtn = focusPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      const focusLang = languageControls(focusPage)
+      // Pointer click on an unfocused button should not activate :focus-visible
+      await focusLang.zh.click()
+      await expect(focusLang.zh).toHaveAttribute('aria-pressed', 'true')
+      const langAfterClick = await focusLang.zh.evaluate((el) => ({
+        focusVisible: el.matches(':focus-visible'),
+        outlineStyle: getComputedStyle(el).outlineStyle,
+      }))
+      assert.equal(langAfterClick.focusVisible, false, `${colorScheme} LanguageSwitcher: pointer click does not trigger :focus-visible`)
+      assert.equal(langAfterClick.outlineStyle, 'none', `${colorScheme} LanguageSwitcher: no outline on pointer click`)
+      await assertKeyboardFocusOutline(focusPage, themeBtn, `${colorScheme} ThemeToggle`)
+      await assertKeyboardFocusOutline(focusPage, focusLang.en, `${colorScheme} LanguageSwitcher EN`)
+      await assertKeyboardFocusOutline(focusPage, focusLang.zh, `${colorScheme} LanguageSwitcher ZH`)
+
+      await focusPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+      await assertKeyboardFocusOutline(focusPage, focusPage.locator('main input[type="search"]'), `${colorScheme} Input`)
+
+      await focusPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+      await assertKeyboardFocusOutline(focusPage, focusPage.locator('main a[download]'), `${colorScheme} Button`)
+      await focusContext.close()
+    }
+    pass('Button, Input, ThemeToggle, and LanguageSwitcher use 2px solid 3px-offset .focus-ring in light and dark modes')
+
+    const forcedColorsContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, forcedColors: 'active' })
+    const forcedColorsPage = await newPage(forcedColorsContext)
+    collectBrowserErrors(forcedColorsPage, errors)
+    await forcedColorsPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ }), 'forced-colors ThemeToggle')
+    const forcedLang = languageControls(forcedColorsPage)
+    await assertKeyboardFocusOutline(forcedColorsPage, forcedLang.en, 'forced-colors LanguageSwitcher EN')
+    await assertKeyboardFocusOutline(forcedColorsPage, forcedLang.zh, 'forced-colors LanguageSwitcher ZH')
+    await forcedColorsPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+    await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.locator('main input[type="search"]'), 'forced-colors Input')
+    await forcedColorsPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+    await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.locator('main a[download]'), 'forced-colors Button')
+    await forcedColorsContext.close()
+    pass('primitives preserve visible CSS focus outline in forced-colors mode')
+
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')
     console.log(`${passed.length} browser checks passed against ${baseURL}`)

@@ -6,7 +6,7 @@ import { useTheme } from "@/context/theme-context"
 import { useAnimation } from "@/context/animation-context"
 import { cn } from "@/lib/utils"
 
-export const SWITCH_BUTTON = "group inline-flex h-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+export const SWITCH_BUTTON = "focus-ring group inline-flex h-11 shrink-0 items-center justify-center rounded-full"
 export const SWITCH_TRACK = "relative block h-7 rounded-full border border-control-border bg-control-surface shadow-[inset_0_1px_2px_hsl(var(--foreground)/0.05)] transition-colors duration-150 group-hover:border-foreground/60 dark:shadow-[inset_0_1px_2px_rgb(0_0_0/0.3)]"
 export const SWITCH_THUMB = "absolute left-[2px] top-[2px] h-[22px] rounded-full bg-card ring-1 ring-control-border shadow-[0_1px_3px_hsl(var(--foreground)/0.12)] dark:bg-accent dark:shadow-[0_1px_3px_rgb(0_0_0/0.4)]"
 
