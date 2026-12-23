@@ -2,14 +2,17 @@ import type { BlogPost } from "@/content/blog-posts/types"
 import type { Project } from "@/content/projects"
 import type { Language } from "@/content/types"
 
-interface ContentFilters {
+interface ContentSearch {
   language: Language
   searchQuery: string
+}
+
+interface ContentFilters extends ContentSearch {
   selectedTag: string | null
 }
 
 type SearchablePost = Pick<BlogPost, "date" | "title" | "excerpt" | "tags">
-type SearchableProject = Pick<Project, "title" | "description" | "tags">
+type SearchableProject = Pick<Project, "title" | "description">
 
 export function filterBlogPosts<T extends SearchablePost>({
   posts,
@@ -34,15 +37,11 @@ export function filterProjects<T extends SearchableProject>({
   projects,
   language,
   searchQuery,
-  selectedTag,
-}: ContentFilters & { projects: readonly T[] }): T[] {
+}: ContentSearch & { projects: readonly T[] }): T[] {
   // Project search already trims surrounding whitespace; preserve that behavior.
   const query = searchQuery.trim().toLowerCase()
 
-  return projects.filter((project) => {
-    const matchesSearch = project.title.toLowerCase().includes(query)
-      || project.description[language].toLowerCase().includes(query)
-    const matchesTag = selectedTag ? project.tags.some((tag) => tag.en === selectedTag) : true
-    return matchesSearch && matchesTag
-  })
+  return projects.filter((project) =>
+    project.title.toLowerCase().includes(query) || project.description[language].toLowerCase().includes(query),
+  )
 }
