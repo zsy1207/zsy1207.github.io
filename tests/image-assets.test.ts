@@ -217,6 +217,32 @@ test("getPublicImageDimensions resolves WebP and legacy public assets and reject
   assert.equal(getPublicImageDimensions(undefined), null)
 })
 
+function decodeHtmlEntities(value: string): string {
+  return value.replace(
+    /&(#x[0-9a-fA-F]+|#\d+|amp|quot|apos|lt|gt);/g,
+    (match, entity: string) => {
+      if (entity === "amp") return "&"
+      if (entity === "quot") return '"'
+      if (entity === "apos") return "'"
+      if (entity === "lt") return "<"
+      if (entity === "gt") return ">"
+      if (entity.startsWith("#x") || entity.startsWith("#X")) {
+        const codePoint = Number.parseInt(entity.slice(2), 16)
+        return Number.isNaN(codePoint) || codePoint < 0 || codePoint > 0x10ffff
+          ? match
+          : String.fromCodePoint(codePoint)
+      }
+      if (entity.startsWith("#")) {
+        const codePoint = Number.parseInt(entity.slice(1), 10)
+        return Number.isNaN(codePoint) || codePoint < 0 || codePoint > 0x10ffff
+          ? match
+          : String.fromCodePoint(codePoint)
+      }
+      return match
+    },
+  )
+}
+
 function assertMarkdownImagesValid(
   html: string,
   label: string,
@@ -227,7 +253,7 @@ function assertMarkdownImagesValid(
   for (const tag of imgTags) {
     const srcMatch = /\bsrc="([^"]+)"/.exec(tag)
     assert.ok(srcMatch, `expected src attribute on ${tag}`)
-    const src = srcMatch[1]
+    const src = decodeHtmlEntities(srcMatch[1])
     if (src.startsWith("/") && !src.startsWith("//")) {
       const resolvedFile = resolvePublicImagePath(src, publicDir)
       assert.ok(
@@ -285,6 +311,12 @@ test("BlogPostBody emits intrinsic width and height for supported local Markdown
     assert.doesNotThrow(() => assertMarkdownImagesValid(avifHtml, "local-avif", tmpPublicDir))
     assert.doesNotMatch(avifHtml, /\bwidth=/)
     assert.doesNotMatch(avifHtml, /\bheight=/)
+
+    // Asset filename with an ampersand is HTML-escaped (&amp;) by renderToStaticMarkup and decoded before path checks
+    fs.writeFileSync(path.join(tmpPublicDir, "a&b.avif"), validAvif)
+    const ampHtml = renderMarkdown("![Ampersand AVIF](/a&b.avif)")
+    assert.match(ampHtml, /\bsrc="\/a&amp;b\.avif"/)
+    assert.doesNotThrow(() => assertMarkdownImagesValid(ampHtml, "ampersand-avif", tmpPublicDir))
 
     // Oversized AVIF still fails the applicable byte budget
     fs.writeFileSync(path.join(tmpPublicDir, "huge.avif"), Buffer.alloc(MAX_RASTER_BYTES + 1))
