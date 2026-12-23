@@ -39,7 +39,8 @@ const projects = [
   },
 ]
 
-const defaultFilters = { language: "en" as const, searchQuery: "", selectedTag: null }
+const defaultSearch = { language: "en" as const, searchQuery: "" }
+const defaultFilters = { ...defaultSearch, selectedTag: null }
 const postIds = (entries: typeof posts) => entries.map(({ id }) => id)
 const projectTitles = (entries: typeof projects) => entries.map(({ title }) => title)
 
@@ -82,37 +83,34 @@ test("blog queries never reorder or modify the source collection", () => {
 })
 
 test("project search preserves its existing trimming and case-insensitive substring behavior", () => {
-  assert.deepEqual(projectTitles(filterProjects({ ...defaultFilters, projects, searchQuery: "  oCeAn  " })), ["OceanTools"])
-  assert.deepEqual(projectTitles(filterProjects({ ...defaultFilters, projects, searchQuery: "CLIMATE" })), ["CodexWorkflows"])
-  assert.deepEqual(projectTitles(filterProjects({ ...defaultFilters, projects, searchQuery: "   " })), ["OceanTools", "CodexWorkflows"])
+  assert.deepEqual(projectTitles(filterProjects({ ...defaultSearch, projects, searchQuery: "  oCeAn  " })), ["OceanTools"])
+  assert.deepEqual(projectTitles(filterProjects({ ...defaultSearch, projects, searchQuery: "CLIMATE" })), ["CodexWorkflows"])
+  assert.deepEqual(projectTitles(filterProjects({ ...defaultSearch, projects, searchQuery: "   " })), ["OceanTools", "CodexWorkflows"])
 })
 
-test("project descriptions use the selected language and combine with topic selection", () => {
-  assert.deepEqual(projectTitles(filterProjects({ ...defaultFilters, projects, language: "zh", searchQuery: "研究", selectedTag: "Automation" })), ["CodexWorkflows"])
-  assert.deepEqual(filterProjects({ ...defaultFilters, projects, language: "en", searchQuery: "研究" }), [])
-  assert.deepEqual(filterProjects({ ...defaultFilters, projects, language: "zh", searchQuery: "海洋", selectedTag: "Automation" }), [])
+test("project search matches descriptions in the active language", () => {
+  assert.deepEqual(projectTitles(filterProjects({ ...defaultSearch, projects, language: "zh", searchQuery: "研究" })), ["CodexWorkflows"])
+  assert.deepEqual(filterProjects({ ...defaultSearch, projects, language: "en", searchQuery: "研究" }), [])
+  assert.deepEqual(projectTitles(filterProjects({ ...defaultSearch, projects, language: "zh", searchQuery: "海洋" })), ["OceanTools"])
 })
 
-test("project topic identifiers remain case-sensitive English keys and are not search text", () => {
-  assert.deepEqual(projectTitles(filterProjects({ ...defaultFilters, projects, language: "zh", selectedTag: "Science" })), ["OceanTools", "CodexWorkflows"])
-  assert.deepEqual(filterProjects({ ...defaultFilters, projects, selectedTag: "science" }), [])
-  assert.deepEqual(filterProjects({ ...defaultFilters, projects, selectedTag: "科学" }), [])
-  assert.deepEqual(filterProjects({ ...defaultFilters, projects, searchQuery: "Science" }), [])
+test("project search does not match card tags alone", () => {
+  assert.deepEqual(filterProjects({ ...defaultSearch, projects, searchQuery: "Science" }), [])
+  assert.deepEqual(filterProjects({ ...defaultSearch, projects, language: "zh", searchQuery: "科学" }), [])
 })
 
 test("project filtering keeps source order and leaves the original data unchanged", () => {
   const before = structuredClone(projects)
   const immutableOrder = Object.freeze([...projects])
-  const result = filterProjects({ ...defaultFilters, projects: immutableOrder, selectedTag: "Science" })
+  const result = filterProjects({ ...defaultSearch, projects: immutableOrder })
   assert.deepEqual(projectTitles(result), ["OceanTools", "CodexWorkflows"])
   assert.deepEqual(projects, before)
   assert.notEqual(result, immutableOrder)
   assert.equal(result[0], projects[0])
 })
 
-test("empty collections, unknown topics, and unmatched text return empty results", () => {
+test("empty collections and unmatched searches return empty results", () => {
   assert.deepEqual(filterBlogPosts({ ...defaultFilters, posts: [] }), [])
-  assert.deepEqual(filterProjects({ ...defaultFilters, projects: [] }), [])
-  assert.deepEqual(filterProjects({ ...defaultFilters, projects, selectedTag: "unknown" }), [])
-  assert.deepEqual(filterProjects({ ...defaultFilters, projects, searchQuery: "absent" }), [])
+  assert.deepEqual(filterProjects({ ...defaultSearch, projects: [] }), [])
+  assert.deepEqual(filterProjects({ ...defaultSearch, projects, searchQuery: "absent" }), [])
 })

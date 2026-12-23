@@ -968,6 +968,7 @@ async function main() {
     await expect(page.locator('#main-content')).toBeFocused()
     pass('first Tab reveals the skip link and Enter focuses main content')
 
+    await expect(page).toHaveTitle('Shiyang (Zephyr) Zhou')
     const lang = languageControls(page)
     await expect(lang.group).toHaveAttribute('aria-label', 'Language')
     await expect(lang.en).toHaveAttribute('aria-pressed', 'true')
@@ -985,21 +986,33 @@ async function main() {
     await expect(lang.zh).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByRole('link', { name: 'Shiyang Zhou（周世扬） — 首页', exact: true })).toHaveCount(1)
     await expect(page.locator('main')).toContainText('我目前正在')
+    await expect(page).toHaveTitle('周世扬')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
     const chineseContent = await page.locator('main').innerText()
     assert.match(chineseContent, /[\u4e00-\u9fff]/)
     await page.reload({ waitUntil: 'networkidle' })
     await expect.poll(() => page.locator('main').innerText()).toBe(chineseContent)
+    await expect(page).toHaveTitle('周世扬')
     await expect(lang.en).toHaveAttribute('aria-pressed', 'false')
     await expect(lang.zh).toHaveAttribute('aria-pressed', 'true')
     pass('language selection survives reload')
 
+    await page.locator('header nav:visible a[href="/blogs"]').click()
+    await page.waitForURL('**/blogs')
+    await expect(page).toHaveTitle('博客 · 周世扬')
+    await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    await expect(page).toHaveTitle('Codex APP 远程连接HPC指南 · 周世扬')
     await lang.en.click()
     await page.waitForFunction(() => localStorage.getItem('language') === 'en')
     await expect(lang.group).toHaveAttribute('aria-label', 'Language')
     await expect(lang.en).toHaveAttribute('aria-pressed', 'true')
     await expect(lang.zh).toHaveAttribute('aria-pressed', 'false')
+    await expect(page).toHaveTitle('Codex APP Remote HPC Guide · Shiyang (Zephyr) Zhou')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await page.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
     await expect(page.locator('main')).toContainText('I am currently pursuing')
-    pass('language switches back to English')
+    await expect(page).toHaveTitle('Shiyang (Zephyr) Zhou')
+    pass('language switches back to English and synchronizes document titles across routes')
 
     const themeControl = page.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
     assert.equal(await themeControl.evaluate((control) => control.tagName), 'BUTTON')
@@ -1030,19 +1043,29 @@ async function main() {
       pass(`${route} search and reset`)
     }
 
-    const researchProject = page.locator('main a[href="https://github.com/zsy1207/atmospheric-science-research"]')
-    await expect(researchProject).toBeVisible()
-    const projectFilter = page.getByRole('button', { name: 'Userscript', exact: true })
-    await projectFilter.focus()
-    await page.keyboard.press('Enter')
-    await expect(projectFilter).toHaveAttribute('aria-pressed', 'true')
-    await expect(researchProject).toHaveCount(0)
-    const allProjects = page.getByRole('button', { name: 'All', exact: true })
-    await allProjects.focus()
-    await page.keyboard.press('Space')
-    await expect(allProjects).toHaveAttribute('aria-pressed', 'true')
-    await expect(researchProject).toBeVisible()
-    pass('project filters support Enter, Space, selected state, and reset')
+    const projectSearch = page.getByRole('searchbox', { name: 'Search projects' })
+    const projectResults = page.locator('#projects-results')
+    const projectStatus = page.locator('main [role="status"]')
+    const graphWeather = projectResults.locator('a[href="https://github.com/openclimatefix/graph_weather"]')
+    const originalCount = await projectResults.getByRole('link').count()
+    await expect(page.locator('main button[aria-pressed]')).toHaveCount(0)
+    await expect(projectSearch).toHaveAttribute('aria-controls', 'projects-results')
+    await projectSearch.fill('  gRaPh WeAtHeR  ')
+    await expect(projectStatus).toHaveText('1 project found')
+    await expect(graphWeather).toContainText('Contributor')
+    await page.keyboard.press('Tab')
+    await expect(graphWeather).toBeFocused()
+    await lang.zh.click()
+    const chineseSearch = page.getByRole('searchbox', { name: '搜索项目' })
+    await chineseSearch.fill('稀疏观测')
+    await expect(graphWeather).toBeVisible()
+    await expect(projectStatus).toHaveText('找到 1 个项目')
+    await chineseSearch.fill('zzznomatchzzzz')
+    await expect(page.getByText('没有符合搜索条件的项目。', { exact: true })).toBeVisible()
+    await chineseSearch.fill('')
+    await expect(projectResults.getByRole('link')).toHaveCount(originalCount)
+    await lang.en.click()
+    pass('projects search works in both languages with no tag filters between search and results')
 
     await page.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
     const blogFilter = page.getByRole('button', { name: 'Experience', exact: true })
@@ -1110,11 +1133,14 @@ async function main() {
     await expect(articleBody).toHaveAttribute('lang', 'zh-CN')
     const copyButton = articleBody.locator('button[aria-label^="Copy "]').first()
     await expect(copyButton).toHaveAttribute('lang', 'en')
+    const codeStatusRegion = articleBody.locator('[role="status"]').first()
+    await expect(codeStatusRegion).toHaveAttribute('lang', 'en')
     await languageControls(page).zh.click()
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
     await expect.poll(() => articleBody.getAttribute('lang')).toBe(null)
     const zhCopyButton = articleBody.locator('button[aria-label^="复制 "]').first()
     await expect(zhCopyButton).toHaveAttribute('lang', 'zh-CN')
+    await expect(codeStatusRegion).toHaveAttribute('lang', 'zh-CN')
     pass('blog post content language boundary and code block copy button preserve WCAG 3.1.2 lang attributes')
 
     await page.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
@@ -1307,6 +1333,192 @@ async function main() {
     await assertControlledFullNativeCjkSkipsWebfontDownloads(homepageCjkChars, errors)
     await assertNoCjkSystemFontRendering(errors)
     await assertPartialCjkSystemFontRendering(errors)
+
+    const codeCopyContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+    await codeCopyContext.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: () => Promise.resolve(),
+        },
+      })
+    })
+    const codeCopyPage = await newPage(codeCopyContext)
+    collectBrowserErrors(codeCopyPage, errors)
+    await codeCopyPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    const codeBlock = codeCopyPage.locator('main div:has(> pre)').first()
+    const codeCopyButton = codeBlock.locator('button[aria-label^="Copy "]')
+    const statusRegion = codeBlock.locator('[role="status"]')
+    await expect(statusRegion).toHaveCount(1)
+    await expect(statusRegion).toHaveAttribute('aria-live', 'polite')
+    await expect(statusRegion).toHaveAttribute('aria-atomic', 'true')
+    await expect(statusRegion).toHaveText('')
+    const copyActionLabel = await codeCopyButton.getAttribute('aria-label')
+    assert.ok(copyActionLabel, 'code block copy button has an aria-label')
+    await codeCopyButton.click()
+    await expect(statusRegion).toHaveText('Code copied to clipboard')
+    await expect(codeCopyButton).toBeFocused()
+    await expect(codeCopyButton).toHaveAttribute('aria-label', copyActionLabel)
+    await expect(codeCopyButton).toContainText('Copied')
+    await expect(statusRegion).toHaveText('')
+    await expect(codeCopyButton).toContainText('Copy')
+    pass('code block copy announces status, keeps focus and aria-label stable, and resets')
+    await codeCopyContext.close()
+
+    for (const colorScheme of ['light', 'dark']) {
+      const codeCopyFailContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
+      await codeCopyFailContext.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: () => Promise.reject(new DOMException('Clipboard access denied', 'NotAllowedError')),
+          },
+        })
+        document.execCommand = () => false
+      })
+      const codeCopyFailPage = await newPage(codeCopyFailContext)
+      collectBrowserErrors(codeCopyFailPage, errors)
+      await codeCopyFailPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      await expect(codeCopyFailPage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
+      const failCodeBlock = codeCopyFailPage.locator('main div:has(> pre)').first()
+      const failCopyButton = failCodeBlock.locator('button[aria-label^="Copy "]')
+      const failStatusRegion = failCodeBlock.locator('[role="status"]')
+      await expect(failStatusRegion).toHaveAttribute('lang', 'en')
+      const failActionLabel = await failCopyButton.getAttribute('aria-label')
+      assert.ok(failActionLabel, `${colorScheme}: failing code block copy button has an aria-label`)
+      await failCopyButton.click()
+      await expect(failStatusRegion).toHaveText('Failed to copy code to clipboard')
+      await expect(failCopyButton).toBeFocused()
+      await expect(failCopyButton).toHaveAttribute('aria-label', failActionLabel)
+      await expect(failCopyButton).toContainText('Copy failed')
+      await expect(failCopyButton).toHaveClass(/text-destructive-ink/)
+      await failCopyButton.evaluate((btn) => Promise.allSettled(btn.getAnimations().map((animation) => animation.finished)))
+      const contrastInfo = await failCopyButton.locator('span').evaluate((el) => {
+        function parseRgba(cssColor) {
+          const match = cssColor.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/)
+          if (!match) return null
+          return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? 1 : Number(match[4])]
+        }
+        function blendOver(fg, bg) {
+          const a = fg[3]
+          return [
+            fg[0] * a + bg[0] * (1 - a),
+            fg[1] * a + bg[1] * (1 - a),
+            fg[2] * a + bg[2] * (1 - a),
+          ]
+        }
+        function relativeLuminance([r, g, b]) {
+          const toLin = (v) => {
+            const c = v / 255
+            return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+          }
+          return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b)
+        }
+        const chain = []
+        for (let cur = el; cur; cur = cur.parentElement) {
+          chain.push(cur)
+        }
+        chain.reverse()
+        let bg = [255, 255, 255]
+        for (const node of chain) {
+          const rgba = parseRgba(getComputedStyle(node).backgroundColor)
+          if (rgba && rgba[3] > 0) {
+            bg = blendOver(rgba, bg)
+          }
+        }
+        const fgRgba = parseRgba(getComputedStyle(el).color)
+        const fg = fgRgba ? blendOver(fgRgba, bg) : [0, 0, 0]
+        const l1 = relativeLuminance(fg)
+        const l2 = relativeLuminance(bg)
+        const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+        return {
+          fgColor: getComputedStyle(el).color,
+          compositedBg: bg.map((v) => Math.round(v * 10) / 10),
+          ratio: Math.round(ratio * 100) / 100,
+        }
+      })
+      assert.ok(
+        contrastInfo.ratio >= 4.5,
+        `${colorScheme}: Copy failed text contrast ${contrastInfo.ratio}:1 must be >= 4.5:1 (${JSON.stringify(contrastInfo)})`,
+      )
+      await expect(failStatusRegion).toHaveText('')
+      await expect(failCopyButton).toContainText('Copy')
+      await codeCopyFailContext.close()
+    }
+    pass('code block copy failure announces error status, meets 4.5:1 contrast in light and dark modes, and preserves focus')
+
+    const codeCopyRaceContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+    await codeCopyRaceContext.addInitScript(() => {
+      const pending = []
+      window.__copyAttempts = pending
+      window.__execCommandCalls = 0
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: () => new Promise((resolve, reject) => {
+            pending.push({ resolve, reject })
+          }),
+        },
+      })
+      document.execCommand = () => {
+        window.__execCommandCalls += 1
+        return false
+      }
+    })
+    const codeCopyRacePage = await newPage(codeCopyRaceContext)
+    collectBrowserErrors(codeCopyRacePage, errors)
+    await codeCopyRacePage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    const raceCodeBlock = codeCopyRacePage.locator('main div:has(> pre)').first()
+    const raceCopyButton = raceCodeBlock.locator('button[aria-label^="Copy "]')
+    const raceStatusRegion = raceCodeBlock.locator('[role="status"]')
+
+    // Second click succeeds first, then older first click fails: latest success must not be overwritten.
+    await raceCopyButton.click()
+    await raceCopyButton.click()
+    await codeCopyRacePage.waitForFunction(() => window.__copyAttempts.length === 2)
+
+    await codeCopyRacePage.evaluate(() => {
+      window.__copyAttempts[1].resolve()
+    })
+    await expect(raceStatusRegion).toHaveText('Code copied to clipboard')
+    await expect(raceCopyButton).toContainText('Copied')
+
+    await codeCopyRacePage.evaluate(() => {
+      window.__copyAttempts[0].reject(new DOMException('Stale clipboard failure', 'NotAllowedError'))
+    })
+    await codeCopyRacePage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    await expect(raceStatusRegion).toHaveText('Code copied to clipboard')
+    await expect(raceCopyButton).toContainText('Copied')
+    assert.equal(
+      await codeCopyRacePage.evaluate(() => window.__execCommandCalls),
+      0,
+      'stale rejected copy attempt does not fall back to document.execCommand',
+    )
+    await expect(raceStatusRegion).toHaveText('')
+    await expect(raceCopyButton).toContainText('Copy')
+
+    // Reverse order: second click fails first, then older first click succeeds: latest failure must not be overwritten.
+    await raceCopyButton.click()
+    await raceCopyButton.click()
+    await codeCopyRacePage.waitForFunction(() => window.__copyAttempts.length === 4)
+
+    await codeCopyRacePage.evaluate(() => {
+      window.__copyAttempts[3].reject(new DOMException('Latest clipboard failure', 'NotAllowedError'))
+    })
+    await expect(raceStatusRegion).toHaveText('Failed to copy code to clipboard')
+    await expect(raceCopyButton).toContainText('Copy failed')
+
+    await codeCopyRacePage.evaluate(() => {
+      window.__copyAttempts[2].resolve()
+    })
+    await codeCopyRacePage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    await expect(raceStatusRegion).toHaveText('Failed to copy code to clipboard')
+    await expect(raceCopyButton).toContainText('Copy failed')
+    await expect(raceStatusRegion).toHaveText('')
+    await expect(raceCopyButton).toContainText('Copy')
+
+    pass('code block copy ignores stale out-of-order completions for live status, visible state, and reset timer')
+    await codeCopyRaceContext.close()
 
     async function assertKeyboardFocusOutline(targetPage, locator, label) {
       await targetPage.keyboard.press('Tab')

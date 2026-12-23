@@ -1,3 +1,4 @@
+import { CODEX_REMOTE_HPC_GUIDE_META } from "./manifest"
 import type { BlogPost } from "./types"
 
 const CODEX_REMOTE_HPC_GUIDE_SOURCE = [
@@ -5,7 +6,7 @@ const CODEX_REMOTE_HPC_GUIDE_SOURCE = [
   "",
   "##### 全文总结",
   "",
-  "![Codex APP 远程连接HPC指南全文总结](/blog/blog1.png)",
+  "![Codex APP 远程连接HPC指南全文总结](/blog/blog1.webp)",
   "",
   "##### 一.前提条件",
   "",
@@ -213,12 +214,9 @@ function formatMarkdown(source: string) {
 const CODEX_REMOTE_HPC_GUIDE_MARKDOWN = formatMarkdown(CODEX_REMOTE_HPC_GUIDE_SOURCE)
 
 export const codexRemoteHpcGuidePost: BlogPost = {
-  id: "codex-remote-guide",
-  slug: "codex-remote-guide",
-  title: {
-    en: "Codex APP Remote HPC Guide",
-    zh: "Codex APP 远程连接HPC指南",
-  },
+  id: CODEX_REMOTE_HPC_GUIDE_META.slug,
+  slug: CODEX_REMOTE_HPC_GUIDE_META.slug,
+  title: CODEX_REMOTE_HPC_GUIDE_META.title,
   date: "2026-04-17",
   tags: ["experience", "expression"],
   excerpt: {

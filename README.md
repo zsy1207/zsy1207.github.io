@@ -55,6 +55,7 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
+npm run test:bundle
 npm start
 ```
 
