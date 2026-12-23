@@ -172,3 +172,39 @@ test("getCodeBlockLabel localizes labels and avoids repeating 'code'", () => {
   assert.equal(getCodeBlockLabel("en", "code"), "Code block")
   assert.equal(getCodeBlockLabel("zh", "CODE"), "代码块")
 })
+
+test("BlogPostBody preserves GFM footnote IDs and accessibility attributes for round-trip navigation", () => {
+  const markdown = ["## 章节标题", "", "正文[^met]", "", "[^met]: 参考资料"].join("\n")
+  const html = renderBody(markdown)
+
+  // Normal h2 retains visible heading styling
+  const normalH2 = html.match(/<h2\b([^>]*)>章节标题<\/h2>/)
+  assert.ok(normalH2, `expected normal h2 heading: ${html}`)
+  assert.match(normalH2[1], /\bmt-10\b/)
+  assert.doesNotMatch(normalH2[1], /\bsr-only\b/)
+
+  // Footnote section heading preserves id="footnote-label" and stays sr-only
+  const footnoteHeading = html.match(/<h2\b([^>]*)>Footnotes<\/h2>/)
+  assert.ok(footnoteHeading, `expected GFM footnotes h2 heading: ${html}`)
+  assert.match(footnoteHeading[1], /\bid="footnote-label"/)
+  assert.match(footnoteHeading[1], /\bclass="sr-only"/)
+  assert.doesNotMatch(footnoteHeading[1], /\bmt-10\b/)
+
+  // Forward reference link preserves id, href, aria-describedby, and data-footnote-ref
+  const refLink = html.match(/<a\b([^>]*\bhref="#user-content-fn-met"[^>]*)>1<\/a>/)
+  assert.ok(refLink, `expected footnote forward link: ${html}`)
+  assert.match(refLink[1], /\bid="user-content-fnref-met"/)
+  assert.match(refLink[1], /\baria-describedby="footnote-label"/)
+  assert.match(refLink[1], /\bdata-footnote-ref="true"/)
+
+  // Footnote list item preserves target id="user-content-fn-met"
+  const fnItem = html.match(/<li\b([^>]*\bid="user-content-fn-met"[^>]*)>/)
+  assert.ok(fnItem, `expected footnote list item with target id: ${html}`)
+
+  // Back-reference link targets #user-content-fnref-met and preserves aria-label and data-footnote-backref
+  const backLink = html.match(/<a\b([^>]*\bhref="#user-content-fnref-met"[^>]*)>↩<\/a>/)
+  assert.ok(backLink, `expected footnote back-reference link: ${html}`)
+  assert.match(backLink[1], /\baria-label="Back to reference 1"/)
+  assert.match(backLink[1], /\bdata-footnote-backref=""/)
+  assert.match(backLink[1], /\bclass="[^"]*\bdata-footnote-backref\b[^"]*"/)
+})

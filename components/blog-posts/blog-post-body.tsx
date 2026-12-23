@@ -1,8 +1,9 @@
-import { isValidElement, type ReactElement, type ReactNode } from "react"
+import { type ComponentPropsWithoutRef, isValidElement, type ReactElement, type ReactNode } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { CodeBlock } from "@/components/blog-posts/code-block"
 import { ScrollableTable } from "@/components/blog-posts/scrollable-table"
+import { cn } from "@/lib/utils"
 
 function normalizeCodeBlock(content: string) {
   const lines = content.replace(/\n$/, "").split("\n")
@@ -30,11 +31,24 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
             {children}
           </h1>
         ),
-        h2: ({ children }) => (
-          <h2 className="mt-10 border-t border-border/75 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground">
-            {children}
-          </h2>
-        ),
+        h2: ({ id, className, children }) => {
+          const isSrOnly = typeof className === "string" && className.split(/\s+/).includes("sr-only")
+          return (
+            <h2
+              id={id}
+              className={
+                isSrOnly
+                  ? className
+                  : cn(
+                      "mt-10 border-t border-border/75 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground",
+                      className,
+                    )
+              }
+            >
+              {children}
+            </h2>
+          )
+        },
         h3: ({ children }) => (
           <h3 className="mt-7 text-base font-semibold tracking-tight text-foreground">
             {children}
@@ -73,7 +87,11 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
             {children}
           </ol>
         ),
-        li: ({ children }) => <li className="pl-1">{children}</li>,
+        li: ({ id, className, children }) => (
+          <li id={id} className={cn("pl-1", className)}>
+            {children}
+          </li>
+        ),
         blockquote: ({ children }) => (
           <blockquote className="mt-5 border-l-2 border-accent-ink/50 pl-4 text-base prose-leading text-muted-foreground [&>p:first-child]:mt-0">
             {children}
@@ -114,8 +132,30 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
             {children}
           </code>
         ),
-        a: ({ href, title, children }) => (
-          <a href={href} title={title} className="interactive-link focus-ring rounded-sm text-foreground">
+        a: ({
+          href,
+          title,
+          id,
+          className,
+          "aria-describedby": ariaDescribedBy,
+          "aria-label": ariaLabel,
+          "data-footnote-ref": dataFootnoteRef,
+          "data-footnote-backref": dataFootnoteBackref,
+          children,
+        }: ComponentPropsWithoutRef<"a"> & {
+          "data-footnote-ref"?: boolean | string
+          "data-footnote-backref"?: boolean | string
+        }) => (
+          <a
+            href={href}
+            title={title}
+            id={id}
+            aria-describedby={ariaDescribedBy}
+            aria-label={ariaLabel}
+            data-footnote-ref={dataFootnoteRef}
+            data-footnote-backref={dataFootnoteBackref}
+            className={cn("interactive-link focus-ring rounded-sm text-foreground", className)}
+          >
             {children}
           </a>
         ),
