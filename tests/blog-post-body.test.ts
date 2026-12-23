@@ -2,75 +2,26 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import BlogPostRoute from "../app/(routes)/blogs/[slug]/page"
 import { BlogPostBody } from "../components/blog-posts/blog-post-body"
 import { getCodeBlockRegionLabel } from "../components/blog-posts/code-block"
 import { getScrollableTableLabel } from "../components/blog-posts/scrollable-table"
+import { BLOG_POSTS } from "../content/blog-posts"
 import { LanguageProvider } from "../context/language-context"
 
 ;(globalThis as typeof globalThis & { React?: typeof React }).React = React
 
-interface MdastNode {
-  type: string
-  value?: string
-  children?: MdastNode[]
-}
-
-function parsePipeRow(line: string): string[] {
-  return line
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map((cell) => cell.trim())
-}
-
-function remarkPipeTables() {
-  return (tree: MdastNode) => {
-    if (!tree.children) return
-    tree.children = tree.children.map((node) => {
-      if (node.type !== "paragraph" || !node.children?.length) return node
-      const text = node.children.map((child) => child.value ?? "").join("")
-      const lines = text.split("\n").map((line) => line.trim()).filter(Boolean)
-      if (lines.length < 3 || !lines[0].includes("|") || !/^\|?[\s:-]+(?:\|[\s:-]+)+\|?$/.test(lines[1])) {
-        return node
-      }
-
-      const rows = [lines[0], ...lines.slice(2)].map((line) => ({
-        type: "tableRow",
-        children: parsePipeRow(line).map((cell) => ({
-          type: "tableCell",
-          children: [{ type: "text", value: cell }],
-        })),
-      }))
-
-      return { type: "table", children: rows }
-    })
-  }
-}
-
-function renderBody(markdown: string, useTablePlugin = false) {
+function renderBody(markdown: string) {
   return renderToStaticMarkup(
     React.createElement(
       LanguageProvider,
       null,
-      React.createElement(BlogPostBody, {
-        markdown,
-        ...(useTablePlugin ? { remarkPlugins: [remarkPipeTables] } : {}),
-      }),
+      React.createElement(BlogPostBody, { markdown }),
     ),
   )
 }
 
-test("BlogPostBody renders Markdown tables inside a keyboard-focusable region with column header scope", () => {
-  const markdown = [
-    "| Command | Purpose |",
-    "| --- | --- |",
-    "| srun | Interactive job |",
-    "| sbatch | Batch job |",
-  ].join("\n")
-
-  const html = renderBody(markdown, true)
-
+function assertAccessibleTable(html: string) {
   const wrapperMatch = html.match(/<div([^>]*)><table/)
   assert.ok(wrapperMatch, `expected scrollable wrapper div around table: ${html}`)
   const wrapperAttrs = wrapperMatch[1]
@@ -83,6 +34,56 @@ test("BlogPostBody renders Markdown tables inside a keyboard-focusable region wi
   assert.equal(thMatches.length, 2, "expected two table header cells")
   for (const match of thMatches) {
     assert.match(match[1], /\bscope="col"/)
+  }
+
+  assert.match(html, /<td\b[^>]*>.*?<code\b[^>]*>srun<\/code>.*?<\/td>/)
+  assert.match(html, /<td\b[^>]*>Batch job<\/td>/)
+}
+
+test("BlogPostBody parses pipe tables in production and wraps them in a keyboard-focusable region with column header scope", () => {
+  const markdown = [
+    "| Command | Purpose |",
+    "| --- | --- |",
+    "| `srun` | Interactive job |",
+    "| `sbatch` | Batch job |",
+  ].join("\n")
+
+  const html = renderBody(markdown)
+  assertAccessibleTable(html)
+})
+
+test("BlogPostRoute renders pipe tables through the real server-rendered blog entry point", () => {
+  const slug = "__test-table-post__"
+  BLOG_POSTS.push({
+    id: slug,
+    slug,
+    title: { en: "Table Test", zh: "表格测试" },
+    date: "2026-04-18",
+    tags: ["experience"],
+    excerpt: { en: "Table test excerpt", zh: "表格测试摘要" },
+    contentLanguage: "en",
+    markdown: [
+      "# Table Test",
+      "",
+      "| Command | Purpose |",
+      "| --- | --- |",
+      "| `srun` | Interactive job |",
+      "| `sbatch` | Batch job |",
+    ].join("\n"),
+  })
+
+  try {
+    const html = renderToStaticMarkup(
+      React.createElement(
+        LanguageProvider,
+        null,
+        React.createElement(BlogPostRoute, { params: { slug } }),
+      ),
+    )
+    assertAccessibleTable(html)
+  } finally {
+    const index = BLOG_POSTS.findIndex((post) => post.slug === slug)
+    if (index !== -1) BLOG_POSTS.splice(index, 1)
   }
 })
 

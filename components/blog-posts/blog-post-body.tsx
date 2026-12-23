@@ -1,5 +1,6 @@
-import { isValidElement, type ComponentProps, type ReactElement, type ReactNode } from "react"
+import { isValidElement, type ReactElement, type ReactNode } from "react"
 import ReactMarkdown from "react-markdown"
+import remarkGfm from "remark-gfm"
 import { CodeBlock } from "@/components/blog-posts/code-block"
 import { ScrollableTable } from "@/components/blog-posts/scrollable-table"
 
@@ -19,15 +20,10 @@ function extractText(node: ReactNode): string {
   return ""
 }
 
-interface BlogPostBodyProps {
-  markdown: string
-  remarkPlugins?: ComponentProps<typeof ReactMarkdown>["remarkPlugins"]
-}
-
-export function BlogPostBody({ markdown, remarkPlugins }: BlogPostBodyProps) {
+export function BlogPostBody({ markdown }: { markdown: string }) {
   return (
     <ReactMarkdown
-      remarkPlugins={remarkPlugins}
+      remarkPlugins={[remarkGfm]}
       components={{
         h1: ({ children }) => (
           <h1 className="mt-2.5 text-balance text-[1.875rem] font-semibold leading-[1.15] tracking-display text-foreground sm:text-[2.25rem]">
