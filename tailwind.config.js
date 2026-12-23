@@ -9,10 +9,10 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        // Inter for Latin, Source Han Sans (Noto Sans SC) for Chinese.
+        // Inter for Latin, native system CJK sans-serif fonts for Chinese.
         sans: [
-          "var(--font-inter)", "Noto Sans SC Variable", "Source Han Sans SC", "Noto Sans CJK SC",
-          "PingFang SC", "Microsoft YaHei", "ui-sans-serif", "system-ui", "sans-serif",
+          "var(--font-inter)", "PingFang SC", "Hiragino Sans GB", "Source Han Sans SC",
+          "Noto Sans CJK SC", "Microsoft YaHei", "ui-sans-serif", "system-ui", "sans-serif",
         ],
         mono: ["ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "Liberation Mono", "monospace"],
       },

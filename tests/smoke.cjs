@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const { gzipSync } = require('node:zlib')
 const { chromium } = require('playwright')
 const { expect: baseExpect } = require('playwright/test')
 
@@ -70,6 +71,82 @@ async function assertNoNewMobileOverflow(page, route) {
         .map((rect) => ({ tag: element.tagName, href: element.getAttribute('href'), left: rect.left, right: rect.right }))),
   }))
   assert.ok(layout.scrollWidth <= layout.viewport + 1, `${route}: mobile overflow ${JSON.stringify(layout)}`)
+}
+
+const MAX_ROUTE_CSS_RAW_BYTES = 60 * 1024
+const MAX_ROUTE_CSS_GZIP_BYTES = 15 * 1024
+
+async function assertFontAndCssBudget(browser, errors) {
+  const budgetContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+  try {
+    const budgetPage = await newPage(budgetContext)
+    collectBrowserErrors(budgetPage, errors)
+    const cdp = await budgetContext.newCDPSession(budgetPage)
+    await cdp.send('Network.enable')
+    await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+
+    const checks = [
+      ...routes.map((route) => ({ route, language: 'en' })),
+      { route: '/', language: 'zh' },
+      { route: '/blogs/codex-remote-guide', language: 'zh' },
+    ]
+
+    for (const { route, language } of checks) {
+      const notoFontRequests = []
+      const cssBodies = []
+      const pendingReads = []
+      const onResponse = (response) => {
+        const url = response.url()
+        if (/noto-sans-sc.*\.woff2(?:\?.*)?$/i.test(url)) {
+          notoFontRequests.push(url)
+        }
+        if (/\.css(?:\?.*)?$/i.test(url) && response.status() === 200) {
+          pendingReads.push(
+            response.body().then((body) => {
+              cssBodies.push({ url, body })
+            }),
+          )
+        }
+      }
+
+      if (language === 'zh') {
+        await budgetPage.addInitScript(() => localStorage.setItem('language', 'zh'))
+      }
+
+      budgetPage.on('response', onResponse)
+      try {
+        const response = await budgetPage.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
+        assert.equal(response.status(), 200, `${route} (${language}): response status`)
+        await budgetPage.evaluate(() => document.fonts.ready)
+        if (language === 'zh') {
+          await expect(budgetPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+        }
+        await Promise.all(pendingReads)
+      } finally {
+        budgetPage.off('response', onResponse)
+      }
+
+      assert.deepEqual(
+        notoFontRequests,
+        [],
+        `${route} (${language}): unexpected noto-sans-sc font downloads: ${JSON.stringify(notoFontRequests)}`,
+      )
+      assert.ok(cssBodies.length > 0, `${route} (${language}): expected at least one stylesheet response`)
+      const totalCssRaw = cssBodies.reduce((sum, item) => sum + item.body.length, 0)
+      const totalCssGzip = cssBodies.reduce((sum, item) => sum + gzipSync(item.body).length, 0)
+      assert.ok(
+        totalCssRaw <= MAX_ROUTE_CSS_RAW_BYTES,
+        `${route} (${language}): CSS raw bytes ${totalCssRaw} exceeds budget ${MAX_ROUTE_CSS_RAW_BYTES}`,
+      )
+      assert.ok(
+        totalCssGzip <= MAX_ROUTE_CSS_GZIP_BYTES,
+        `${route} (${language}): CSS gzip bytes ${totalCssGzip} exceeds budget ${MAX_ROUTE_CSS_GZIP_BYTES}`,
+      )
+    }
+    pass('routes load zero noto-sans-sc fonts and stay within CSS budget')
+  } finally {
+    await budgetContext.close()
+  }
 }
 
 async function main() {
@@ -335,6 +412,8 @@ async function main() {
     await secondTab.waitForFunction(() => !document.documentElement.classList.contains('dark'))
     pass('preferences synchronize across tabs, including storage clearing')
     await sharedStorage.close()
+
+    await assertFontAndCssBudget(browser, errors)
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')
