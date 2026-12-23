@@ -280,11 +280,14 @@ async function main() {
     await expect(articleBody).toHaveAttribute('lang', 'zh-CN')
     const copyButton = articleBody.locator('button[aria-label^="Copy "]').first()
     await expect(copyButton).toHaveAttribute('lang', 'en')
+    const codeStatusRegion = articleBody.locator('[role="status"]').first()
+    await expect(codeStatusRegion).toHaveAttribute('lang', 'en')
     await languageControls(page).zh.click()
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
     await expect.poll(() => articleBody.getAttribute('lang')).toBe(null)
     const zhCopyButton = articleBody.locator('button[aria-label^="复制 "]').first()
     await expect(zhCopyButton).toHaveAttribute('lang', 'zh-CN')
+    await expect(codeStatusRegion).toHaveAttribute('lang', 'zh-CN')
     pass('blog post content language boundary and code block copy button preserve WCAG 3.1.2 lang attributes')
 
     await page.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
@@ -504,34 +507,87 @@ async function main() {
     pass('code block copy announces status, keeps focus and aria-label stable, and resets')
     await codeCopyContext.close()
 
-    const codeCopyFailContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
-    await codeCopyFailContext.addInitScript(() => {
-      Object.defineProperty(navigator, 'clipboard', {
-        configurable: true,
-        value: {
-          writeText: () => Promise.reject(new DOMException('Clipboard access denied', 'NotAllowedError')),
-        },
+    for (const colorScheme of ['light', 'dark']) {
+      const codeCopyFailContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
+      await codeCopyFailContext.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: () => Promise.reject(new DOMException('Clipboard access denied', 'NotAllowedError')),
+          },
+        })
+        document.execCommand = () => false
       })
-      document.execCommand = () => false
-    })
-    const codeCopyFailPage = await newPage(codeCopyFailContext)
-    collectBrowserErrors(codeCopyFailPage, errors)
-    await codeCopyFailPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
-    const failCodeBlock = codeCopyFailPage.locator('main div:has(> pre)').first()
-    const failCopyButton = failCodeBlock.locator('button[aria-label^="Copy "]')
-    const failStatusRegion = failCodeBlock.locator('[role="status"]')
-    const failActionLabel = await failCopyButton.getAttribute('aria-label')
-    assert.ok(failActionLabel, 'failing code block copy button has an aria-label')
-    await failCopyButton.click()
-    await expect(failStatusRegion).toHaveText('Failed to copy code to clipboard')
-    await expect(failCopyButton).toBeFocused()
-    await expect(failCopyButton).toHaveAttribute('aria-label', failActionLabel)
-    await expect(failCopyButton).toContainText('Copy failed')
-    await expect(failCopyButton).toHaveClass(/text-destructive/)
-    await expect(failStatusRegion).toHaveText('')
-    await expect(failCopyButton).toContainText('Copy')
-    pass('code block copy failure announces error status, shows destructive feedback, and preserves focus')
-    await codeCopyFailContext.close()
+      const codeCopyFailPage = await newPage(codeCopyFailContext)
+      collectBrowserErrors(codeCopyFailPage, errors)
+      await codeCopyFailPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      await expect(codeCopyFailPage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
+      const failCodeBlock = codeCopyFailPage.locator('main div:has(> pre)').first()
+      const failCopyButton = failCodeBlock.locator('button[aria-label^="Copy "]')
+      const failStatusRegion = failCodeBlock.locator('[role="status"]')
+      await expect(failStatusRegion).toHaveAttribute('lang', 'en')
+      const failActionLabel = await failCopyButton.getAttribute('aria-label')
+      assert.ok(failActionLabel, `${colorScheme}: failing code block copy button has an aria-label`)
+      await failCopyButton.click()
+      await expect(failStatusRegion).toHaveText('Failed to copy code to clipboard')
+      await expect(failCopyButton).toBeFocused()
+      await expect(failCopyButton).toHaveAttribute('aria-label', failActionLabel)
+      await expect(failCopyButton).toContainText('Copy failed')
+      await expect(failCopyButton).toHaveClass(/text-destructive-ink/)
+      await failCopyButton.evaluate((btn) => Promise.allSettled(btn.getAnimations().map((animation) => animation.finished)))
+      const contrastInfo = await failCopyButton.locator('span').evaluate((el) => {
+        function parseRgba(cssColor) {
+          const match = cssColor.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/)
+          if (!match) return null
+          return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? 1 : Number(match[4])]
+        }
+        function blendOver(fg, bg) {
+          const a = fg[3]
+          return [
+            fg[0] * a + bg[0] * (1 - a),
+            fg[1] * a + bg[1] * (1 - a),
+            fg[2] * a + bg[2] * (1 - a),
+          ]
+        }
+        function relativeLuminance([r, g, b]) {
+          const toLin = (v) => {
+            const c = v / 255
+            return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+          }
+          return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b)
+        }
+        const chain = []
+        for (let cur = el; cur; cur = cur.parentElement) {
+          chain.push(cur)
+        }
+        chain.reverse()
+        let bg = [255, 255, 255]
+        for (const node of chain) {
+          const rgba = parseRgba(getComputedStyle(node).backgroundColor)
+          if (rgba && rgba[3] > 0) {
+            bg = blendOver(rgba, bg)
+          }
+        }
+        const fgRgba = parseRgba(getComputedStyle(el).color)
+        const fg = fgRgba ? blendOver(fgRgba, bg) : [0, 0, 0]
+        const l1 = relativeLuminance(fg)
+        const l2 = relativeLuminance(bg)
+        const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+        return {
+          fgColor: getComputedStyle(el).color,
+          compositedBg: bg.map((v) => Math.round(v * 10) / 10),
+          ratio: Math.round(ratio * 100) / 100,
+        }
+      })
+      assert.ok(
+        contrastInfo.ratio >= 4.5,
+        `${colorScheme}: Copy failed text contrast ${contrastInfo.ratio}:1 must be >= 4.5:1 (${JSON.stringify(contrastInfo)})`,
+      )
+      await expect(failStatusRegion).toHaveText('')
+      await expect(failCopyButton).toContainText('Copy')
+      await codeCopyFailContext.close()
+    }
+    pass('code block copy failure announces error status, meets 4.5:1 contrast in light and dark modes, and preserves focus')
 
     async function assertKeyboardFocusOutline(targetPage, locator, label) {
       await targetPage.keyboard.press('Tab')

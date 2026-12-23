@@ -131,14 +131,14 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
           className={cn(
             "focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors duration-150",
             copyStatus === "error"
-              ? "text-destructive hover:text-destructive"
+              ? "text-destructive-ink hover:text-destructive-ink"
               : "text-muted-foreground hover:text-foreground",
           )}
         >
           {copyStatus === "copied" ? (
             <Check className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
           ) : copyStatus === "error" ? (
-            <AlertCircle className="h-3.5 w-3.5 text-destructive" aria-hidden="true" />
+            <AlertCircle className="h-3.5 w-3.5 text-destructive-ink" aria-hidden="true" />
           ) : (
             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
           )}
