@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Check, Copy } from "lucide-react"
 import { useLanguage, type Language } from "@/context/language-context"
+import { toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
 
 interface CodeBlockProps {
@@ -85,6 +86,7 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
         <span className="select-none truncate font-mono tracking-normal">{label}</span>
         <button
           type="button"
+          lang={toBcp47LanguageTag(uiLanguage)}
           onClick={handleCopy}
           aria-label={copied ? copiedLabel : uiLanguage === "en" ? `Copy ${label} code` : `复制 ${label} 代码`}
           className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground"

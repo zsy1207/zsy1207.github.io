@@ -1,6 +1,8 @@
 import type { ReactNode } from "react"
+import type { Language } from "@/content/types"
 
 interface Publication {
+  language: Language
   citation: ReactNode
 }
 
@@ -14,6 +16,7 @@ export const PUBLICATION_GROUPS: PublicationYearGroup[] = [
       year: "2026",
       publications: [
         {
+          language: "en",
           citation: (
             <>
               Xiao, M., Yu, M., <strong>Zhou, S.</strong>, Zhu, J., Zhang, J., Chen, H., &amp; Chen, C. (2026). Climate responses to
@@ -30,6 +33,7 @@ export const PUBLICATION_GROUPS: PublicationYearGroup[] = [
           ),
         },
         {
+          language: "en",
           citation: (
             <>
               Wang, X., <strong>Zhou, S.</strong>, &amp; Zhou, W. (2026). Sequential tropical cyclones and intraseasonal waves drive the
@@ -47,6 +51,7 @@ export const PUBLICATION_GROUPS: PublicationYearGroup[] = [
           ),
         },
         {
+          language: "en",
           citation: (
             <>
               Xiao, M., Yu, M., &amp; <strong>Zhou, S.</strong> (2026). Seasonal Differences in the Local and Teleconnected Climate

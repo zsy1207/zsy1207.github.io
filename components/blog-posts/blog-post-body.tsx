@@ -60,7 +60,6 @@ export function BlogPostBody({ markdown, remarkPlugins }: BlogPostBodyProps) {
           </p>
         ),
         img: ({ src, alt }) => (
-          // eslint-disable-next-line @next/next/no-img-element -- Markdown images have no known dimensions.
           <img
             src={src ?? ""}
             decoding="async"
