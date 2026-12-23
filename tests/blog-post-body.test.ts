@@ -1,0 +1,210 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import React from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import BlogPostRoute from "../app/(routes)/blogs/[slug]/page"
+import { BlogPostBody } from "../components/blog-posts/blog-post-body"
+import { getCodeBlockLabel } from "../components/blog-posts/code-block"
+import { getScrollableTableLabel } from "../components/blog-posts/scrollable-table"
+import { BLOG_POSTS } from "../content/blog-posts"
+import { LanguageProvider } from "../context/language-context"
+
+;(globalThis as typeof globalThis & { React?: typeof React }).React = React
+
+function renderBody(markdown: string) {
+  return renderToStaticMarkup(
+    React.createElement(
+      LanguageProvider,
+      null,
+      React.createElement(BlogPostBody, { markdown }),
+    ),
+  )
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+function assertHiddenLabel(html: string, id: string, expectedLang: string, expectedText: string) {
+  const pattern = new RegExp(
+    `<span\\b([^>]*\\bid="${escapeRegExp(id)}"[^>]*)>${escapeRegExp(expectedText)}</span>`,
+  )
+  const match = html.match(pattern)
+  assert.ok(match, `expected hidden label span #${id} with text "${expectedText}": ${html}`)
+  assert.match(match[1], new RegExp(`\\blang="${escapeRegExp(expectedLang)}"`))
+  assert.match(match[1], /\bhidden(?:=""|\b)/)
+}
+
+function assertAccessibleTable(html: string) {
+  const wrapperMatch = html.match(/<div([^>]*)><table([^>]*)>/)
+  assert.ok(wrapperMatch, `expected scrollable wrapper div around table: ${html}`)
+  const wrapperAttrs = wrapperMatch[1]
+  const tableAttrs = wrapperMatch[2]
+  assert.match(wrapperAttrs, /\btabindex="0"/i)
+  assert.match(wrapperAttrs, /\brole="region"/)
+  assert.doesNotMatch(wrapperAttrs, /\blang=/)
+  assert.doesNotMatch(tableAttrs, /\blang=/)
+  assert.match(wrapperAttrs, /\bclass="[^"]*\bfocus-ring\b[^"]*"/)
+
+  const labelledByMatch = wrapperAttrs.match(/\baria-labelledby="([^"]+)"/)
+  assert.ok(labelledByMatch, `expected aria-labelledby on table wrapper: ${wrapperAttrs}`)
+  assertHiddenLabel(html, labelledByMatch[1], "en", "Scrollable table")
+
+  const thMatches = Array.from(html.matchAll(/<th\b([^>]*)>/g))
+  assert.equal(thMatches.length, 2, "expected two table header cells")
+  for (const match of thMatches) {
+    assert.match(match[1], /\bscope="col"/)
+  }
+
+  assert.match(html, /<td\b[^>]*>.*?<code\b[^>]*>srun<\/code>.*?<\/td>/)
+  assert.match(html, /<td\b[^>]*>Batch job<\/td>/)
+}
+
+test("BlogPostBody parses pipe tables in production and wraps them in a keyboard-focusable region with column header scope", () => {
+  const markdown = [
+    "| Command | Purpose |",
+    "| --- | --- |",
+    "| `srun` | Interactive job |",
+    "| `sbatch` | Batch job |",
+  ].join("\n")
+
+  const html = renderBody(markdown)
+  assertAccessibleTable(html)
+})
+
+test("BlogPostRoute preserves article contentLanguage while marking table and code UI labels in the active UI language", () => {
+  const slug = "__test-table-post__"
+  BLOG_POSTS.push({
+    id: slug,
+    slug,
+    title: { en: "Table Test", zh: "表格测试" },
+    date: "2026-04-18",
+    tags: ["experience"],
+    excerpt: { en: "Table test excerpt", zh: "表格测试摘要" },
+    contentLanguage: "zh",
+    markdown: [
+      "# 表格测试",
+      "",
+      "| Command | Purpose |",
+      "| --- | --- |",
+      "| `srun` | Batch job |",
+      "",
+      "```bash",
+      "echo hello",
+      "```",
+    ].join("\n"),
+  })
+
+  try {
+    const html = renderToStaticMarkup(
+      React.createElement(
+        LanguageProvider,
+        null,
+        React.createElement(BlogPostRoute, { params: { slug } }),
+      ),
+    )
+    assert.match(html, /<article\b[^>]*>[\s\S]*?<div\b[^>]*\blang="zh-CN"[^>]*>/)
+    assertAccessibleTable(html)
+
+    const preMatch = html.match(/<pre([^>]*)><code([^>]*)>/)
+    assert.ok(preMatch, `expected code block pre element: ${html}`)
+    assert.match(preMatch[1], /\btabindex="0"/i)
+    assert.match(preMatch[1], /\brole="group"/)
+    assert.doesNotMatch(preMatch[1], /\brole="region"/)
+    assert.doesNotMatch(preMatch[1], /\blang=/)
+    assert.doesNotMatch(preMatch[2], /\blang=/)
+
+    const preLabelledBy = preMatch[1].match(/\baria-labelledby="([^"]+)"/)
+    assert.ok(preLabelledBy, `expected aria-labelledby on pre element: ${preMatch[1]}`)
+    assertHiddenLabel(html, preLabelledBy[1], "en", "bash code block")
+  } finally {
+    const index = BLOG_POSTS.findIndex((post) => post.slug === slug)
+    if (index !== -1) BLOG_POSTS.splice(index, 1)
+  }
+})
+
+test("getScrollableTableLabel returns localized region names", () => {
+  assert.equal(getScrollableTableLabel("en"), "Scrollable table")
+  assert.equal(getScrollableTableLabel("zh"), "可横向滚动的表格")
+})
+
+test("BlogPostBody renders fenced code blocks as keyboard-focusable non-landmark groups with language-tagged labels", () => {
+  const markdown = [
+    "```bash",
+    "echo hello",
+    "```",
+    "",
+    "```",
+    "plain output",
+    "```",
+  ].join("\n")
+
+  const html = renderBody(markdown)
+  const preMatches = Array.from(html.matchAll(/<pre([^>]*)>/g))
+  assert.equal(preMatches.length, 2, "expected two code blocks")
+
+  assert.match(preMatches[0][1], /\btabindex="0"/i)
+  assert.match(preMatches[0][1], /\brole="group"/)
+  assert.doesNotMatch(preMatches[0][1], /\brole="region"/)
+  assert.doesNotMatch(preMatches[0][1], /\blang=/)
+  assert.match(preMatches[0][1], /\bclass="[^"]*\bfocus-ring\b[^"]*"/)
+  const firstLabelId = preMatches[0][1].match(/\baria-labelledby="([^"]+)"/)?.[1]
+  assert.ok(firstLabelId, `expected aria-labelledby on first code block: ${preMatches[0][1]}`)
+  assertHiddenLabel(html, firstLabelId, "en", "bash code block")
+
+  assert.match(preMatches[1][1], /\btabindex="0"/i)
+  assert.match(preMatches[1][1], /\brole="group"/)
+  assert.doesNotMatch(preMatches[1][1], /\brole="region"/)
+  assert.doesNotMatch(preMatches[1][1], /\blang=/)
+  assert.match(preMatches[1][1], /\bclass="[^"]*\bfocus-ring\b[^"]*"/)
+  const secondLabelId = preMatches[1][1].match(/\baria-labelledby="([^"]+)"/)?.[1]
+  assert.ok(secondLabelId, `expected aria-labelledby on second code block: ${preMatches[1][1]}`)
+  assertHiddenLabel(html, secondLabelId, "en", "Code block")
+})
+
+test("getCodeBlockLabel localizes labels and avoids repeating 'code'", () => {
+  assert.equal(getCodeBlockLabel("en", "bash"), "bash code block")
+  assert.equal(getCodeBlockLabel("zh", "bash"), "bash 代码块")
+  assert.equal(getCodeBlockLabel("en"), "Code block")
+  assert.equal(getCodeBlockLabel("zh"), "代码块")
+  assert.equal(getCodeBlockLabel("en", "   "), "Code block")
+  assert.equal(getCodeBlockLabel("zh", "   "), "代码块")
+  assert.equal(getCodeBlockLabel("en", "code"), "Code block")
+  assert.equal(getCodeBlockLabel("zh", "CODE"), "代码块")
+})
+
+test("BlogPostBody preserves GFM footnote IDs and accessibility attributes for round-trip navigation", () => {
+  const markdown = ["## 章节标题", "", "正文[^met]", "", "[^met]: 参考资料"].join("\n")
+  const html = renderBody(markdown)
+
+  // Normal h2 retains visible heading styling
+  const normalH2 = html.match(/<h2\b([^>]*)>章节标题<\/h2>/)
+  assert.ok(normalH2, `expected normal h2 heading: ${html}`)
+  assert.match(normalH2[1], /\bmt-10\b/)
+  assert.doesNotMatch(normalH2[1], /\bsr-only\b/)
+
+  // Footnote section heading preserves id="footnote-label" and stays sr-only
+  const footnoteHeading = html.match(/<h2\b([^>]*)>Footnotes<\/h2>/)
+  assert.ok(footnoteHeading, `expected GFM footnotes h2 heading: ${html}`)
+  assert.match(footnoteHeading[1], /\bid="footnote-label"/)
+  assert.match(footnoteHeading[1], /\bclass="sr-only"/)
+  assert.doesNotMatch(footnoteHeading[1], /\bmt-10\b/)
+
+  // Forward reference link preserves id, href, aria-describedby, and data-footnote-ref
+  const refLink = html.match(/<a\b([^>]*\bhref="#user-content-fn-met"[^>]*)>1<\/a>/)
+  assert.ok(refLink, `expected footnote forward link: ${html}`)
+  assert.match(refLink[1], /\bid="user-content-fnref-met"/)
+  assert.match(refLink[1], /\baria-describedby="footnote-label"/)
+  assert.match(refLink[1], /\bdata-footnote-ref="true"/)
+
+  // Footnote list item preserves target id="user-content-fn-met"
+  const fnItem = html.match(/<li\b([^>]*\bid="user-content-fn-met"[^>]*)>/)
+  assert.ok(fnItem, `expected footnote list item with target id: ${html}`)
+
+  // Back-reference link targets #user-content-fnref-met and preserves aria-label and data-footnote-backref
+  const backLink = html.match(/<a\b([^>]*\bhref="#user-content-fnref-met"[^>]*)>↩<\/a>/)
+  assert.ok(backLink, `expected footnote back-reference link: ${html}`)
+  assert.match(backLink[1], /\baria-label="Back to reference 1"/)
+  assert.match(backLink[1], /\bdata-footnote-backref=""/)
+  assert.match(backLink[1], /\bclass="[^"]*\bdata-footnote-backref\b[^"]*"/)
+})

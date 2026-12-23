@@ -1,7 +1,10 @@
-import { isValidElement, type ReactElement, type ReactNode } from "react"
+import { type ComponentPropsWithoutRef, isValidElement, type ReactElement, type ReactNode } from "react"
 import ReactMarkdown from "react-markdown"
+import remarkGfm from "remark-gfm"
 import { CodeBlock } from "@/components/blog-posts/code-block"
+import { ScrollableTable } from "@/components/blog-posts/scrollable-table"
 import { getPublicImageDimensions } from "@/lib/image-dimensions"
+import { cn } from "@/lib/utils"
 
 function normalizeCodeBlock(content: string) {
   const lines = content.replace(/\n$/, "").split("\n")
@@ -22,17 +25,31 @@ function extractText(node: ReactNode): string {
 export function BlogPostBody({ markdown }: { markdown: string }) {
   return (
     <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
       components={{
         h1: ({ children }) => (
           <h1 className="mt-2.5 text-balance text-[1.875rem] font-semibold leading-[1.15] tracking-display text-foreground sm:text-[2.25rem]">
             {children}
           </h1>
         ),
-        h2: ({ children }) => (
-          <h2 className="mt-10 border-t border-border/75 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground">
-            {children}
-          </h2>
-        ),
+        h2: ({ id, className, children }) => {
+          const isSrOnly = typeof className === "string" && className.split(/\s+/).includes("sr-only")
+          return (
+            <h2
+              id={id}
+              className={
+                isSrOnly
+                  ? className
+                  : cn(
+                      "mt-10 border-t border-border/75 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground",
+                      className,
+                    )
+              }
+            >
+              {children}
+            </h2>
+          )
+        },
         h3: ({ children }) => (
           <h3 className="mt-7 text-base font-semibold tracking-tight text-foreground">
             {children}
@@ -77,20 +94,18 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
             {children}
           </ol>
         ),
-        li: ({ children }) => <li className="pl-1">{children}</li>,
+        li: ({ id, className, children }) => (
+          <li id={id} className={cn("pl-1", className)}>
+            {children}
+          </li>
+        ),
         blockquote: ({ children }) => (
           <blockquote className="mt-5 border-l-2 border-accent-ink/50 pl-4 text-base prose-leading text-muted-foreground [&>p:first-child]:mt-0">
             {children}
           </blockquote>
         ),
         hr: () => <hr className="my-8 border-border/75" />,
-        table: ({ children }) => (
-          <div className="my-6 max-w-full overflow-x-auto overscroll-x-contain">
-            <table className="w-full border-collapse text-left text-sm leading-relaxed">
-              {children}
-            </table>
-          </div>
-        ),
+        table: ({ children }) => <ScrollableTable>{children}</ScrollableTable>,
         thead: ({ children }) => (
           <thead className="border-b border-border/85 text-foreground">{children}</thead>
         ),
@@ -98,7 +113,7 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
           <tbody className="divide-y divide-border/70 text-foreground/[0.82]">{children}</tbody>
         ),
         th: ({ children }) => (
-          <th className="py-2.5 pr-4 font-semibold tracking-tight first:pl-0 last:pr-0">{children}</th>
+          <th scope="col" className="py-2.5 pr-4 font-semibold tracking-tight first:pl-0 last:pr-0">{children}</th>
         ),
         td: ({ children }) => (
           <td className="py-2.5 pr-4 align-top first:pl-0 last:pr-0">{children}</td>
@@ -124,8 +139,30 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
             {children}
           </code>
         ),
-        a: ({ href, title, children }) => (
-          <a href={href} title={title} className="interactive-link focus-ring rounded-sm text-foreground">
+        a: ({
+          href,
+          title,
+          id,
+          className,
+          "aria-describedby": ariaDescribedBy,
+          "aria-label": ariaLabel,
+          "data-footnote-ref": dataFootnoteRef,
+          "data-footnote-backref": dataFootnoteBackref,
+          children,
+        }: ComponentPropsWithoutRef<"a"> & {
+          "data-footnote-ref"?: boolean | string
+          "data-footnote-backref"?: boolean | string
+        }) => (
+          <a
+            href={href}
+            title={title}
+            id={id}
+            aria-describedby={ariaDescribedBy}
+            aria-label={ariaLabel}
+            data-footnote-ref={dataFootnoteRef}
+            data-footnote-backref={dataFootnoteBackref}
+            className={cn("interactive-link focus-ring rounded-sm text-foreground", className)}
+          >
             {children}
           </a>
         ),

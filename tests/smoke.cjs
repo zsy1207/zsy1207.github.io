@@ -246,6 +246,57 @@ async function main() {
     await expect(blogFilter).toHaveAttribute('aria-pressed', 'false')
     pass('blog filters support keyboard selection and reset')
 
+    await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    await expect(page.locator('article pre[role="region"]')).toHaveCount(0)
+    const codeBlocks = page.locator('main pre')
+    const codeBlockCount = await codeBlocks.count()
+    assert.ok(codeBlockCount > 0, '/blogs/codex-remote-guide: code blocks present')
+    const inspectCodeBlocks = () => codeBlocks.evaluateAll((elements) => elements.map((el) => {
+      const labelledBy = el.getAttribute('aria-labelledby')
+      const labelEl = labelledBy ? document.getElementById(labelledBy) : null
+      return {
+        role: el.getAttribute('role'),
+        tabIndex: el.getAttribute('tabindex'),
+        lang: el.getAttribute('lang'),
+        ariaLabel: el.getAttribute('aria-label'),
+        labelledBy,
+        labelText: labelEl?.textContent ?? null,
+        labelLang: labelEl?.getAttribute('lang') ?? null,
+        labelHidden: labelEl?.hasAttribute('hidden') ?? false,
+      }
+    }))
+    const enCodeBlocks = await inspectCodeBlocks()
+    for (const block of enCodeBlocks) {
+      assert.equal(block.role, 'group', `English code block role: ${JSON.stringify(block)}`)
+      assert.equal(block.tabIndex, '0', `English code block tabIndex: ${JSON.stringify(block)}`)
+      assert.equal(block.lang, null, `English code block should inherit article lang: ${JSON.stringify(block)}`)
+      assert.equal(block.ariaLabel, null, `English code block uses aria-labelledby instead of aria-label: ${JSON.stringify(block)}`)
+      assert.equal(block.labelLang, 'en', `English code block label lang: ${JSON.stringify(block)}`)
+      assert.equal(block.labelHidden, true, `English code block label hidden: ${JSON.stringify(block)}`)
+      assert.match(block.labelText ?? '', /^(?:.+ code block|Code block)$/, `English code block label: ${JSON.stringify(block)}`)
+    }
+    assert.ok((await page.getByRole('group', { name: 'powershell code block' }).count()) > 0, 'English powershell code block accessible name')
+    assert.ok((await page.getByRole('group', { name: 'bash code block' }).count()) > 0, 'English bash code block accessible name')
+
+    await lang.zh.click()
+    await page.waitForFunction(() => localStorage.getItem('language') === 'zh')
+    await expect(page.getByRole('group', { name: 'powershell 代码块' }).first()).toBeVisible()
+    const zhCodeBlocks = await inspectCodeBlocks()
+    for (const block of zhCodeBlocks) {
+      assert.equal(block.role, 'group', `Chinese code block role: ${JSON.stringify(block)}`)
+      assert.equal(block.tabIndex, '0', `Chinese code block tabIndex: ${JSON.stringify(block)}`)
+      assert.equal(block.lang, null, `Chinese code block should inherit article lang: ${JSON.stringify(block)}`)
+      assert.equal(block.labelLang, 'zh-CN', `Chinese code block label lang: ${JSON.stringify(block)}`)
+      assert.equal(block.labelHidden, true, `Chinese code block label hidden: ${JSON.stringify(block)}`)
+      assert.match(block.labelText ?? '', /^(?:.+ 代码块|代码块)$/, `Chinese code block label: ${JSON.stringify(block)}`)
+    }
+    assert.ok((await page.getByRole('group', { name: 'bash 代码块' }).count()) > 0, 'Chinese bash code block accessible name')
+
+    await lang.en.click()
+    await page.waitForFunction(() => localStorage.getItem('language') === 'en')
+    await expect(page.getByRole('group', { name: 'powershell code block' }).first()).toBeVisible()
+    pass('blog code blocks stay keyboard-focusable without creating region landmarks and preserve language boundaries')
+
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
     await page.getByRole('button', { name: 'Open menu', exact: true }).click()

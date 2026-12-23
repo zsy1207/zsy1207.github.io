@@ -1,14 +1,22 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { AlertCircle, Check, Copy } from "lucide-react"
-import { useLanguage } from "@/context/language-context"
+import { useLanguage, type Language } from "@/context/language-context"
 import { toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
 
 interface CodeBlockProps {
   code: string
   language?: string
+}
+
+export function getCodeBlockLabel(uiLanguage: Language, language?: string): string {
+  const trimmed = language?.trim()
+  if (trimmed && trimmed.toLowerCase() !== "code") {
+    return uiLanguage === "en" ? `${trimmed} code block` : `${trimmed} 代码块`
+  }
+  return uiLanguage === "en" ? "Code block" : "代码块"
 }
 
 type CopyStatus = "idle" | "copied" | "error"
@@ -52,6 +60,7 @@ async function copyText(text: string, isCurrentAttempt?: () => boolean): Promise
 
 export function CodeBlock({ code, language }: CodeBlockProps) {
   const { language: uiLanguage } = useLanguage()
+  const labelId = useId()
   const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle")
   const [isAnnouncementReset, setIsAnnouncementReset] = useState(false)
   const timeoutRef = useRef<number | null>(null)
@@ -114,6 +123,7 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
   const label = language?.trim() || "code"
   const copyLabel = uiLanguage === "en" ? "Copy" : "复制"
   const copiedLabel = uiLanguage === "en" ? "Copied" : "已复制"
+  const codeBlockLabel = getCodeBlockLabel(uiLanguage, language)
   const copyErrorLabel = uiLanguage === "en" ? "Copy failed" : "复制失败"
   const copyActionLabel = uiLanguage === "en" ? `Copy ${label} code` : `复制 ${label} 代码`
   const liveMessage = isAnnouncementReset || copyStatus === "idle"
@@ -158,6 +168,9 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
           </span>
         </button>
       </div>
+      <span id={labelId} lang={toBcp47LanguageTag(uiLanguage)} hidden>
+        {codeBlockLabel}
+      </span>
       <p
         className="sr-only"
         lang={toBcp47LanguageTag(uiLanguage)}
@@ -169,6 +182,8 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
       </p>
       <pre
         tabIndex={0}
+        role="group"
+        aria-labelledby={labelId}
         className="focus-ring max-w-full overflow-x-auto overscroll-x-contain whitespace-pre px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground/[0.92] [overflow-wrap:normal]"
       >
         <code className={cn("font-mono", language && `language-${language}`)}>{code}</code>
