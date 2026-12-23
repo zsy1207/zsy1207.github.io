@@ -5,7 +5,7 @@ const CODEX_REMOTE_HPC_GUIDE_SOURCE = [
   "",
   "##### 全文总结",
   "",
-  "![Codex APP 远程连接HPC指南全文总结](/blog/blog1.png)",
+  "![Codex APP 远程连接HPC指南全文总结](/blog/blog1.webp)",
   "",
   "##### 一.前提条件",
   "",
