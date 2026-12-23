@@ -57,7 +57,6 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
           const resolvedSrc = typeof src === "string" ? src : ""
           const dimensions = getPublicImageDimensions(resolvedSrc)
           return (
-            // eslint-disable-next-line @next/next/no-img-element -- Static export serves pre-optimized Markdown images directly.
             <img
               src={resolvedSrc}
               width={dimensions?.width}

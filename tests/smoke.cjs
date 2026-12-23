@@ -36,25 +36,62 @@ async function newPage(owner, options) {
   return page
 }
 
+function languageControls(page) {
+  const group = page.getByRole('group', { name: /^(Language|语言)$/ })
+  return {
+    group,
+    en: group.getByRole('button', { name: 'EN', exact: true }),
+    zh: group.getByRole('button', { name: '中文', exact: true }),
+  }
+}
+
 async function sampleThemeMotion(page) {
   const control = page.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
   const previous = await control.getAttribute('aria-pressed')
+  const expectedPressed = String(previous !== 'true')
   const target = previous === 'true' ? 24 : 0
-  const readX = () => control.evaluate((button) => {
+  const samples = await control.evaluate((button, { expectedPressed, target }) => new Promise((resolve, reject) => {
     const thumb = button.querySelector('[aria-hidden="true"] > span')
-    if (!thumb) throw new Error('Theme thumb missing')
-    return new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41
-  })
-  await page.clock.runFor(32)
-  const samples = [await readX()]
-  await control.evaluate((button) => button.click())
-  await expect(control).toHaveAttribute('aria-pressed', String(previous !== 'true'))
-  // Advance the installed browser clock, not wall time, so CI CPU speed cannot
-  // turn a valid 180ms animation into an unobserved jump between two frames.
-  for (const elapsed of [16, 16, 32, 32, 32, 64, 64]) {
-    await page.clock.runFor(elapsed)
-    samples.push(await readX())
-  }
+    if (!thumb) {
+      reject(new Error('Theme thumb missing'))
+      return
+    }
+    const readX = () => new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41
+    const recorded = [readX()]
+    const start = performance.now()
+    let settledAt = null
+
+    button.click()
+
+    function sample(now) {
+      const x = readX()
+      recorded.push(x)
+      const activeTransformTransition = thumb.getAnimations().some(
+        (animation) => animation.transitionProperty === 'transform' && animation.playState === 'running',
+      )
+      const pressedUpdated = button.getAttribute('aria-pressed') === expectedPressed
+      const atTarget = Math.abs(x - target) < 0.01
+
+      if (pressedUpdated && atTarget && !activeTransformTransition) {
+        if (settledAt === null) settledAt = now
+        if (now - settledAt >= 50) {
+          resolve(recorded)
+          return
+        }
+      } else {
+        settledAt = null
+      }
+
+      if (now - start > 3000) {
+        resolve(recorded)
+        return
+      }
+      requestAnimationFrame(sample)
+    }
+
+    requestAnimationFrame(sample)
+  }), { expectedPressed, target })
+  await expect(control).toHaveAttribute('aria-pressed', expectedPressed)
   assert.ok(Math.abs(samples.at(-1) - target) < 0.01, `theme thumb settles at ${target}: ${JSON.stringify(samples)}`)
   return samples
 }
@@ -101,17 +138,36 @@ async function main() {
     await expect(page.locator('#main-content')).toBeFocused()
     pass('first Tab reveals the skip link and Enter focuses main content')
 
-    await page.getByRole('button', { name: 'Switch to Chinese', exact: true }).click()
+    const lang = languageControls(page)
+    await expect(lang.group).toHaveAttribute('aria-label', 'Language')
+    await expect(lang.en).toHaveAttribute('aria-pressed', 'true')
+    await expect(lang.zh).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByRole('link', { name: 'Shiyang Zhou — Home', exact: true })).toHaveCount(1)
+
+    await lang.en.click()
+    await expect(lang.en).toHaveAttribute('aria-pressed', 'true')
+    await expect(lang.zh).toHaveAttribute('aria-pressed', 'false')
+
+    await lang.zh.click()
     await page.waitForFunction(() => localStorage.getItem('language') === 'zh')
+    await expect(lang.group).toHaveAttribute('aria-label', '语言')
+    await expect(lang.en).toHaveAttribute('aria-pressed', 'false')
+    await expect(lang.zh).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('link', { name: 'Shiyang Zhou（周世扬） — 首页', exact: true })).toHaveCount(1)
     await expect(page.locator('main')).toContainText('我目前正在')
     const chineseContent = await page.locator('main').innerText()
     assert.match(chineseContent, /[\u4e00-\u9fff]/)
     await page.reload({ waitUntil: 'networkidle' })
     await expect.poll(() => page.locator('main').innerText()).toBe(chineseContent)
+    await expect(lang.en).toHaveAttribute('aria-pressed', 'false')
+    await expect(lang.zh).toHaveAttribute('aria-pressed', 'true')
     pass('language selection survives reload')
 
-    await page.getByRole('button', { name: '切换到英文', exact: true }).click()
+    await lang.en.click()
     await page.waitForFunction(() => localStorage.getItem('language') === 'en')
+    await expect(lang.group).toHaveAttribute('aria-label', 'Language')
+    await expect(lang.en).toHaveAttribute('aria-pressed', 'true')
+    await expect(lang.zh).toHaveAttribute('aria-pressed', 'false')
     await expect(page.locator('main')).toContainText('I am currently pursuing')
     pass('language switches back to English')
 
@@ -169,17 +225,17 @@ async function main() {
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: 'Open Menu', exact: true }).click()
+    await page.getByRole('button', { name: 'Open menu', exact: true }).click()
     await page.keyboard.press('Escape')
-    const menuButton = page.getByRole('button', { name: 'Open Menu', exact: true })
+    const menuButton = page.getByRole('button', { name: 'Open menu', exact: true })
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
     await expect(menuButton).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('button', { name: 'Close Menu', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByRole('button', { name: 'Close menu', exact: true })).toHaveAttribute('aria-expanded', 'true')
     pass('mobile menu supports Escape and keyboard reopening')
     await page.locator('header nav:visible a[href="/resume"]').click()
     await page.waitForURL('**/resume')
-    await expect(page.getByRole('button', { name: 'Open Menu', exact: true })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Open menu', exact: true })).toHaveCount(1)
     pass('mobile menu closes after navigation')
 
     await menuButton.click()
@@ -188,12 +244,22 @@ async function main() {
     pass('mobile menu closes on outside pointer interaction')
 
     await menuButton.click()
-    await page.getByRole('button', { name: 'Switch to Chinese', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Close Menu', exact: true })).toHaveAttribute('aria-expanded', 'true')
-    await page.getByRole('button', { name: '切换到英文', exact: true }).click()
-    pass('switching language keeps the surrounding navigation open')
+    await lang.zh.click()
+    await expect(lang.zh).toHaveAttribute('aria-pressed', 'true')
+    await expect(lang.en).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByRole('link', { name: '周世扬 — 首页', exact: true })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: '关闭菜单', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    await page.getByRole('button', { name: '关闭菜单', exact: true }).click()
+    await expect(page.getByRole('button', { name: '打开菜单', exact: true })).toHaveAttribute('aria-expanded', 'false')
+    await page.getByRole('button', { name: '打开菜单', exact: true }).click()
+    await expect(page.getByRole('button', { name: '关闭菜单', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    await lang.en.click()
+    await expect(lang.en).toHaveAttribute('aria-pressed', 'true')
+    await expect(lang.zh).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByRole('button', { name: 'Close menu', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    pass('switching language keeps the surrounding navigation open and localizes the menu button label')
 
-    await page.getByRole('button', { name: 'Close Menu', exact: true }).click()
+    await page.getByRole('button', { name: 'Close menu', exact: true }).click()
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
     await page.keyboard.press('Tab')
     assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('#mobile-navigation'))), false)
@@ -205,6 +271,36 @@ async function main() {
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
     pass('desktop breakpoint resets the mobile menu')
+
+    await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    const articleMeta = page.locator('article > p').first()
+    assert.equal(await articleMeta.getAttribute('lang'), null)
+    const articleBody = page.locator('article > div').first()
+    await expect(articleBody).toHaveAttribute('lang', 'zh-CN')
+    const copyButton = articleBody.locator('button[aria-label^="Copy "]').first()
+    await expect(copyButton).toHaveAttribute('lang', 'en')
+    await languageControls(page).zh.click()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect.poll(() => articleBody.getAttribute('lang')).toBe(null)
+    const zhCopyButton = articleBody.locator('button[aria-label^="复制 "]').first()
+    await expect(zhCopyButton).toHaveAttribute('lang', 'zh-CN')
+    pass('blog post content language boundary and code block copy button preserve WCAG 3.1.2 lang attributes')
+
+    await page.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    const citations = page.locator('main ol > li > span:nth-child(2)')
+    const citationCount = await citations.count()
+    assert.ok(citationCount > 0, 'publications page renders citations')
+    for (let index = 0; index < citationCount; index += 1) {
+      await expect(citations.nth(index)).toHaveAttribute('lang', 'en')
+    }
+    await languageControls(page).en.click()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    for (let index = 0; index < citationCount; index += 1) {
+      await expect.poll(() => citations.nth(index).getAttribute('lang')).toBe(null)
+    }
+    pass('publications citations toggle lang="en" only when active language is Chinese')
 
     for (const route of routes) {
       const response = await page.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
@@ -218,11 +314,8 @@ async function main() {
     const motionContext = await browser.newContext({ colorScheme: 'light' })
     const motionPage = await newPage(motionContext)
     collectBrowserErrors(motionPage, errors)
-    // Install before loading Framer Motion so it captures the controlled RAF.
-    await motionPage.clock.install()
     await motionPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
     await expect(motionPage.locator('html')).toHaveAttribute('data-motion', 'full')
-    await motionPage.clock.pauseAt(await motionPage.evaluate(() => Date.now() + 1000))
     const animatedPositions = await sampleThemeMotion(motionPage)
     assert.ok(animatedPositions.some((position) => position > 0.01 && position < 23.99), `normal theme transition includes intermediate frames: ${JSON.stringify(animatedPositions)}`)
     pass('normal theme transition has real intermediate motion frames')
@@ -233,8 +326,8 @@ async function main() {
       return { tag: element.tagName, animation: style.animationDuration, transition: style.transitionDuration }
     }).filter(({ animation, transition }) => [...animation.split(','), ...transition.split(',')].some((duration) => parseFloat(duration) > 0.0001)))
     assert.deepEqual(motion, [], 'reduced motion disables animated CSS transitions')
-    await page.getByRole('button', { name: 'Open Menu', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Close Menu', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    await page.getByRole('button', { name: 'Open menu', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Close menu', exact: true })).toHaveAttribute('aria-expanded', 'true')
     await page.keyboard.press('Escape')
     const previousTheme = await themeControl.getAttribute('aria-pressed')
     await themeControl.click()
@@ -257,10 +350,17 @@ async function main() {
     const touchPage = await newPage(touchContext)
     collectBrowserErrors(touchPage, errors)
     await touchPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-    for (const name of ['Toggle color theme', 'Switch to Chinese', 'Open Menu']) {
-      const bounds = await touchPage.getByRole('button', { name, exact: true }).boundingBox()
+    const touchLang = languageControls(touchPage)
+    for (const [name, locator] of [
+      ['Toggle color theme', touchPage.getByRole('button', { name: 'Toggle color theme', exact: true })],
+      ['EN', touchLang.en],
+      ['中文', touchLang.zh],
+      ['Open menu', touchPage.getByRole('button', { name: 'Open menu', exact: true })],
+    ]) {
+      const bounds = await locator.boundingBox()
       assert.ok(bounds && bounds.width >= 44 && bounds.height >= 44, `${name}: 44px touch target ${JSON.stringify(bounds)}`)
     }
+    await assertNoNewMobileOverflow(touchPage, '/ (touch)')
     pass('mobile header controls provide at least 44px touch targets')
     await touchContext.close()
 
@@ -283,6 +383,35 @@ async function main() {
     assert.equal((await pdf.body()).subarray(0, 4).toString(), '%PDF')
     pass('resume PDF download')
 
+    const resumeContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+    const resumePage = await newPage(resumeContext)
+    collectBrowserErrors(resumePage, errors)
+    const resume404s = []
+    resumePage.on('response', (res) => {
+      if (res.status() === 404) resume404s.push(res.url())
+    })
+    const directResume = await resumePage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+    assert.equal(directResume.status(), 200)
+    assert.deepEqual(resume404s, [], 'direct /resume load should emit zero 404 responses')
+
+    await resumePage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    await resumePage.locator('header nav:visible a[href="/resume"]').click()
+    await resumePage.waitForURL('**/resume')
+    await resumePage.waitForLoadState('networkidle')
+    assert.deepEqual(resume404s, [], 'client-side navigation to /resume should emit zero 404 responses')
+
+    const downloadLink = resumePage.locator('main a[download]')
+    await expect(downloadLink).toHaveAttribute('href', '/周世扬_复旦大学_简历.pdf')
+    const [download] = await Promise.all([
+      resumePage.waitForEvent('download'),
+      downloadLink.click(),
+    ])
+    assert.equal(download.url(), `${baseURL}/${encodeURIComponent('周世扬_复旦大学_简历.pdf')}`)
+    assert.equal(await download.failure(), null)
+    assert.deepEqual(resume404s, [], 'clicking resume download should emit zero 404 responses')
+    pass('resume page emits zero 404s and triggers native PDF download')
+    await resumeContext.close()
+
     const missing = await page.goto(`${baseURL}/blogs/does-not-exist`, { waitUntil: 'networkidle' })
     assert.equal(missing.status(), 404)
     pass('unknown article returns 404')
@@ -298,8 +427,10 @@ async function main() {
     const blockedPage = await newPage(blockedStorage)
     collectBrowserErrors(blockedPage, errors)
     await blockedPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-    await blockedPage.getByRole('button', { name: 'Switch to Chinese', exact: true }).click()
-    await blockedPage.getByRole('button', { name: '切换到英文', exact: true }).waitFor({ state: 'visible' })
+    const blockedLang = languageControls(blockedPage)
+    await blockedLang.zh.click()
+    await expect(blockedLang.zh).toHaveAttribute('aria-pressed', 'true')
+    await expect(blockedLang.en).toHaveAttribute('aria-pressed', 'false')
     await blockedPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ }).click()
     await blockedPage.waitForFunction(() => document.documentElement.classList.contains('dark'))
     pass('language and theme work when browser storage is disabled')
@@ -313,7 +444,9 @@ async function main() {
     const invalidPage = await newPage(invalidStorage)
     collectBrowserErrors(invalidPage, errors)
     await invalidPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-    await expect(invalidPage.getByRole('button', { name: 'Switch to Chinese', exact: true })).toHaveCount(1)
+    const invalidLang = languageControls(invalidPage)
+    await expect(invalidLang.en).toHaveAttribute('aria-pressed', 'true')
+    await expect(invalidLang.zh).toHaveAttribute('aria-pressed', 'false')
     await expect(invalidPage.locator('main')).toContainText('I am currently pursuing')
     await expect.poll(() => invalidPage.locator('html').evaluate((html) => html.classList.contains('dark'))).toBe(true)
     pass('invalid saved values fall back to English and system theme')
@@ -326,15 +459,83 @@ async function main() {
       collectBrowserErrors(tab, errors)
       await tab.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
     }
-    await firstTab.getByRole('button', { name: 'Switch to Chinese', exact: true }).click()
-    await secondTab.getByRole('button', { name: '切换到英文', exact: true }).waitFor({ state: 'visible' })
+    const firstLang = languageControls(firstTab)
+    const secondLang = languageControls(secondTab)
+    await firstLang.zh.click()
+    await expect(secondLang.zh).toHaveAttribute('aria-pressed', 'true')
+    await expect(secondLang.en).toHaveAttribute('aria-pressed', 'false')
     await firstTab.getByRole('button', { name: /Toggle color theme|切换明暗主题/ }).click()
     await secondTab.waitForFunction(() => document.documentElement.classList.contains('dark'))
     await firstTab.evaluate(() => localStorage.clear())
-    await secondTab.getByRole('button', { name: 'Switch to Chinese', exact: true }).waitFor({ state: 'visible' })
+    await expect(secondLang.en).toHaveAttribute('aria-pressed', 'true')
+    await expect(secondLang.zh).toHaveAttribute('aria-pressed', 'false')
     await secondTab.waitForFunction(() => !document.documentElement.classList.contains('dark'))
     pass('preferences synchronize across tabs, including storage clearing')
     await sharedStorage.close()
+
+    async function assertKeyboardFocusOutline(targetPage, locator, label) {
+      await targetPage.keyboard.press('Tab')
+      await locator.focus()
+      const style = await locator.evaluate((element) => {
+        const computed = getComputedStyle(element)
+        return {
+          focusVisible: element.matches(':focus-visible'),
+          outlineStyle: computed.outlineStyle,
+          outlineWidth: computed.outlineWidth,
+          outlineOffset: computed.outlineOffset,
+          outlineColor: computed.outlineColor,
+        }
+      })
+      assert.equal(style.focusVisible, true, `${label}: matches :focus-visible on keyboard focus`)
+      assert.equal(style.outlineStyle, 'solid', `${label}: solid focus outline`)
+      assert.equal(style.outlineWidth, '2px', `${label}: 2px focus outline`)
+      assert.equal(style.outlineOffset, '3px', `${label}: 3px outline offset`)
+      return style
+    }
+
+    for (const colorScheme of ['light', 'dark']) {
+      const focusContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
+      const focusPage = await newPage(focusContext)
+      collectBrowserErrors(focusPage, errors)
+      await focusPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+      const themeBtn = focusPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      const focusLang = languageControls(focusPage)
+      // Pointer click on an unfocused button should not activate :focus-visible
+      await focusLang.zh.click()
+      await expect(focusLang.zh).toHaveAttribute('aria-pressed', 'true')
+      const langAfterClick = await focusLang.zh.evaluate((el) => ({
+        focusVisible: el.matches(':focus-visible'),
+        outlineStyle: getComputedStyle(el).outlineStyle,
+      }))
+      assert.equal(langAfterClick.focusVisible, false, `${colorScheme} LanguageSwitcher: pointer click does not trigger :focus-visible`)
+      assert.equal(langAfterClick.outlineStyle, 'none', `${colorScheme} LanguageSwitcher: no outline on pointer click`)
+      await assertKeyboardFocusOutline(focusPage, themeBtn, `${colorScheme} ThemeToggle`)
+      await assertKeyboardFocusOutline(focusPage, focusLang.en, `${colorScheme} LanguageSwitcher EN`)
+      await assertKeyboardFocusOutline(focusPage, focusLang.zh, `${colorScheme} LanguageSwitcher ZH`)
+
+      await focusPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+      await assertKeyboardFocusOutline(focusPage, focusPage.locator('main input[type="search"]'), `${colorScheme} Input`)
+
+      await focusPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+      await assertKeyboardFocusOutline(focusPage, focusPage.locator('main a[download]'), `${colorScheme} Button`)
+      await focusContext.close()
+    }
+    pass('Button, Input, ThemeToggle, and LanguageSwitcher use 2px solid 3px-offset .focus-ring in light and dark modes')
+
+    const forcedColorsContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, forcedColors: 'active' })
+    const forcedColorsPage = await newPage(forcedColorsContext)
+    collectBrowserErrors(forcedColorsPage, errors)
+    await forcedColorsPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ }), 'forced-colors ThemeToggle')
+    const forcedLang = languageControls(forcedColorsPage)
+    await assertKeyboardFocusOutline(forcedColorsPage, forcedLang.en, 'forced-colors LanguageSwitcher EN')
+    await assertKeyboardFocusOutline(forcedColorsPage, forcedLang.zh, 'forced-colors LanguageSwitcher ZH')
+    await forcedColorsPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+    await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.locator('main input[type="search"]'), 'forced-colors Input')
+    await forcedColorsPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+    await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.locator('main a[download]'), 'forced-colors Button')
+    await forcedColorsContext.close()
+    pass('primitives preserve visible CSS focus outline in forced-colors mode')
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')

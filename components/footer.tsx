@@ -16,7 +16,7 @@ export function Footer() {
         </p>
         {/* The home page already shows social links next to the introduction. */}
         {pathname === "/" ? (
-          <p className="text-muted-foreground/85">
+          <p className="text-muted-foreground">
             {language === "en" ? "Fudan University · Shanghai" : "复旦大学 · 上海"}
           </p>
         ) : (
