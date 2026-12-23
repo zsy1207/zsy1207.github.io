@@ -1,6 +1,18 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { BLOG_POSTS } from "../content/blog-posts"
+import { BLOG_POST_MANIFEST } from "../content/blog-posts/manifest"
 import { resolveDocumentTitle } from "../lib/document-title"
+
+test("keeps the lightweight blog title manifest in sync with BLOG_POSTS without markdown", () => {
+  assert.deepEqual(
+    BLOG_POST_MANIFEST.map(({ slug, title }) => ({ slug, title })),
+    BLOG_POSTS.map(({ slug, title }) => ({ slug, title }))
+  )
+  for (const entry of BLOG_POST_MANIFEST) {
+    assert.equal("markdown" in entry, false, `${entry.slug}: manifest entry must not include markdown`)
+  }
+})
 
 test("resolves the localized site name for the home route", () => {
   assert.equal(resolveDocumentTitle("/", "en"), "Shiyang (Zephyr) Zhou")

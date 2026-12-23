@@ -1,4 +1,4 @@
-import { BLOG_POSTS } from "@/content/blog-posts"
+import { BLOG_POST_MANIFEST } from "@/content/blog-posts/manifest"
 import { NAV_ITEMS } from "@/content/navigation"
 import type { Language, LocalizedText } from "@/content/types"
 
@@ -21,7 +21,7 @@ const STATIC_ROUTE_TITLES = new Map<string, LocalizedText>([
 ])
 
 const BLOG_POST_TITLES = new Map<string, LocalizedText>(
-  BLOG_POSTS.map((post): [string, LocalizedText] => [post.slug, post.title])
+  BLOG_POST_MANIFEST.map((post): [string, LocalizedText] => [post.slug, post.title])
 )
 
 const BLOG_ROUTE_PREFIX = "/blogs/"
