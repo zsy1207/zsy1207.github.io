@@ -95,7 +95,6 @@ export function Navigation() {
           <Link
             href="/"
             className="focus-ring group -ml-1 flex min-h-11 max-w-full min-w-0 items-center justify-self-start gap-1.5 rounded-sm"
-            aria-label={language === "en" ? "Shiyang Zhou — Home" : "周世扬 — 首页"}
           >
             <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center", enabled && "brand-icon-motion")}>
               <Image src="/weather-icons-59-svgrepo-com.svg" alt="" width={26} height={26} className="dark:invert" />
@@ -110,6 +109,7 @@ export function Navigation() {
                 </>
               )}
             </span>
+            <span className="sr-only">{language === "en" ? " — Home" : " — 首页"}</span>
           </Link>
           <nav aria-label={language === "en" ? "Main navigation" : "主导航"} className="hidden min-w-0 items-center justify-center gap-6 text-sm lg:flex">
             {NAV_ITEMS.map((item) => (
