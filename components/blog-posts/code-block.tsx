@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Check, Copy } from "lucide-react"
+import { AlertCircle, Check, Copy } from "lucide-react"
 import { useLanguage } from "@/context/language-context"
 import { cn } from "@/lib/utils"
 
@@ -9,6 +9,8 @@ interface CodeBlockProps {
   code: string
   language?: string
 }
+
+type CopyStatus = "idle" | "copied" | "error"
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -22,46 +24,81 @@ async function copyText(text: string): Promise<boolean> {
 
   if (typeof document === "undefined") return false
 
+  const previousFocus = document.activeElement
+  const textarea = document.createElement("textarea")
+  textarea.value = text
+  textarea.setAttribute("readonly", "")
+  textarea.style.position = "fixed"
+  textarea.style.opacity = "0"
+  textarea.style.pointerEvents = "none"
+
   try {
-    const textarea = document.createElement("textarea")
-    textarea.value = text
-    textarea.setAttribute("readonly", "")
-    textarea.style.position = "fixed"
-    textarea.style.opacity = "0"
-    textarea.style.pointerEvents = "none"
     document.body.appendChild(textarea)
     textarea.select()
-    const ok = document.execCommand("copy")
-    document.body.removeChild(textarea)
-    return ok
+    return document.execCommand("copy")
   } catch {
     return false
+  } finally {
+    if (textarea.parentNode) {
+      textarea.parentNode.removeChild(textarea)
+    }
+    if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+      previousFocus.focus({ preventScroll: true })
+    }
   }
 }
 
 export function CodeBlock({ code, language }: CodeBlockProps) {
   const { language: uiLanguage } = useLanguage()
-  const [copied, setCopied] = useState(false)
+  const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle")
+  const [isAnnouncementReset, setIsAnnouncementReset] = useState(false)
   const timeoutRef = useRef<number | null>(null)
+  const announceTimeoutRef = useRef<number | null>(null)
+  const mountedRef = useRef(true)
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
       if (timeoutRef.current !== null) {
         window.clearTimeout(timeoutRef.current)
+      }
+      if (announceTimeoutRef.current !== null) {
+        window.clearTimeout(announceTimeoutRef.current)
       }
     }
   }, [])
 
   async function handleCopy() {
     const ok = await copyText(code)
-    if (!ok) return
+    if (!mountedRef.current) return
 
-    setCopied(true)
+    const nextStatus: CopyStatus = ok ? "copied" : "error"
+
     if (timeoutRef.current !== null) {
       window.clearTimeout(timeoutRef.current)
+      timeoutRef.current = null
     }
+    if (announceTimeoutRef.current !== null) {
+      window.clearTimeout(announceTimeoutRef.current)
+      announceTimeoutRef.current = null
+    }
+
+    if (copyStatus !== "idle") {
+      setIsAnnouncementReset(true)
+      setCopyStatus(nextStatus)
+      announceTimeoutRef.current = window.setTimeout(() => {
+        setIsAnnouncementReset(false)
+        announceTimeoutRef.current = null
+      }, 0)
+    } else {
+      setIsAnnouncementReset(false)
+      setCopyStatus(nextStatus)
+    }
+
     timeoutRef.current = window.setTimeout(() => {
-      setCopied(false)
+      setCopyStatus("idle")
+      setIsAnnouncementReset(false)
       timeoutRef.current = null
     }, 2000)
   }
@@ -69,6 +106,17 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
   const label = language?.trim() || "code"
   const copyLabel = uiLanguage === "en" ? "Copy" : "复制"
   const copiedLabel = uiLanguage === "en" ? "Copied" : "已复制"
+  const copyErrorLabel = uiLanguage === "en" ? "Copy failed" : "复制失败"
+  const copyActionLabel = uiLanguage === "en" ? `Copy ${label} code` : `复制 ${label} 代码`
+  const liveMessage = isAnnouncementReset || copyStatus === "idle"
+    ? ""
+    : copyStatus === "copied"
+      ? uiLanguage === "en"
+        ? "Code copied to clipboard"
+        : "代码已复制到剪贴板"
+      : uiLanguage === "en"
+        ? "Failed to copy code to clipboard"
+        : "复制代码失败"
 
   return (
     <div className="my-5 max-w-full overflow-hidden rounded-xl border border-border/85 bg-card/85 shadow-[0_2px_10px_-6px_hsl(var(--foreground)/0.08)] dark:bg-card/95">
@@ -77,17 +125,33 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
         <button
           type="button"
           onClick={handleCopy}
-          aria-label={copied ? copiedLabel : uiLanguage === "en" ? `Copy ${label} code` : `复制 ${label} 代码`}
-          className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground"
+          aria-label={copyActionLabel}
+          className={cn(
+            "focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors duration-150",
+            copyStatus === "error"
+              ? "text-destructive hover:text-destructive"
+              : "text-muted-foreground hover:text-foreground",
+          )}
         >
-          {copied ? (
+          {copyStatus === "copied" ? (
             <Check className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
+          ) : copyStatus === "error" ? (
+            <AlertCircle className="h-3.5 w-3.5 text-destructive" aria-hidden="true" />
           ) : (
             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
           )}
-          <span>{copied ? copiedLabel : copyLabel}</span>
+          <span>
+            {copyStatus === "copied"
+              ? copiedLabel
+              : copyStatus === "error"
+                ? copyErrorLabel
+                : copyLabel}
+          </span>
         </button>
       </div>
+      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {liveMessage}
+      </p>
       <pre
         tabIndex={0}
         className="focus-ring max-w-full overflow-x-auto overscroll-x-contain whitespace-pre px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground/[0.92] [overflow-wrap:normal]"

@@ -336,6 +336,66 @@ async function main() {
     pass('preferences synchronize across tabs, including storage clearing')
     await sharedStorage.close()
 
+    const codeCopyContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+    await codeCopyContext.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: () => Promise.resolve(),
+        },
+      })
+    })
+    const codeCopyPage = await newPage(codeCopyContext)
+    collectBrowserErrors(codeCopyPage, errors)
+    await codeCopyPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    const codeBlock = codeCopyPage.locator('main div:has(> pre)').first()
+    const copyButton = codeBlock.locator('button[aria-label^="Copy "]')
+    const statusRegion = codeBlock.locator('[role="status"]')
+    await expect(statusRegion).toHaveCount(1)
+    await expect(statusRegion).toHaveAttribute('aria-live', 'polite')
+    await expect(statusRegion).toHaveAttribute('aria-atomic', 'true')
+    await expect(statusRegion).toHaveText('')
+    const copyActionLabel = await copyButton.getAttribute('aria-label')
+    assert.ok(copyActionLabel, 'code block copy button has an aria-label')
+    await copyButton.click()
+    await expect(statusRegion).toHaveText('Code copied to clipboard')
+    await expect(copyButton).toBeFocused()
+    await expect(copyButton).toHaveAttribute('aria-label', copyActionLabel)
+    await expect(copyButton).toContainText('Copied')
+    await expect(statusRegion).toHaveText('')
+    await expect(copyButton).toContainText('Copy')
+    pass('code block copy announces status, keeps focus and aria-label stable, and resets')
+    await codeCopyContext.close()
+
+    const codeCopyFailContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+    await codeCopyFailContext.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: () => Promise.reject(new DOMException('Clipboard access denied', 'NotAllowedError')),
+        },
+      })
+      document.execCommand = () => false
+    })
+    const codeCopyFailPage = await newPage(codeCopyFailContext)
+    collectBrowserErrors(codeCopyFailPage, errors)
+    await codeCopyFailPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    const failCodeBlock = codeCopyFailPage.locator('main div:has(> pre)').first()
+    const failCopyButton = failCodeBlock.locator('button[aria-label^="Copy "]')
+    const failStatusRegion = failCodeBlock.locator('[role="status"]')
+    const failActionLabel = await failCopyButton.getAttribute('aria-label')
+    assert.ok(failActionLabel, 'failing code block copy button has an aria-label')
+    await failCopyButton.click()
+    await expect(failStatusRegion).toHaveText('Failed to copy code to clipboard')
+    await expect(failCopyButton).toBeFocused()
+    await expect(failCopyButton).toHaveAttribute('aria-label', failActionLabel)
+    await expect(failCopyButton).toContainText('Copy failed')
+    await expect(failCopyButton).toHaveClass(/text-destructive/)
+    await expect(failStatusRegion).toHaveText('')
+    await expect(failCopyButton).toContainText('Copy')
+    pass('code block copy failure announces error status, shows destructive feedback, and preserves focus')
+    await codeCopyFailContext.close()
+
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')
     console.log(`${passed.length} browser checks passed against ${baseURL}`)
