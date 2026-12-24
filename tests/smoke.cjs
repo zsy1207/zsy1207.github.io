@@ -1879,6 +1879,47 @@ async function main() {
     assert.equal(await download.failure(), null)
     assert.deepEqual(resume404s, [], 'clicking resume download should emit zero 404 responses')
     pass('resume page emits zero 404s and triggers native PDF download')
+
+    // Verify Selected Publications section on /resume (EN & ZH), preserved DOI links from doiUrl, and link to /publications
+    const resumeSections = resumePage.locator('main section > h2')
+    const sectionHeadings = await resumeSections.allInnerTexts()
+    const researchIdx = sectionHeadings.indexOf('Research Experience')
+    const pubsIdx = sectionHeadings.indexOf('Selected Publications')
+    assert.ok(researchIdx >= 0 && pubsIdx === researchIdx + 1, `Selected Publications should follow Research Experience: ${JSON.stringify(sectionHeadings)}`)
+    const selectedPubSection = resumePage.locator('main section').nth(pubsIdx)
+    const selectedPubItems = selectedPubSection.locator('ol > li')
+    assert.equal(await selectedPubItems.count(), 3, 'resume Selected Publications should render all three 2026 papers')
+    const selectedPubText = await selectedPubSection.innerText()
+    const expectedDois = [
+      'https://doi.org/10.1007/s00376-026-6125-2',
+      'https://doi.org/10.1016/j.atmosres.2026.108949',
+      'https://doi.org/10.3390/atmos17050486',
+    ]
+    for (const doi of expectedDois) {
+      assert.ok(selectedPubText.includes(doi.replace('https://doi.org/', '')), `resume Selected Publications includes ${doi}`)
+    }
+    const resumeDoiLinks = selectedPubSection.locator('ol > li a[href^="https://doi.org/"]')
+    assert.equal(await resumeDoiLinks.count(), 3, 'resume Selected Publications preserves all three DOI links')
+    for (let i = 0; i < expectedDois.length; i += 1) {
+      await expect(resumeDoiLinks.nth(i)).toHaveAttribute('href', expectedDois[i])
+      await expect(resumeDoiLinks.nth(i)).toHaveAttribute('target', '_blank')
+      await expect(resumeDoiLinks.nth(i)).toHaveAttribute('rel', 'noopener noreferrer')
+    }
+
+    const resumeLang = languageControls(resumePage)
+    await resumeLang.zh.click()
+    await expect(selectedPubSection.locator('h2')).toHaveText('代表性论文')
+    await expect(selectedPubSection.locator('a[href="/publications"]')).toContainText('查看全部出版物')
+    for (let i = 0; i < 3; i += 1) {
+      await expect(selectedPubItems.nth(i).locator('> span').nth(1)).toHaveAttribute('lang', 'en')
+    }
+    await resumeLang.en.click()
+    await expect(selectedPubSection.locator('h2')).toHaveText('Selected Publications')
+    await selectedPubSection.locator('a[href="/publications"]').click()
+    await resumePage.waitForURL('**/publications')
+    await expect(resumePage.locator('main ol > li')).toHaveCount(3)
+    await expect(resumePage.locator('main ol > li [data-publication-actions] a[href^="https://doi.org/"]')).toHaveCount(3)
+    pass('resume page renders Selected Publications with 3 preserved DOI links (bilingual) and navigates cleanly to /publications')
     await resumeContext.close()
 
     const missing = await page.goto(`${baseURL}/blogs/does-not-exist`, { waitUntil: 'networkidle' })
@@ -2624,8 +2665,16 @@ async function main() {
       const homeSocialList = harmonyPage.locator('main ul')
       const homeMailLink = homeSocialList.locator('a[href^="mailto:"]')
       await expect(homeMailLink).toHaveCount(1)
+      await expect(homeMailLink).toContainText('Email')
       assert.equal(await homeMailLink.getAttribute('target'), null, `${colorScheme} home mailto omits target`)
       assert.equal(await homeMailLink.getAttribute('rel'), null, `${colorScheme} home mailto omits rel`)
+
+      await languageControls(harmonyPage).zh.click()
+      await expect(homeMailLink).toContainText('邮箱')
+      assert.equal(await homeMailLink.getAttribute('target'), null, `${colorScheme} home zh mailto omits target`)
+      assert.equal(await homeMailLink.getAttribute('rel'), null, `${colorScheme} home zh mailto omits rel`)
+      await languageControls(harmonyPage).en.click()
+      await expect(homeMailLink).toContainText('Email')
 
       const homeExternalSocials = homeSocialList.locator('a[href^="http"]')
       assert.equal(await homeExternalSocials.count(), 4, `${colorScheme} home has 4 external social links`)
@@ -2695,9 +2744,10 @@ async function main() {
       const copiedBibtex = await harmonyPage.evaluate(() => window.__copiedValues.at(-1))
       assert.match(copiedBibtex, /^@article\{/, `${colorScheme} Copy BibTeX copies valid BibTeX entry`)
 
-      // Switch to Chinese and verify localized publication action labels & copied feedback.
+      // Switch to Chinese and verify localized publication action labels, copied feedback, and footer email label.
       await languageControls(harmonyPage).zh.click()
       await expect(harmonyPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+      await expect(footerMailLink).toContainText('邮箱')
       const secondPubRow = harmonyPage.locator('main ol > li').nth(1)
       const zhCopyCitationBtn = secondPubRow.locator('button[data-publication-copy="citation"]')
       const zhCopyBibtexBtn = secondPubRow.locator('button[data-publication-copy="bibtex"]')
@@ -2707,9 +2757,18 @@ async function main() {
       await expect(zhCopyCitationBtn).toContainText('已复制')
       await expect(secondPubRow.locator('[role="status"]')).toHaveText('引用已复制到剪贴板')
 
-      // 4. Resume Honors rows omit hover fill.
+      // 4. Resume Selected Publications & Honors rows omit hover fill, while preserving DOI links.
       await harmonyPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
-      const firstHonorRow = harmonyPage.locator('main section').nth(2).locator('ul > li').first()
+      const resumePubSection = harmonyPage.locator('main section').filter({ has: harmonyPage.locator('h2', { hasText: /^(Selected Publications|代表性论文)$/ }) })
+      const firstResumePubRow = resumePubSection.locator('ol > li').first()
+      await expect(resumePubSection.locator('ol > li a[href^="https://doi.org/"]')).toHaveCount(3)
+      const resumePubBgBefore = await firstResumePubRow.evaluate((el) => getComputedStyle(el).backgroundColor)
+      await firstResumePubRow.hover()
+      const resumePubBgAfter = await firstResumePubRow.evaluate((el) => getComputedStyle(el).backgroundColor)
+      assert.equal(resumePubBgAfter, resumePubBgBefore, `${colorScheme} resume Selected Publications row does not gain hover background fill`)
+
+      const honorsSection = harmonyPage.locator('main section').filter({ has: harmonyPage.locator('h2', { hasText: /^(Honors & Awards|荣誉获奖)$/ }) })
+      const firstHonorRow = honorsSection.locator('ul > li').first()
       const honorBgBefore = await firstHonorRow.evaluate((el) => getComputedStyle(el).backgroundColor)
       await firstHonorRow.hover()
       const honorBgAfter = await firstHonorRow.evaluate((el) => getComputedStyle(el).backgroundColor)

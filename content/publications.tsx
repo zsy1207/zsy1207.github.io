@@ -47,16 +47,16 @@ export const PUBLICATION_GROUPS: PublicationYearGroup[] = [
         citation: (
           <>
             Wang, X., <strong>Zhou, S.</strong>, &amp; Zhou, W. (2026). Sequential tropical cyclones and intraseasonal
-            waves drive the record-breaking circulation-convection decoupling of the 2023 south China sea summer
+            waves drive the record-breaking circulation-convection decoupling of the 2023 South China Sea summer
             monsoon onset. Atmospheric Research, 108949.
           </>
         ),
         doiUrl: "https://doi.org/10.1016/j.atmosres.2026.108949",
         plainCitation:
-          "Wang, X., Zhou, S., & Zhou, W. (2026). Sequential tropical cyclones and intraseasonal waves drive the record-breaking circulation-convection decoupling of the 2023 south China sea summer monsoon onset. Atmospheric Research, 108949. https://doi.org/10.1016/j.atmosres.2026.108949",
+          "Wang, X., Zhou, S., & Zhou, W. (2026). Sequential tropical cyclones and intraseasonal waves drive the record-breaking circulation-convection decoupling of the 2023 South China Sea summer monsoon onset. Atmospheric Research, 108949. https://doi.org/10.1016/j.atmosres.2026.108949",
         bibtex: `@article{wang2026sequential,
   author = {Wang, X. and Zhou, S. and Zhou, W.},
-  title = {Sequential tropical cyclones and intraseasonal waves drive the record-breaking circulation-convection decoupling of the 2023 south China sea summer monsoon onset},
+  title = {Sequential tropical cyclones and intraseasonal waves drive the record-breaking circulation-convection decoupling of the 2023 South China Sea summer monsoon onset},
   journal = {Atmospheric Research},
   pages = {108949},
   year = {2026},

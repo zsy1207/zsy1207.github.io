@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation"
 import { useLanguage } from "@/context/language-context"
-import { SOCIAL_LINKS } from "@/content/home"
+import { getSocialLinkLabel, SOCIAL_LINKS } from "@/content/home"
 
 export function Footer() {
   const { language } = useLanguage()
@@ -24,14 +24,14 @@ export function Footer() {
             {SOCIAL_LINKS.map((link) => {
               const isExternal = !/^mailto:/i.test(link.href)
               return (
-                <li key={link.name}>
+                <li key={link.icon}>
                   <a
                     href={link.href}
                     target={isExternal ? "_blank" : undefined}
                     rel={isExternal ? "noopener noreferrer" : undefined}
                     className="focus-ring rounded-sm underline decoration-transparent underline-offset-4 transition-[color,text-decoration-color] duration-150 hover:text-accent-ink hover:decoration-accent-ink/60"
                   >
-                    {link.name}
+                    {getSocialLinkLabel(link, language)}
                   </a>
                 </li>
               )
