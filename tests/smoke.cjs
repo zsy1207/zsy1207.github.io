@@ -1999,7 +1999,7 @@ async function main() {
     const channels = background.match(/[\d.]+/g).slice(0, 3).map(Number)
     assert.ok(channels.every((channel) => channel < 40), `saved dark theme before hydration: ${background}`)
     const preHydrationThemeToggle = await initialThemePage
-      .getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      .getByRole('button', { name: /Dark theme|深色主题/ })
       .evaluate((button) => {
         const thumb = button.querySelector('[aria-hidden="true"] > span')
         const svgs = thumb ? Array.from(thumb.querySelectorAll('svg')) : []
@@ -2099,14 +2099,14 @@ async function main() {
       await expect(returningZhDarkPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
       const zhLangControls = languageControls(returningZhDarkPage)
       await expect(zhLangControls.zh).toHaveAttribute('aria-pressed', 'true')
-      await expect(returningZhDarkPage.getByRole('button', { name: '切换明暗主题', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await expect(returningZhDarkPage.getByRole('button', { name: '深色主题', exact: true })).toHaveAttribute('aria-pressed', 'true')
       if (checkRoute === '/') {
         assert.equal(await returningZhDarkPage.title(), '周世扬')
       } else {
         assert.match(await returningZhDarkPage.title(), /周世扬$/)
       }
       const mountState = await returningZhDarkPage.evaluate(() => {
-        const themeThumb = document.querySelector('button[aria-label="切换明暗主题"] [aria-hidden="true"] > span')
+        const themeThumb = document.querySelector('button[aria-label="深色主题"] [aria-hidden="true"] > span')
         const langThumb = document.querySelector('.lang-switch-thumb')
         return {
           themeX: themeThumb ? new DOMMatrixReadOnly(getComputedStyle(themeThumb).transform).m41 : null,
@@ -2126,7 +2126,7 @@ async function main() {
     const osSyncPage = await newPage(osSyncContext)
     collectBrowserErrors(osSyncPage, errors)
     await osSyncPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-    const osThemeBtn = osSyncPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+    const osThemeBtn = osSyncPage.getByRole('button', { name: /Dark theme|深色主题/ })
     await expect(osSyncPage.locator('html')).not.toHaveClass(/dark/)
     await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'false')
 
