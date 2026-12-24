@@ -49,8 +49,8 @@ function languageControls(page) {
   }
 }
 
-const THEME_TOGGLE_NAME = /^(?:Dark theme|深色主题|Toggle color theme|切换明暗主题)$/
-const THEME_TOGGLE_SELECTOR = 'header button[aria-label="Dark theme"], header button[aria-label="深色主题"], header button[aria-label="Toggle color theme"], header button[aria-label="切换明暗主题"]'
+const THEME_TOGGLE_NAME = /^(?:Dark theme|深色主题)$/
+const THEME_TOGGLE_SELECTOR = 'header button[aria-label="Dark theme"], header button[aria-label="深色主题"]'
 
 async function sampleThemeMotion(page) {
   const control = page.getByRole('button', { name: THEME_TOGGLE_NAME })
@@ -1531,6 +1531,15 @@ async function main() {
     await expect(lang.zh).toHaveAttribute('aria-pressed', 'false')
     await expect(page.getByRole('link', { name: 'Shiyang Zhou — Home', exact: true })).toHaveCount(1)
 
+    async function assertNoHomeHeroActions() {
+      for (const href of ['/resume', '/publications', '/projects']) {
+        await expect(page.locator(`main a[href="${href}"]`)).toHaveCount(0)
+        await expect(page.locator(`header nav:visible a[href="${href}"]`)).toBeVisible()
+      }
+    }
+
+    await assertNoHomeHeroActions()
+
     async function assertHomeExternalBioLinks(expectedLinks) {
       for (const { name, href } of expectedLinks) {
         const link = page.locator('main').getByRole('link', { name, exact: true })
@@ -1568,6 +1577,8 @@ async function main() {
       { name: '周文教授', href: 'http://www.wenzhou-clim.com/' },
     ])
     pass('homepage external bio links preserve href, target="_blank", and rel="noopener noreferrer" in EN and ZH')
+    await assertNoHomeHeroActions()
+    pass('homepage has no duplicate Resume, Publications, or Projects hero links in EN and ZH')
     const chineseContent = await page.locator('main').innerText()
     assert.match(chineseContent, /[\u4e00-\u9fff]/)
     await page.reload({ waitUntil: 'networkidle' })
@@ -1594,20 +1605,43 @@ async function main() {
     await expect(page).toHaveTitle('Shiyang (Zephyr) Zhou')
     pass('language switches back to English and synchronizes document titles across routes')
 
-    const themeControl = page.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+    const themeControl = page.getByRole('button', { name: /Dark theme|深色主题/ })
     assert.equal(await themeControl.evaluate((control) => control.tagName), 'BUTTON')
     const wasDark = await page.locator('html').evaluate((html) => html.classList.contains('dark'))
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(wasDark))
     await themeControl.click()
     await page.waitForFunction((previous) => document.documentElement.classList.contains('dark') !== previous, wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     await page.reload({ waitUntil: 'networkidle' })
     await expect.poll(() => page.locator('html').evaluate((html) => html.classList.contains('dark'))).toBe(!wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     pass('theme selection survives reload')
     await themeControl.focus()
     await page.keyboard.press('Enter')
     await page.waitForFunction((expected) => document.documentElement.classList.contains('dark') === expected, wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(wasDark))
     await page.keyboard.press('Space')
     await page.waitForFunction((expected) => document.documentElement.classList.contains('dark') === expected, !wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     pass('theme supports Enter and Space')
+    await lang.zh.click()
+    await expect(themeControl).toHaveAttribute('aria-label', '深色主题')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
+    await themeControl.click()
+    await expect(themeControl).toHaveAttribute('aria-label', '深色主题')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(wasDark))
+    await themeControl.click()
+    await expect(themeControl).toHaveAttribute('aria-label', '深色主题')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
+    await lang.en.click()
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
+    pass('theme toggle exposes static localized dark theme label with aria-pressed state')
 
     const countLabel = /^(?:\d+\s+(?:projects?|posts?)(?:\s+found)?|(?:找到\s*)?\d+\s*(?:个项目|篇文章))$/i
     for (const route of ['/blogs', '/projects']) {
@@ -1621,27 +1655,60 @@ async function main() {
         await lang[language].click()
         await expect(page.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
         await expect(main.locator('input[type="search"], [role="searchbox"]')).toHaveCount(0)
-        await expect(main.getByText(countLabel)).toHaveCount(0)
         assert.deepEqual(await linkOrder(), originalOrder, `${route}: list order in ${language}`)
         if (route === '/projects') {
+          await expect(main.getByText(countLabel)).toHaveCount(0)
           await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
+          const openLBM = links.first()
+          await expect(openLBM.getByRole('heading', { name: 'OpenLBM', exact: true })).toBeVisible()
+          await expect(openLBM).toHaveAttribute('href', 'https://github.com/zsy1207/OpenLBM')
+          await expect(links.filter({ has: page.getByRole('heading', { name: 'OpenLBM', exact: true }) })).toHaveCount(1)
+          await expect(main.locator('#projects-results a[href="https://github.com/zsy1207/OpenLBM"]')).toHaveCount(1)
+          await expect(openLBM).toHaveAttribute('target', '_blank')
+          await expect(openLBM).toHaveAttribute('rel', 'noopener noreferrer')
+          await expect(openLBM).toContainText(language === 'en' ? 'dry linear baroclinic model' : '干线性斜压模式')
+          await expect(openLBM).toContainText(language === 'en' ? 'Atmospheric Model' : '大气模式')
+          await expect(openLBM).toContainText(language === 'en' ? 'View on GitHub' : '查看 GitHub')
           await expect(links.filter({ has: page.getByRole('heading', { name: 'Graph Weather' }) }))
             .toContainText(language === 'en' ? 'Contributor' : '贡献者')
+        } else {
+          await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
+          await expect(main.getByText(language === 'en' ? '1 post' : '1 篇文章', { exact: true })).toBeVisible()
         }
       }
       await lang.en.click()
       await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-      pass(`${route} keeps its bilingual entries without search or result counts`)
+      pass(
+        route === '/projects'
+          ? `${route} keeps its bilingual entries without search or result counts`
+          : `${route} hides redundant tag filters and displays localized post count summary`,
+      )
     }
 
-    await page.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
-    const blogFilter = page.getByRole('button', { name: 'Experience', exact: true })
-    await blogFilter.focus()
-    await page.keyboard.press('Enter')
-    await expect(blogFilter).toHaveAttribute('aria-pressed', 'true')
-    await page.getByRole('button', { name: 'All', exact: true }).click()
-    await expect(blogFilter).toHaveAttribute('aria-pressed', 'false')
-    pass('blog filters support keyboard selection and reset')
+    await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    const tocNav = page.locator('article nav')
+    await expect(tocNav).toHaveCount(1)
+    await expect(tocNav).toHaveAccessibleName('On this page')
+    const tocList = tocNav.locator('ol')
+    await expect(tocList).toHaveAttribute('lang', 'zh-CN')
+    const tocLinks = tocNav.locator('a[href^="#"]')
+    const tocCount = await tocLinks.count()
+    assert.ok(tocCount >= 11, `/blogs/codex-remote-guide: expected at least 11 TOC links, got ${tocCount}`)
+    const tocHrefs = await tocLinks.evaluateAll((items) => items.map((item) => item.getAttribute('href')))
+    for (const href of tocHrefs) {
+      assert.ok(href && href.startsWith('#'), `TOC link has fragment href: ${href}`)
+      const targetId = href.slice(1)
+      const targetExists = await page.evaluate((id) => {
+        const el = document.getElementById(id)
+        return Boolean(el && el.closest('article') && /^H[2-4]$/.test(el.tagName))
+      }, targetId)
+      assert.equal(targetExists, true, `/blogs/codex-remote-guide: TOC target #${targetId} exists in article`)
+    }
+    await lang.zh.click()
+    await expect(tocNav).toHaveAccessibleName('目录')
+    assert.equal(await tocList.getAttribute('lang'), null)
+    await lang.en.click()
+    pass('blog post renders localized table of contents linked to anchored headings')
 
     await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     await expect(page.locator('article pre[role="region"]')).toHaveCount(0)
@@ -1737,13 +1804,19 @@ async function main() {
     pass('closing navigation is removed from keyboard order immediately')
 
     await menuButton.click()
+    const desktopNav = page.locator('header nav[aria-label="Main navigation"]')
+    const mobileNavButton = page.locator('button[aria-controls="mobile-navigation"]')
     await page.setViewportSize({ width: 768, height: 900 })
-    await expect(page.locator('header nav[aria-label="Main navigation"]')).toBeVisible()
-    await expect(page.locator('button[aria-controls="mobile-navigation"]')).toBeHidden()
-    await expect(page.locator('button[aria-controls="mobile-navigation"]')).toHaveAttribute('aria-expanded', 'false')
+    await expect(desktopNav).toBeHidden()
+    await expect(mobileNavButton).toBeVisible()
+    await expect(mobileNavButton).toHaveAttribute('aria-expanded', 'true')
+    await page.setViewportSize({ width: 1024, height: 900 })
+    await expect(desktopNav).toBeVisible()
+    await expect(mobileNavButton).toBeHidden()
+    await expect(mobileNavButton).toHaveAttribute('aria-expanded', 'false')
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
-    pass('768px desktop breakpoint exposes top navigation and resets the mobile menu')
+    pass('768px retains mobile navigation; 1024px exposes desktop navigation and resets the mobile menu')
 
     const readTypographyMetrics = (element) => {
       const style = getComputedStyle(element)
@@ -1924,49 +1997,51 @@ async function main() {
     await touchPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
     const touchLang = languageControls(touchPage)
     for (const [name, locator] of [
-      ['Toggle color theme', touchPage.getByRole('button', { name: 'Toggle color theme', exact: true })],
+      ['Dark theme', touchPage.getByRole('button', { name: 'Dark theme', exact: true })],
       ['EN', touchLang.en],
       ['中文', touchLang.zh],
       ['Open menu', touchPage.getByRole('button', { name: 'Open menu', exact: true })],
-      ['Hero Resume link', touchPage.locator('main a[href="/resume"]')],
-      ['Hero Publications link', touchPage.locator('main a[href="/publications"]')],
-      ['Hero Projects link', touchPage.locator('main a[href="/projects"]')],
     ]) {
       const bounds = await locator.boundingBox()
       assert.ok(bounds && bounds.width >= 44 && bounds.height >= 44, `${name}: 44px touch target ${JSON.stringify(bounds)}`)
     }
     await assertNoNewMobileOverflow(touchPage, '/ (touch)')
-    await touchPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
-    const resumePubsBounds = await touchPage.locator('main a[href="/publications"]').boundingBox()
-    assert.ok(resumePubsBounds && resumePubsBounds.height >= 44, `Resume publications link: 44px touch target ${JSON.stringify(resumePubsBounds)}`)
-    pass('mobile header controls and new internal action links provide at least 44px touch targets')
+    pass('mobile header controls provide at least 44px touch targets')
 
     await touchPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
-    const selectedTouchChip = touchPage.locator('main button[aria-pressed="true"]').first()
-    const selectedTouchChipBounds = await selectedTouchChip.boundingBox()
-    assert.ok(
-      selectedTouchChipBounds && selectedTouchChipBounds.height >= 44,
-      `mobile /blogs selected FilterChip: 44px touch target height ${JSON.stringify(selectedTouchChipBounds)}`,
-    )
-    const selectedTouchChipAfter = await selectedTouchChip.evaluate((el) => {
-      const after = getComputedStyle(el, '::after')
-      return {
-        bottom: after.bottom,
-        borderBottomWidth: after.borderBottomWidth,
-      }
-    })
-    assert.equal(
-      selectedTouchChipAfter.bottom,
-      '0px',
-      `mobile /blogs selected FilterChip ::after bottom should be 0px, got ${selectedTouchChipAfter.bottom}`,
-    )
-    assert.equal(
-      selectedTouchChipAfter.borderBottomWidth,
-      '2px',
-      `mobile /blogs selected FilterChip ::after border-bottom-width should be 2px, got ${selectedTouchChipAfter.borderBottomWidth}`,
-    )
-    await assertNoNewMobileOverflow(touchPage, '/blogs (touch)')
-    pass('mobile /blogs FilterChip active underline aligns flush to bottom baseline with 44px touch target')
+    const touchBlogChips = touchPage.locator('main button[aria-pressed]')
+    if (await touchBlogChips.count() > 0) {
+      const selectedTouchChip = touchPage.locator('main button[aria-pressed="true"]').first()
+      const selectedTouchChipBounds = await selectedTouchChip.boundingBox()
+      assert.ok(
+        selectedTouchChipBounds && selectedTouchChipBounds.height >= 44,
+        `mobile /blogs selected FilterChip: 44px touch target height ${JSON.stringify(selectedTouchChipBounds)}`,
+      )
+      const selectedTouchChipAfter = await selectedTouchChip.evaluate((el) => {
+        const after = getComputedStyle(el, '::after')
+        return {
+          bottom: after.bottom,
+          borderBottomWidth: after.borderBottomWidth,
+        }
+      })
+      assert.equal(
+        selectedTouchChipAfter.bottom,
+        '0px',
+        `mobile /blogs selected FilterChip ::after bottom should be 0px, got ${selectedTouchChipAfter.bottom}`,
+      )
+      assert.equal(
+        selectedTouchChipAfter.borderBottomWidth,
+        '2px',
+        `mobile /blogs selected FilterChip ::after border-bottom-width should be 2px, got ${selectedTouchChipAfter.borderBottomWidth}`,
+      )
+      await assertNoNewMobileOverflow(touchPage, '/blogs (touch)')
+      pass('mobile /blogs FilterChip active underline aligns flush to bottom baseline with 44px touch target')
+    } else {
+      await expect(touchBlogChips).toHaveCount(0)
+      await expect(touchPage.locator('main').getByText('1 post', { exact: true })).toBeVisible()
+      await assertNoNewMobileOverflow(touchPage, '/blogs (touch)')
+      pass('mobile /blogs hides redundant tag filters without horizontal overflow')
+    }
     await touchContext.close()
 
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })
@@ -2085,15 +2160,14 @@ async function main() {
       await expect(returningZhDarkPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
       const zhLangControls = languageControls(returningZhDarkPage)
       await expect(zhLangControls.zh).toHaveAttribute('aria-pressed', 'true')
-      await expect(returningZhDarkPage.getByRole('button', { name: /^(?:深色主题|切换明暗主题)$/ })).toHaveAttribute('aria-pressed', 'true')
+      await expect(returningZhDarkPage.getByRole('button', { name: '深色主题', exact: true })).toHaveAttribute('aria-pressed', 'true')
       if (checkRoute === '/') {
         assert.equal(await returningZhDarkPage.title(), '周世扬')
       } else {
         assert.match(await returningZhDarkPage.title(), /周世扬$/)
       }
-      const mountState = await returningZhDarkPage.evaluate((themeSelector) => {
-        const themeBtn = document.querySelector(themeSelector)
-        const themeThumb = themeBtn ? themeBtn.querySelector('[aria-hidden="true"] > span') : null
+      const mountState = await returningZhDarkPage.evaluate(() => {
+        const themeThumb = document.querySelector('button[aria-label="深色主题"] [aria-hidden="true"] > span')
         const langThumb = document.querySelector('.lang-switch-thumb')
         return {
           themeX: themeThumb ? new DOMMatrixReadOnly(getComputedStyle(themeThumb).transform).m41 : null,
@@ -2101,7 +2175,7 @@ async function main() {
           langThumbWidth: langThumb ? langThumb.getBoundingClientRect().width : null,
           mountTransitions: window.__mountTransitionEvents,
         }
-      }, THEME_TOGGLE_SELECTOR)
+      })
       assert.ok(Math.abs(mountState.themeX) < 0.01, `${checkRoute}: ThemeToggle thumb stays at Moon on mount: ${JSON.stringify(mountState)}`)
       assert.ok(
         mountState.langThumbWidth > 0 && Math.abs(mountState.langX - mountState.langThumbWidth) < 0.5,
@@ -2117,7 +2191,7 @@ async function main() {
     const osSyncPage = await newPage(osSyncContext)
     collectBrowserErrors(osSyncPage, errors)
     await osSyncPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-    const osThemeBtn = osSyncPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+    const osThemeBtn = osSyncPage.getByRole('button', { name: /Dark theme|深色主题/ })
     await expect(osSyncPage.locator('html')).not.toHaveClass(/dark/)
     await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'false')
 
@@ -2189,67 +2263,6 @@ async function main() {
     assert.equal(await download.failure(), null)
     assert.deepEqual(resume404s, [], 'clicking resume download should emit zero 404 responses')
     pass('resume page emits zero 404s and triggers native PDF download')
-
-    // Verify Selected Publications section on /resume (EN & ZH) and link to /publications
-    const resumeSections = resumePage.locator('main section > h2')
-    const sectionHeadings = await resumeSections.allInnerTexts()
-    const researchIdx = sectionHeadings.indexOf('Research Experience')
-    const pubsIdx = sectionHeadings.indexOf('Selected Publications')
-    assert.ok(researchIdx >= 0 && pubsIdx === researchIdx + 1, `Selected Publications should follow Research Experience: ${JSON.stringify(sectionHeadings)}`)
-    const selectedPubSection = resumePage.locator('main section').nth(pubsIdx)
-    const selectedPubItems = selectedPubSection.locator('ol > li')
-    assert.equal(await selectedPubItems.count(), 3, 'resume Selected Publications should render all three 2026 papers')
-    for (const doiUrl of [
-      'https://doi.org/10.1007/s00376-026-6125-2',
-      'https://doi.org/10.1016/j.atmosres.2026.108949',
-      'https://doi.org/10.3390/atmos17050486',
-    ]) {
-      const doiLink = selectedPubSection.locator(`ol > li a[href="${doiUrl}"]`)
-      await expect(doiLink).toBeVisible()
-      await expect(doiLink).toHaveAttribute('target', '_blank')
-      await expect(doiLink).toHaveAttribute('rel', 'noopener noreferrer')
-    }
-
-    const resumeLang = languageControls(resumePage)
-    await resumeLang.zh.click()
-    await expect(selectedPubSection.locator('h2')).toHaveText('代表性论文')
-    await expect(selectedPubSection.locator('a[href="/publications"]')).toContainText('查看全部出版物')
-    for (let i = 0; i < 3; i += 1) {
-      await expect(selectedPubItems.nth(i).locator('> span').nth(1)).toHaveAttribute('lang', 'en')
-    }
-    await resumeLang.en.click()
-    await expect(selectedPubSection.locator('h2')).toHaveText('Selected Publications')
-    await selectedPubSection.locator('a[href="/publications"]').click()
-    await resumePage.waitForURL('**/publications')
-    pass('resume page renders Selected Publications (3 papers, bilingual) and links to /publications')
-
-    // Verify hero action links across 390px, 768px, and 1280px viewports (EN & ZH)
-    for (const width of [390, 768, 1280]) {
-      await resumePage.setViewportSize({ width, height: 900 })
-      await resumePage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-      for (const href of ['/resume', '/publications', '/projects']) {
-        await expect(resumePage.locator(`main a[href="${href}"]`)).toBeVisible()
-      }
-      if (width >= 768) {
-        await expect(resumePage.locator('header nav[aria-label="Main navigation"]')).toBeVisible()
-      }
-      assert.ok(
-        await resumePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
-        `/ at ${width}px should not overflow horizontally`,
-      )
-    }
-    await resumeLang.zh.click()
-    await expect(resumePage.locator('main a[href="/resume"]')).toContainText('简历')
-    await expect(resumePage.locator('main a[href="/publications"]')).toContainText('出版物')
-    await expect(resumePage.locator('main a[href="/projects"]')).toContainText('项目')
-    await resumePage.setViewportSize({ width: 768, height: 900 })
-    assert.ok(
-      await resumePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
-      '/ (zh) at 768px should not overflow horizontally',
-    )
-    await resumeLang.en.click()
-    await expect(resumePage.locator('main a[href="/resume"]')).toContainText('Resume')
-    pass('home page renders bilingual hero action links across 390px, 768px, and 1280px viewports')
     await resumeContext.close()
 
     const missing = await page.goto(`${baseURL}/blogs/does-not-exist`, { waitUntil: 'networkidle' })
@@ -2271,7 +2284,7 @@ async function main() {
     await blockedLang.zh.click()
     await expect(blockedLang.zh).toHaveAttribute('aria-pressed', 'true')
     await expect(blockedLang.en).toHaveAttribute('aria-pressed', 'false')
-    await blockedPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ }).click()
+    await blockedPage.getByRole('button', { name: /Dark theme|深色主题/ }).click()
     await blockedPage.waitForFunction(() => document.documentElement.classList.contains('dark'))
     pass('language and theme work when browser storage is disabled')
     await blockedStorage.close()
@@ -2301,15 +2314,22 @@ async function main() {
     }
     const firstLang = languageControls(firstTab)
     const secondLang = languageControls(secondTab)
+    const secondTheme = secondTab.getByRole('button', { name: /Dark theme|深色主题/ })
     await firstLang.zh.click()
     await expect(secondLang.zh).toHaveAttribute('aria-pressed', 'true')
     await expect(secondLang.en).toHaveAttribute('aria-pressed', 'false')
-    await firstTab.getByRole('button', { name: /Toggle color theme|切换明暗主题/ }).click()
+    await expect(secondTheme).toHaveAttribute('aria-label', '深色主题')
+    await expect(secondTheme).toHaveAttribute('aria-pressed', 'false')
+    await firstTab.getByRole('button', { name: /Dark theme|深色主题/ }).click()
     await secondTab.waitForFunction(() => document.documentElement.classList.contains('dark'))
+    await expect(secondTheme).toHaveAttribute('aria-label', '深色主题')
+    await expect(secondTheme).toHaveAttribute('aria-pressed', 'true')
     await firstTab.evaluate(() => localStorage.clear())
     await expect(secondLang.en).toHaveAttribute('aria-pressed', 'true')
     await expect(secondLang.zh).toHaveAttribute('aria-pressed', 'false')
     await secondTab.waitForFunction(() => !document.documentElement.classList.contains('dark'))
+    await expect(secondTheme).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(secondTheme).toHaveAttribute('aria-pressed', 'false')
     pass('preferences synchronize across tabs, including storage clearing')
     await sharedStorage.close()
 
@@ -2643,7 +2663,7 @@ async function main() {
       const focusPage = await newPage(focusContext)
       collectBrowserErrors(focusPage, errors)
       await focusPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-      const themeBtn = focusPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      const themeBtn = focusPage.getByRole('button', { name: /Dark theme|深色主题/ })
       const focusLang = languageControls(focusPage)
       // Pointer click on an unfocused button should not activate :focus-visible
       await focusLang.zh.click()
@@ -2658,8 +2678,8 @@ async function main() {
       await assertKeyboardFocusOutline(focusPage, focusLang.en, `${colorScheme} LanguageSwitcher EN`)
       await assertKeyboardFocusOutline(focusPage, focusLang.zh, `${colorScheme} LanguageSwitcher ZH`)
 
-      await focusPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
-      await assertKeyboardFocusOutline(focusPage, focusPage.getByRole('button', { name: /^(All|全部)$/ }), `${colorScheme} blog tag filter`)
+      await focusPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      await assertKeyboardFocusOutline(focusPage, focusPage.locator('article nav a[href^="#"]').first(), `${colorScheme} blog TOC link`)
 
       await focusPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
       await assertKeyboardFocusOutline(focusPage, focusPage.locator('main a[download]'), `${colorScheme} Button`)
@@ -2823,7 +2843,7 @@ async function main() {
 
       const pageCanvasBg = await forcedColorsPage.evaluate(() => getComputedStyle(document.body).backgroundColor)
 
-      const forcedThemeBtn = forcedColorsPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      const forcedThemeBtn = forcedColorsPage.getByRole('button', { name: /Dark theme|深色主题/ })
       const forcedThemeThumb = await forcedThemeBtn.locator('> span > span').evaluate((el) => {
         const computed = getComputedStyle(el)
         return {
@@ -2898,31 +2918,7 @@ async function main() {
 
       await forcedColorsPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
       await assertDesktopActiveNavIndicator(forcedColorsPage, '/blogs', colorScheme)
-      const selectedChipAfter = await forcedColorsPage.locator('main button[aria-pressed="true"]').first().evaluate((el) => {
-        const after = getComputedStyle(el, '::after')
-        return {
-          content: after.content,
-          borderBottomWidth: after.borderBottomWidth,
-          borderBottomStyle: after.borderBottomStyle,
-          borderBottomColor: after.borderBottomColor,
-        }
-      })
-      assert.equal(selectedChipAfter.borderBottomWidth, '2px', `forced-colors ${colorScheme} FilterChip: selected chip ::after has 2px border-bottom`)
-      assert.equal(selectedChipAfter.borderBottomStyle, 'solid', `forced-colors ${colorScheme} FilterChip: selected chip ::after has solid border-bottom`)
-      assert.notEqual(selectedChipAfter.borderBottomColor, 'rgba(0, 0, 0, 0)', `forced-colors ${colorScheme} FilterChip: selected chip ::after border-bottom is visible`)
-
-      const unselectedChipAfter = await forcedColorsPage.locator('main button[aria-pressed="false"]').first().evaluate((el) => {
-        const after = getComputedStyle(el, '::after')
-        return {
-          content: after.content,
-          borderBottomWidth: after.borderBottomWidth,
-        }
-      })
-      assert.ok(
-        unselectedChipAfter.content === 'none' || unselectedChipAfter.borderBottomWidth === '0px',
-        `forced-colors ${colorScheme} FilterChip: unselected chip has no indicator bar`,
-      )
-      await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.getByRole('button', { name: /^(All|全部)$/ }), `forced-colors ${colorScheme} blog tag filter`)
+      await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.locator('#blogs-results a').first(), `forced-colors ${colorScheme} blog entry link`)
 
       await forcedColorsPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
       await assertDesktopActiveNavIndicator(forcedColorsPage, '/resume', colorScheme)
@@ -3017,10 +3013,6 @@ async function main() {
           const resumeEntries = Array.from(document.querySelectorAll('main section > div > div.break-inside-avoid')).map(
             (el) => getComputedStyle(el).breakInside,
           )
-          const selectedPubRows = Array.from(document.querySelectorAll('main section > div > ol > li')).map(
-            (el) => getComputedStyle(el).breakInside,
-          )
-          const viewAllPubsLink = document.querySelector('main section a[href="/publications"]')
           const honorRows = Array.from(document.querySelectorAll('main section > div > ul > li')).map(
             (el) => getComputedStyle(el).breakInside,
           )
@@ -3035,12 +3027,10 @@ async function main() {
             headerDisplay: header ? getComputedStyle(header).display : null,
             footerDisplay: footer ? getComputedStyle(footer).display : null,
             downloadBtnDisplay: downloadBtn ? getComputedStyle(downloadBtn).display : null,
-            viewAllPubsDisplay: viewAllPubsLink?.parentElement ? getComputedStyle(viewAllPubsLink.parentElement).display : null,
             printHeaderDisplay: printHeader ? getComputedStyle(printHeader).display : null,
             printHeaderText: printHeader ? printHeader.innerText : '',
             sectionHeadings,
             resumeEntries,
-            selectedPubRows,
             honorRows,
             skillRows,
           }
@@ -3054,7 +3044,6 @@ async function main() {
         assert.equal(resumePrintMetrics.headerDisplay, 'none', `print /resume (${theme}/${language}): header hidden`)
         assert.equal(resumePrintMetrics.footerDisplay, 'none', `print /resume (${theme}/${language}): footer hidden`)
         assert.equal(resumePrintMetrics.downloadBtnDisplay, 'none', `print /resume (${theme}/${language}): Download PDF button hidden`)
-        assert.equal(resumePrintMetrics.viewAllPubsDisplay, 'none', `print /resume (${theme}/${language}): View all publications CTA hidden`)
         assert.equal(resumePrintMetrics.printHeaderDisplay, 'block', `print /resume (${theme}/${language}): candidate identity header visible`)
         assert.ok(
           resumePrintMetrics.printHeaderText.includes(language === 'en' ? 'Shiyang (Zephyr) Zhou' : '周世扬'),
@@ -3072,15 +3061,13 @@ async function main() {
           resumePrintMetrics.printHeaderText.includes('https://github.com/zsy1207'),
           `print /resume (${theme}/${language}): identity header includes plain-text GitHub URL`,
         )
-        assert.ok(resumePrintMetrics.sectionHeadings.length >= 5, `print /resume (${theme}/${language}): expected >= 5 section headings`)
+        assert.ok(resumePrintMetrics.sectionHeadings.length >= 4, `print /resume (${theme}/${language}): expected >= 4 section headings`)
         for (const heading of resumePrintMetrics.sectionHeadings) {
           assert.equal(heading.position, 'static', `print /resume (${theme}/${language}): section heading "${heading.text}" must compute to position: static`)
           assert.equal(heading.breakAfter, 'avoid', `print /resume (${theme}/${language}): section heading "${heading.text}" must compute to break-after: avoid`)
         }
         assert.ok(resumePrintMetrics.resumeEntries.length >= 4, `print /resume (${theme}/${language}): expected >= 4 resume entries`)
         assert.ok(resumePrintMetrics.resumeEntries.every((v) => v === 'avoid'), `print /resume (${theme}/${language}): resume entries must use break-inside: avoid`)
-        assert.equal(resumePrintMetrics.selectedPubRows.length, 3, `print /resume (${theme}/${language}): expected 3 selected publication rows`)
-        assert.ok(resumePrintMetrics.selectedPubRows.every((v) => v === 'avoid'), `print /resume (${theme}/${language}): selected publication rows must use break-inside: avoid`)
         assert.ok(resumePrintMetrics.honorRows.length >= 1, `print /resume (${theme}/${language}): expected honor rows`)
         assert.ok(resumePrintMetrics.honorRows.every((v) => v === 'avoid'), `print /resume (${theme}/${language}): honor rows must use break-inside: avoid`)
         assert.ok(resumePrintMetrics.skillRows.length >= 1, `print /resume (${theme}/${language}): expected skill rows`)
