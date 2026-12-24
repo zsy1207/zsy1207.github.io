@@ -50,7 +50,7 @@ function languageControls(page) {
 }
 
 async function sampleThemeMotion(page) {
-  const control = page.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+  const control = page.getByRole('button', { name: /Dark theme|深色主题/ })
   const previous = await control.getAttribute('aria-pressed')
   const expectedPressed = String(previous !== 'true')
   const target = previous === 'true' ? 24 : 0
@@ -1600,20 +1600,43 @@ async function main() {
     await expect(page).toHaveTitle('Shiyang (Zephyr) Zhou')
     pass('language switches back to English and synchronizes document titles across routes')
 
-    const themeControl = page.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+    const themeControl = page.getByRole('button', { name: /Dark theme|深色主题/ })
     assert.equal(await themeControl.evaluate((control) => control.tagName), 'BUTTON')
     const wasDark = await page.locator('html').evaluate((html) => html.classList.contains('dark'))
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(wasDark))
     await themeControl.click()
     await page.waitForFunction((previous) => document.documentElement.classList.contains('dark') !== previous, wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     await page.reload({ waitUntil: 'networkidle' })
     await expect.poll(() => page.locator('html').evaluate((html) => html.classList.contains('dark'))).toBe(!wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     pass('theme selection survives reload')
     await themeControl.focus()
     await page.keyboard.press('Enter')
     await page.waitForFunction((expected) => document.documentElement.classList.contains('dark') === expected, wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(wasDark))
     await page.keyboard.press('Space')
     await page.waitForFunction((expected) => document.documentElement.classList.contains('dark') === expected, !wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     pass('theme supports Enter and Space')
+    await lang.zh.click()
+    await expect(themeControl).toHaveAttribute('aria-label', '深色主题')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
+    await themeControl.click()
+    await expect(themeControl).toHaveAttribute('aria-label', '深色主题')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(wasDark))
+    await themeControl.click()
+    await expect(themeControl).toHaveAttribute('aria-label', '深色主题')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
+    await lang.en.click()
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
+    pass('theme toggle exposes static localized dark theme label with aria-pressed state')
 
     const countLabel = /^(?:\d+\s+(?:projects?|posts?)(?:\s+found)?|(?:找到\s*)?\d+\s*(?:个项目|篇文章))$/i
     for (const route of ['/blogs', '/projects']) {
@@ -1946,7 +1969,7 @@ async function main() {
     await touchPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
     const touchLang = languageControls(touchPage)
     for (const [name, locator] of [
-      ['Toggle color theme', touchPage.getByRole('button', { name: 'Toggle color theme', exact: true })],
+      ['Dark theme', touchPage.getByRole('button', { name: 'Dark theme', exact: true })],
       ['EN', touchLang.en],
       ['中文', touchLang.zh],
       ['Open menu', touchPage.getByRole('button', { name: 'Open menu', exact: true })],
@@ -1997,7 +2020,7 @@ async function main() {
     const channels = background.match(/[\d.]+/g).slice(0, 3).map(Number)
     assert.ok(channels.every((channel) => channel < 40), `saved dark theme before hydration: ${background}`)
     const preHydrationThemeToggle = await initialThemePage
-      .getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      .getByRole('button', { name: /Dark theme|深色主题/ })
       .evaluate((button) => {
         const thumb = button.querySelector('[aria-hidden="true"] > span')
         const svgs = thumb ? Array.from(thumb.querySelectorAll('svg')) : []
@@ -2097,14 +2120,14 @@ async function main() {
       await expect(returningZhDarkPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
       const zhLangControls = languageControls(returningZhDarkPage)
       await expect(zhLangControls.zh).toHaveAttribute('aria-pressed', 'true')
-      await expect(returningZhDarkPage.getByRole('button', { name: '切换明暗主题', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await expect(returningZhDarkPage.getByRole('button', { name: '深色主题', exact: true })).toHaveAttribute('aria-pressed', 'true')
       if (checkRoute === '/') {
         assert.equal(await returningZhDarkPage.title(), '周世扬')
       } else {
         assert.match(await returningZhDarkPage.title(), /周世扬$/)
       }
       const mountState = await returningZhDarkPage.evaluate(() => {
-        const themeThumb = document.querySelector('button[aria-label="切换明暗主题"] [aria-hidden="true"] > span')
+        const themeThumb = document.querySelector('button[aria-label="深色主题"] [aria-hidden="true"] > span')
         const langThumb = document.querySelector('.lang-switch-thumb')
         return {
           themeX: themeThumb ? new DOMMatrixReadOnly(getComputedStyle(themeThumb).transform).m41 : null,
@@ -2124,7 +2147,7 @@ async function main() {
     const osSyncPage = await newPage(osSyncContext)
     collectBrowserErrors(osSyncPage, errors)
     await osSyncPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-    const osThemeBtn = osSyncPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+    const osThemeBtn = osSyncPage.getByRole('button', { name: /Dark theme|深色主题/ })
     await expect(osSyncPage.locator('html')).not.toHaveClass(/dark/)
     await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'false')
 
@@ -2217,7 +2240,7 @@ async function main() {
     await blockedLang.zh.click()
     await expect(blockedLang.zh).toHaveAttribute('aria-pressed', 'true')
     await expect(blockedLang.en).toHaveAttribute('aria-pressed', 'false')
-    await blockedPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ }).click()
+    await blockedPage.getByRole('button', { name: /Dark theme|深色主题/ }).click()
     await blockedPage.waitForFunction(() => document.documentElement.classList.contains('dark'))
     pass('language and theme work when browser storage is disabled')
     await blockedStorage.close()
@@ -2247,15 +2270,22 @@ async function main() {
     }
     const firstLang = languageControls(firstTab)
     const secondLang = languageControls(secondTab)
+    const secondTheme = secondTab.getByRole('button', { name: /Dark theme|深色主题/ })
     await firstLang.zh.click()
     await expect(secondLang.zh).toHaveAttribute('aria-pressed', 'true')
     await expect(secondLang.en).toHaveAttribute('aria-pressed', 'false')
-    await firstTab.getByRole('button', { name: /Toggle color theme|切换明暗主题/ }).click()
+    await expect(secondTheme).toHaveAttribute('aria-label', '深色主题')
+    await expect(secondTheme).toHaveAttribute('aria-pressed', 'false')
+    await firstTab.getByRole('button', { name: /Dark theme|深色主题/ }).click()
     await secondTab.waitForFunction(() => document.documentElement.classList.contains('dark'))
+    await expect(secondTheme).toHaveAttribute('aria-label', '深色主题')
+    await expect(secondTheme).toHaveAttribute('aria-pressed', 'true')
     await firstTab.evaluate(() => localStorage.clear())
     await expect(secondLang.en).toHaveAttribute('aria-pressed', 'true')
     await expect(secondLang.zh).toHaveAttribute('aria-pressed', 'false')
     await secondTab.waitForFunction(() => !document.documentElement.classList.contains('dark'))
+    await expect(secondTheme).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(secondTheme).toHaveAttribute('aria-pressed', 'false')
     pass('preferences synchronize across tabs, including storage clearing')
     await sharedStorage.close()
 
@@ -2589,7 +2619,7 @@ async function main() {
       const focusPage = await newPage(focusContext)
       collectBrowserErrors(focusPage, errors)
       await focusPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-      const themeBtn = focusPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      const themeBtn = focusPage.getByRole('button', { name: /Dark theme|深色主题/ })
       const focusLang = languageControls(focusPage)
       // Pointer click on an unfocused button should not activate :focus-visible
       await focusLang.zh.click()
@@ -2769,7 +2799,7 @@ async function main() {
 
       const pageCanvasBg = await forcedColorsPage.evaluate(() => getComputedStyle(document.body).backgroundColor)
 
-      const forcedThemeBtn = forcedColorsPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      const forcedThemeBtn = forcedColorsPage.getByRole('button', { name: /Dark theme|深色主题/ })
       const forcedThemeThumb = await forcedThemeBtn.locator('> span > span').evaluate((el) => {
         const computed = getComputedStyle(el)
         return {
