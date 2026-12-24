@@ -15,7 +15,7 @@ function listJsFiles(directory) {
   return files
 }
 
-function assertClientChunksExcludeArticleMarkdown() {
+function loadClientChunkFiles() {
   const rootDir = path.join(__dirname, '..')
   const chunksDir = path.join(rootDir, 'out', '_next', 'static', 'chunks')
   assert.ok(
@@ -25,7 +25,10 @@ function assertClientChunksExcludeArticleMarkdown() {
 
   const jsFiles = listJsFiles(chunksDir)
   assert.ok(jsFiles.length > 0, 'expected built client JS chunks under out/_next/static/chunks')
+  return { rootDir, jsFiles }
+}
 
+function assertClientChunksExcludeArticleMarkdown(rootDir, jsFiles) {
   const articleBodySnippets = [
     'remote_connections = true',
     'ssh-keygen -t ed25519',
@@ -50,8 +53,36 @@ function assertClientChunksExcludeArticleMarkdown() {
   console.log(`PASS built client JS chunks exclude server-only blog article Markdown (${jsFiles.length} chunks scanned)`)
 }
 
+function assertClientChunksExcludeTailwindMerge(rootDir, jsFiles) {
+  const tailwindMergeSnippets = [
+    'conflictingClassGroups',
+    'conflictingClassGroupModifiers',
+    'getClassGroupId',
+    'getConflictingClassGroupIds',
+    'tailwind-merge',
+  ]
+
+  const leaks = []
+  for (const file of jsFiles) {
+    const content = fs.readFileSync(file, 'utf8')
+    const matched = tailwindMergeSnippets.filter((snippet) => content.includes(snippet))
+    if (matched.length > 0) {
+      leaks.push({ file: path.relative(rootDir, file), matched })
+    }
+  }
+
+  assert.deepEqual(
+    leaks,
+    [],
+    `client JS chunks must not bundle tailwind-merge: ${JSON.stringify(leaks)}`,
+  )
+  console.log(`PASS built client JS chunks exclude tailwind-merge (${jsFiles.length} chunks scanned)`)
+}
+
 try {
-  assertClientChunksExcludeArticleMarkdown()
+  const { rootDir, jsFiles } = loadClientChunkFiles()
+  assertClientChunksExcludeArticleMarkdown(rootDir, jsFiles)
+  assertClientChunksExcludeTailwindMerge(rootDir, jsFiles)
 } catch (error) {
   if (process.env.GITHUB_ACTIONS === 'true') {
     const message = error.message
