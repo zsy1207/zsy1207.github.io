@@ -191,10 +191,14 @@ export function BlogImageLightbox({
             </div>
             <div
               className={cn(
-                "flex flex-1 overflow-auto p-4",
+                "flex flex-1 p-4",
                 !isZoomed && "items-center justify-center",
               )}
-              style={isZoomed ? { alignItems: "flex-start", justifyContent: "flex-start" } : undefined}
+              style={
+                isZoomed
+                  ? { overflow: "auto", alignItems: "flex-start", justifyContent: "flex-start" }
+                  : { overflow: "auto" }
+              }
               onClick={(event) => {
                 if (event.target === event.currentTarget) {
                   closeLightbox()
