@@ -12,7 +12,7 @@ export function NewsPage() {
     <>
       <PageHeader title={language === "en" ? "Timeline" : "时间线"} />
 
-      <div className="border-t border-border/75 pt-8">
+      <div className="border-t border-rule pt-8">
         <ol>
           {NEWS_ITEMS.map((item, index) => {
             const isLatest = index === 0
@@ -54,7 +54,7 @@ export function NewsPage() {
                   <h2 className="text-base font-semibold leading-snug text-foreground">
                     {item.title[language]}
                   </h2>
-                  <p className="mt-1.5 max-w-[60ch] text-base prose-leading text-foreground/75">
+                  <p className="mt-1.5 max-w-[60ch] text-base prose-leading text-body-foreground">
                     {item.content[language]}
                   </p>
                 </div>

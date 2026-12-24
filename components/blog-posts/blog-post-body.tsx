@@ -45,7 +45,7 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
                 isSrOnly
                   ? className
                   : cn(
-                      "mt-10 border-t border-border/75 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground",
+                      "mt-10 border-t border-rule pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground",
                       className,
                     )
               }
@@ -65,12 +65,12 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
           </h4>
         ),
         h5: ({ children }) => (
-          <h2 className="mt-10 border-t border-border/75 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground">
+          <h2 className="mt-10 border-t border-rule pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground">
             {children}
           </h2>
         ),
         p: ({ children }) => (
-          <p className="mt-4 text-base prose-leading text-foreground/[0.82]">
+          <p className="mt-4 text-base prose-leading text-body-foreground">
             {children}
           </p>
         ),
@@ -90,17 +90,17 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
               loading={isLeadImage ? undefined : "lazy"}
               decoding="async"
               alt={alt ?? ""}
-              className="mt-6 h-auto w-full rounded-xl border border-border/75 bg-card object-cover p-1.5 shadow-[0_8px_24px_-14px_hsl(var(--foreground)/0.12)]"
+              className="mt-6 h-auto w-full rounded-xl border border-rule-strong bg-card object-cover p-1.5 shadow-[0_8px_24px_-14px_hsl(var(--foreground)/0.12)]"
             />
           )
         },
         ul: ({ children }) => (
-          <ul className="mt-4 list-disc space-y-1.5 pl-5 text-base prose-leading text-foreground/[0.82] marker:text-muted-foreground/60">
+          <ul className="mt-4 list-disc space-y-1.5 pl-5 text-base prose-leading text-body-foreground marker:text-muted-foreground/60">
             {children}
           </ul>
         ),
         ol: ({ children }) => (
-          <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-base prose-leading text-foreground/[0.82] marker:text-muted-foreground/60">
+          <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-base prose-leading text-body-foreground marker:text-muted-foreground/60">
             {children}
           </ol>
         ),
@@ -114,13 +114,13 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
             {children}
           </blockquote>
         ),
-        hr: () => <hr className="my-8 border-border/75" />,
+        hr: () => <hr className="my-8 border-rule" />,
         table: ({ children }) => <ScrollableTable>{children}</ScrollableTable>,
         thead: ({ children }) => (
-          <thead className="border-b border-border/85 text-foreground">{children}</thead>
+          <thead className="border-b border-rule-strong text-foreground">{children}</thead>
         ),
         tbody: ({ children }) => (
-          <tbody className="divide-y divide-border/70 text-foreground/[0.82]">{children}</tbody>
+          <tbody className="divide-y divide-rule-subtle text-body-foreground">{children}</tbody>
         ),
         th: ({ children }) => (
           <th scope="col" className="py-2.5 pr-4 font-semibold tracking-tight first:pl-0 last:pr-0">{children}</th>
@@ -145,7 +145,7 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
           return <CodeBlock code={normalizeCodeBlock(rawCode)} language={language} />
         },
         code: ({ children }) => (
-          <code className="rounded-md border border-border/60 bg-secondary/80 px-1.5 py-0.5 font-mono text-[0.875em] text-foreground">
+          <code className="rounded-md border border-rule-subtle bg-secondary/80 px-1.5 py-0.5 font-mono text-[0.875em] text-foreground">
             {children}
           </code>
         ),

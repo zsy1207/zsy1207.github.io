@@ -41,13 +41,13 @@ export function ResumePage() {
         </Section>
 
         <Section label={RESUME_COPY.honorsTitle[language]}>
-          <ul className="-my-2.5 divide-y divide-border/60">
+          <ul className="-my-2.5 divide-y divide-rule-subtle">
             {HONORS.map((honor) => (
               <li
                 key={honor.title.en}
                 className={`-mx-2.5 rounded-md px-2.5 py-2.5 text-base transition-colors duration-150 [@media(hover:hover)]:hover:bg-secondary/55 ${ROW}`}
               >
-                <h3 className="leading-normal text-foreground/[0.92]">{honor.title[language]}</h3>
+                <h3 className="leading-normal text-foreground">{honor.title[language]}</h3>
                 {honor.distinction && (
                   <p className="shrink-0 text-sm font-medium text-muted-foreground sm:text-right">
                     {honor.distinction[language]}
@@ -59,7 +59,7 @@ export function ResumePage() {
         </Section>
 
         <Section label={RESUME_COPY.skillsTitle[language]}>
-          <dl className="divide-y divide-border/60">
+          <dl className="divide-y divide-rule-subtle">
             {SKILLS.map((skill) => (
               <div
                 key={skill.label.en}
@@ -69,7 +69,7 @@ export function ResumePage() {
                 <dt className="text-sm font-medium leading-[1.7] text-muted-foreground">
                   {skill.label[language].replace(/[:：]\s*$/, "")}
                 </dt>
-                <dd className="text-base prose-leading text-foreground/[0.88]">
+                <dd className="text-base prose-leading text-body-foreground">
                   {typeof skill.value === "string" ? skill.value : skill.value[language]}
                 </dd>
               </div>
@@ -90,16 +90,16 @@ function ResumeEntry({ entry, language }: { entry: ResumeEntryData; language: La
       </div>
       {entry.subtitle && (
         <div className={`mt-1 ${ROW}`}>
-          <p className="text-base leading-snug text-foreground/80">{entry.subtitle[language]}</p>
+          <p className="text-base leading-snug text-body-foreground">{entry.subtitle[language]}</p>
           {entry.location && <p className={ASIDE}>{entry.location[language]}</p>}
         </div>
       )}
       {entry.details.length === 1 ? (
-        <p className="mt-2.5 max-w-[62ch] text-base prose-leading text-foreground/75">
+        <p className="mt-2.5 max-w-[62ch] text-base prose-leading text-body-foreground">
           {entry.details[0][language]}
         </p>
       ) : entry.details.length > 1 ? (
-        <ul className="mt-2.5 list-disc space-y-1.5 pl-[1.15rem] text-base prose-leading text-foreground/75 marker:text-muted-foreground/50">
+        <ul className="mt-2.5 list-disc space-y-1.5 pl-[1.15rem] text-base prose-leading text-body-foreground marker:text-muted-foreground/50">
           {entry.details.map((detail) => (
             <li key={detail.en} className="pl-0.5">
               {detail[language]}

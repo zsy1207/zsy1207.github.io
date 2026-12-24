@@ -87,7 +87,7 @@ export function Navigation() {
           "sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur-md transition-[border-color,box-shadow,background-color] duration-200 supports-[backdrop-filter]:bg-background/85",
           scrolled
             ? "border-border shadow-[0_1px_12px_-4px_hsl(var(--foreground)/0.08)] dark:shadow-[0_1px_16px_-4px_rgb(0_0_0/0.45)]"
-            : "border-border/75",
+            : "border-rule",
         )}
       >
         <div className="site-container grid h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4">
@@ -136,7 +136,7 @@ export function Navigation() {
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-navigation"
               onClick={() => setMobileMenuOpen((previous) => !previous)}
-              className="focus-ring -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-foreground/80 transition-colors duration-150 hover:bg-accent hover:text-foreground active:bg-accent lg:hidden"
+              className="focus-ring -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-body-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground active:bg-accent lg:hidden"
               aria-label={
                 language === "en"
                   ? mobileMenuOpen ? "Close menu" : "Open menu"
@@ -155,7 +155,7 @@ export function Navigation() {
           className="mobile-navigation data-[state=open]:shadow-[0_12px_32px_-12px_hsl(var(--foreground)/0.12)] dark:data-[state=open]:shadow-[0_16px_36px_-12px_rgb(0_0_0/0.55)] lg:hidden"
         >
           <div className="min-h-0 overflow-hidden">
-            <div className="border-t border-border/70 bg-background/[0.98] backdrop-blur-md">
+            <div className="border-t border-rule bg-background/[0.98] backdrop-blur-md">
               <nav aria-label={language === "en" ? "Mobile navigation" : "移动导航"} className="site-container flex flex-col gap-1 py-3">
                 {NAV_ITEMS.map((item) => (
                   <Link

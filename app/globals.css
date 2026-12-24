@@ -7,6 +7,7 @@
     color-scheme: light;
     --background: 0 0% 100%;
     --foreground: 220 22% 11%;
+    --body-foreground: 220 16% 26%;
     --card: 0 0% 100%;
     --card-foreground: 220 22% 11%;
     --popover: 0 0% 100%;
@@ -25,6 +26,9 @@
     --destructive-foreground: 0 0% 98%;
     --destructive-ink: 0 72% 42%;
     --border: 216 14% 90%;
+    --rule-subtle: 216 14% 93.5%;
+    --rule: 216 14% 91.5%;
+    --rule-strong: 216 14% 87%;
     --input: 216 14% 87%;
     --control-border: 216 14% 52%;
     --control-surface: 214 16% 94%;
@@ -36,6 +40,7 @@
     color-scheme: dark;
     --background: 222 22% 7.2%;
     --foreground: 213 20% 94.5%;
+    --body-foreground: 214 16% 79%;
     --card: 222 20% 10.5%;
     --card-foreground: 213 20% 94.5%;
     --popover: 222 20% 10.5%;
@@ -54,6 +59,9 @@
     --destructive-foreground: 0 0% 98%;
     --destructive-ink: 0 84% 72%;
     --border: 220 15% 19.5%;
+    --rule-subtle: 220 15% 16.5%;
+    --rule: 220 15% 19.5%;
+    --rule-strong: 220 15% 24%;
     --input: 220 15% 22%;
     --control-border: 220 15% 52%;
     --control-surface: 222 16% 14.5%;

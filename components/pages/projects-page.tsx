@@ -15,7 +15,7 @@ export function ProjectsPage() {
         description={language === "en" ? "Scripts, tools, and research workflows." : "整理脚本、工具与研究工作流。"}
       />
 
-      <div id="projects-results" className="border-t border-border/75">
+      <div id="projects-results" className="border-t border-rule">
         <ul>
           {PROJECTS.map((project) => (
             <ListEntry

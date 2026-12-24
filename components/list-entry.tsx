@@ -24,8 +24,8 @@ export function ListEntry({ href, external = false, title, meta, summary, action
       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
         {meta}
       </div>
-      <p className="mt-3 max-w-[62ch] text-base prose-leading text-foreground/75">{summary}</p>
-      <div className="mt-3.5 inline-flex items-center gap-1.5 text-sm font-medium text-foreground/80 transition-colors duration-150 group-hover:text-accent-ink">
+      <p className="mt-3 max-w-[62ch] text-base prose-leading text-body-foreground">{summary}</p>
+      <div className="mt-3.5 inline-flex items-center gap-1.5 text-sm font-medium text-body-foreground transition-colors duration-150 group-hover:text-accent-ink">
         {action}
         <span aria-hidden="true" className={arrowClassName}>
           {external ? "↗" : "→"}
@@ -37,7 +37,7 @@ export function ListEntry({ href, external = false, title, meta, summary, action
     "focus-ring group -mx-3 block rounded-xl px-3 py-6 transition-colors duration-200 hover:bg-secondary/50 sm:py-7"
 
   return (
-    <li className="border-b border-border/75">
+    <li className="border-b border-rule">
       {external
         ? <a href={href} target="_blank" rel="noopener noreferrer" className={className}>{content}</a>
         : <Link href={href} prefetch={false} className={className}>{content}</Link>}
@@ -47,7 +47,7 @@ export function ListEntry({ href, external = false, title, meta, summary, action
 
 export function EmptyList({ children }: { children: ReactNode }) {
   return (
-    <p className="border-b border-border/75 py-14 text-center text-base text-muted-foreground">
+    <p className="border-b border-rule py-14 text-center text-base text-muted-foreground">
       {children}
     </p>
   )

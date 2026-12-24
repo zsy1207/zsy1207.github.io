@@ -54,7 +54,7 @@ export function BlogPostPage({ date, tags, contentLanguage, children }: BlogPost
         </ContentLanguageBoundary>
       </article>
 
-      <div className="mt-14 border-t border-border/75 pt-6">
+      <div className="mt-14 border-t border-rule pt-6">
         <BackToPostsLink label={backLabel} />
       </div>
     </div>
