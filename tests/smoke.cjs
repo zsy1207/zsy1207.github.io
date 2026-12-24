@@ -1526,6 +1526,15 @@ async function main() {
     await expect(lang.zh).toHaveAttribute('aria-pressed', 'false')
     await expect(page.getByRole('link', { name: 'Shiyang Zhou — Home', exact: true })).toHaveCount(1)
 
+    async function assertNoHomeHeroActions() {
+      for (const href of ['/resume', '/publications', '/projects']) {
+        await expect(page.locator(`main a[href="${href}"]`)).toHaveCount(0)
+        await expect(page.locator(`header nav:visible a[href="${href}"]`)).toBeVisible()
+      }
+    }
+
+    await assertNoHomeHeroActions()
+
     async function assertHomeExternalBioLinks(expectedLinks) {
       for (const { name, href } of expectedLinks) {
         const link = page.locator('main').getByRole('link', { name, exact: true })
@@ -1563,6 +1572,8 @@ async function main() {
       { name: '周文教授', href: 'http://www.wenzhou-clim.com/' },
     ])
     pass('homepage external bio links preserve href, target="_blank", and rel="noopener noreferrer" in EN and ZH')
+    await assertNoHomeHeroActions()
+    pass('homepage has no duplicate Resume, Publications, or Projects hero links in EN and ZH')
     const chineseContent = await page.locator('main').innerText()
     assert.match(chineseContent, /[\u4e00-\u9fff]/)
     await page.reload({ waitUntil: 'networkidle' })
@@ -1732,13 +1743,19 @@ async function main() {
     pass('closing navigation is removed from keyboard order immediately')
 
     await menuButton.click()
+    const desktopNav = page.locator('header nav[aria-label="Main navigation"]')
+    const mobileNavButton = page.locator('button[aria-controls="mobile-navigation"]')
     await page.setViewportSize({ width: 768, height: 900 })
-    await expect(page.locator('header nav[aria-label="Main navigation"]')).toBeVisible()
-    await expect(page.locator('button[aria-controls="mobile-navigation"]')).toBeHidden()
-    await expect(page.locator('button[aria-controls="mobile-navigation"]')).toHaveAttribute('aria-expanded', 'false')
+    await expect(desktopNav).toBeHidden()
+    await expect(mobileNavButton).toBeVisible()
+    await expect(mobileNavButton).toHaveAttribute('aria-expanded', 'true')
+    await page.setViewportSize({ width: 1024, height: 900 })
+    await expect(desktopNav).toBeVisible()
+    await expect(mobileNavButton).toBeHidden()
+    await expect(mobileNavButton).toHaveAttribute('aria-expanded', 'false')
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
-    pass('768px desktop breakpoint exposes top navigation and resets the mobile menu')
+    pass('768px retains mobile navigation; 1024px exposes desktop navigation and resets the mobile menu')
 
     const readTypographyMetrics = (element) => {
       const style = getComputedStyle(element)
@@ -1923,18 +1940,12 @@ async function main() {
       ['EN', touchLang.en],
       ['中文', touchLang.zh],
       ['Open menu', touchPage.getByRole('button', { name: 'Open menu', exact: true })],
-      ['Hero Resume link', touchPage.locator('main a[href="/resume"]')],
-      ['Hero Publications link', touchPage.locator('main a[href="/publications"]')],
-      ['Hero Projects link', touchPage.locator('main a[href="/projects"]')],
     ]) {
       const bounds = await locator.boundingBox()
       assert.ok(bounds && bounds.width >= 44 && bounds.height >= 44, `${name}: 44px touch target ${JSON.stringify(bounds)}`)
     }
     await assertNoNewMobileOverflow(touchPage, '/ (touch)')
-    await touchPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
-    const resumePubsBounds = await touchPage.locator('main a[href="/publications"]').boundingBox()
-    assert.ok(resumePubsBounds && resumePubsBounds.height >= 44, `Resume publications link: 44px touch target ${JSON.stringify(resumePubsBounds)}`)
-    pass('mobile header controls and new internal action links provide at least 44px touch targets')
+    pass('mobile header controls provide at least 44px touch targets')
 
     await touchPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
     const selectedTouchChip = touchPage.locator('main button[aria-pressed="true"]').first()
@@ -2104,29 +2115,29 @@ async function main() {
     pass('320px narrow mobile header reflows cleanly in EN/ZH with and without WCAG 1.4.12 spacing and clears anchor targets')
     await narrowContext.close()
 
-    const tabletContext = await browser.newContext({ viewport: { width: 768, height: 900 } })
-    const tabletPage = await newPage(tabletContext)
-    collectBrowserErrors(tabletPage, errors)
-    await tabletPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-    const tabletLang = languageControls(tabletPage)
+    const desktopBreakpointContext = await browser.newContext({ viewport: { width: 1024, height: 900 } })
+    const desktopBreakpointPage = await newPage(desktopBreakpointContext)
+    collectBrowserErrors(desktopBreakpointPage, errors)
+    await desktopBreakpointPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    const desktopBreakpointLang = languageControls(desktopBreakpointPage)
     for (const spacingMode of ['normal', 'wcag-1.4.12']) {
       if (spacingMode === 'wcag-1.4.12') {
-        await tabletPage.addStyleTag({ content: wcagTextSpacingCss })
+        await desktopBreakpointPage.addStyleTag({ content: wcagTextSpacingCss })
       }
       for (const language of ['en', 'zh']) {
-        await tabletLang[language].click()
-        await expect(tabletPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
-        await tabletPage.evaluate(() => document.fonts.ready)
+        await desktopBreakpointLang[language].click()
+        await expect(desktopBreakpointPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+        await desktopBreakpointPage.evaluate(() => document.fonts.ready)
 
         const navLabel = language === 'en' ? 'Main navigation' : '主导航'
-        const navLocator = tabletPage.locator(`header nav[aria-label="${navLabel}"]`)
-        const menuBtnLocator = tabletPage.locator('button[aria-controls="mobile-navigation"]')
+        const navLocator = desktopBreakpointPage.locator(`header nav[aria-label="${navLabel}"]`)
+        const menuBtnLocator = desktopBreakpointPage.locator('button[aria-controls="mobile-navigation"]')
         await expect(navLocator).toBeVisible()
         await expect(menuBtnLocator).toBeHidden()
 
         for (const navCountMode of ['current', 'with-timeline']) {
           if (navCountMode === 'with-timeline') {
-            await tabletPage.evaluate((lang) => {
+            await desktopBreakpointPage.evaluate((lang) => {
               const nav = document.querySelector('header > div > nav')
               if (!nav || nav.querySelector('a[href="/news"]')) return
               const clone = nav.lastElementChild.cloneNode(true)
@@ -2138,8 +2149,8 @@ async function main() {
             }, language)
           }
 
-          const label = `768x900 ${language} (${spacingMode}, ${navCountMode})`
-          const metrics = await tabletPage.evaluate(() => {
+          const label = `1024x900 ${language} (${spacingMode}, ${navCountMode})`
+          const metrics = await desktopBreakpointPage.evaluate(() => {
             const header = document.querySelector('header')
             const brand = document.querySelector('header > div > a')
             const brandSpan = brand.querySelectorAll('span')[1]
@@ -2173,7 +2184,7 @@ async function main() {
           assert.ok(metrics.docOverflow <= 1, `${label}: horizontal overflow ${JSON.stringify(metrics)}`)
           assert.equal(
             metrics.brandText,
-            language === 'en' ? 'Shiyang Zhou' : '周世扬',
+            language === 'en' ? 'Shiyang Zhou' : 'Shiyang Zhou（周世扬）',
             `${label}: unexpected brand text ${JSON.stringify(metrics)}`,
           )
           assert.ok(
@@ -2201,7 +2212,7 @@ async function main() {
           )
 
           if (navCountMode === 'with-timeline') {
-            await tabletPage.evaluate(() => {
+            await desktopBreakpointPage.evaluate(() => {
               document.querySelectorAll('header nav a[data-synthetic-timeline="true"]').forEach((el) => el.remove())
             })
           }
@@ -2209,12 +2220,12 @@ async function main() {
       }
     }
 
-    await tabletPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+    await desktopBreakpointPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
     for (const spacingMode of ['normal', 'wcag-1.4.12']) {
       if (spacingMode === 'wcag-1.4.12') {
-        await tabletPage.addStyleTag({ content: wcagTextSpacingCss })
+        await desktopBreakpointPage.addStyleTag({ content: wcagTextSpacingCss })
       }
-      const tabletScrollCheck = await tabletPage.evaluate(() => {
+      const desktopScrollCheck = await desktopBreakpointPage.evaluate(() => {
         const header = document.querySelector('header')
         const main = document.getElementById('main-content')
         const scrollPaddingTop = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
@@ -2228,16 +2239,16 @@ async function main() {
         }
       })
       assert.ok(
-        tabletScrollCheck.scrollPaddingTop >= tabletScrollCheck.headerHeight,
-        `768x900 (${spacingMode}) scroll-padding-top should clear sticky header: ${JSON.stringify(tabletScrollCheck)}`,
+        desktopScrollCheck.scrollPaddingTop >= desktopScrollCheck.headerHeight,
+        `1024x900 (${spacingMode}) scroll-padding-top should clear sticky header: ${JSON.stringify(desktopScrollCheck)}`,
       )
       assert.ok(
-        tabletScrollCheck.mainTop >= tabletScrollCheck.headerBottom - 1,
-        `768x900 (${spacingMode}) #main-content should stay below sticky header bottom edge: ${JSON.stringify(tabletScrollCheck)}`,
+        desktopScrollCheck.mainTop >= desktopScrollCheck.headerBottom - 1,
+        `1024x900 (${spacingMode}) #main-content should stay below sticky header bottom edge: ${JSON.stringify(desktopScrollCheck)}`,
       )
     }
-    pass('768px md desktop header keeps top nav visible, menu hidden, unclipped brands, zero collisions with Timeline/WCAG spacing, and clears anchor targets')
-    await tabletContext.close()
+    pass('1024px lg desktop header keeps top nav visible, menu hidden, unclipped brands, zero collisions with Timeline/WCAG spacing, and clears anchor targets')
+    await desktopBreakpointContext.close()
 
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })
     await initialThemeContext.addInitScript(() => localStorage.setItem('theme', 'dark'))
@@ -2450,67 +2461,6 @@ async function main() {
     assert.equal(await download.failure(), null)
     assert.deepEqual(resume404s, [], 'clicking resume download should emit zero 404 responses')
     pass('resume page emits zero 404s and triggers native PDF download')
-
-    // Verify Selected Publications section on /resume (EN & ZH) and link to /publications
-    const resumeSections = resumePage.locator('main section > h2')
-    const sectionHeadings = await resumeSections.allInnerTexts()
-    const researchIdx = sectionHeadings.indexOf('Research Experience')
-    const pubsIdx = sectionHeadings.indexOf('Selected Publications')
-    assert.ok(researchIdx >= 0 && pubsIdx === researchIdx + 1, `Selected Publications should follow Research Experience: ${JSON.stringify(sectionHeadings)}`)
-    const selectedPubSection = resumePage.locator('main section').nth(pubsIdx)
-    const selectedPubItems = selectedPubSection.locator('ol > li')
-    assert.equal(await selectedPubItems.count(), 3, 'resume Selected Publications should render all three 2026 papers')
-    for (const doiUrl of [
-      'https://doi.org/10.1007/s00376-026-6125-2',
-      'https://doi.org/10.1016/j.atmosres.2026.108949',
-      'https://doi.org/10.3390/atmos17050486',
-    ]) {
-      const doiLink = selectedPubSection.locator(`ol > li a[href="${doiUrl}"]`)
-      await expect(doiLink).toBeVisible()
-      await expect(doiLink).toHaveAttribute('target', '_blank')
-      await expect(doiLink).toHaveAttribute('rel', 'noopener noreferrer')
-    }
-
-    const resumeLang = languageControls(resumePage)
-    await resumeLang.zh.click()
-    await expect(selectedPubSection.locator('h2')).toHaveText('代表性论文')
-    await expect(selectedPubSection.locator('a[href="/publications"]')).toContainText('查看全部出版物')
-    for (let i = 0; i < 3; i += 1) {
-      await expect(selectedPubItems.nth(i).locator('> span').nth(1)).toHaveAttribute('lang', 'en')
-    }
-    await resumeLang.en.click()
-    await expect(selectedPubSection.locator('h2')).toHaveText('Selected Publications')
-    await selectedPubSection.locator('a[href="/publications"]').click()
-    await resumePage.waitForURL('**/publications')
-    pass('resume page renders Selected Publications (3 papers, bilingual) and links to /publications')
-
-    // Verify hero action links across 390px, 768px, and 1280px viewports (EN & ZH)
-    for (const width of [390, 768, 1280]) {
-      await resumePage.setViewportSize({ width, height: 900 })
-      await resumePage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-      for (const href of ['/resume', '/publications', '/projects']) {
-        await expect(resumePage.locator(`main a[href="${href}"]`)).toBeVisible()
-      }
-      if (width >= 768) {
-        await expect(resumePage.locator('header nav[aria-label="Main navigation"]')).toBeVisible()
-      }
-      assert.ok(
-        await resumePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
-        `/ at ${width}px should not overflow horizontally`,
-      )
-    }
-    await resumeLang.zh.click()
-    await expect(resumePage.locator('main a[href="/resume"]')).toContainText('简历')
-    await expect(resumePage.locator('main a[href="/publications"]')).toContainText('出版物')
-    await expect(resumePage.locator('main a[href="/projects"]')).toContainText('项目')
-    await resumePage.setViewportSize({ width: 768, height: 900 })
-    assert.ok(
-      await resumePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
-      '/ (zh) at 768px should not overflow horizontally',
-    )
-    await resumeLang.en.click()
-    await expect(resumePage.locator('main a[href="/resume"]')).toContainText('Resume')
-    pass('home page renders bilingual hero action links across 390px, 768px, and 1280px viewports')
     await resumeContext.close()
 
     const missing = await page.goto(`${baseURL}/blogs/does-not-exist`, { waitUntil: 'networkidle' })
@@ -3278,10 +3228,6 @@ async function main() {
           const resumeEntries = Array.from(document.querySelectorAll('main section > div > div.break-inside-avoid')).map(
             (el) => getComputedStyle(el).breakInside,
           )
-          const selectedPubRows = Array.from(document.querySelectorAll('main section > div > ol > li')).map(
-            (el) => getComputedStyle(el).breakInside,
-          )
-          const viewAllPubsLink = document.querySelector('main section a[href="/publications"]')
           const honorRows = Array.from(document.querySelectorAll('main section > div > ul > li')).map(
             (el) => getComputedStyle(el).breakInside,
           )
@@ -3296,12 +3242,10 @@ async function main() {
             headerDisplay: header ? getComputedStyle(header).display : null,
             footerDisplay: footer ? getComputedStyle(footer).display : null,
             downloadBtnDisplay: downloadBtn ? getComputedStyle(downloadBtn).display : null,
-            viewAllPubsDisplay: viewAllPubsLink?.parentElement ? getComputedStyle(viewAllPubsLink.parentElement).display : null,
             printHeaderDisplay: printHeader ? getComputedStyle(printHeader).display : null,
             printHeaderText: printHeader ? printHeader.innerText : '',
             sectionHeadings,
             resumeEntries,
-            selectedPubRows,
             honorRows,
             skillRows,
           }
@@ -3315,7 +3259,6 @@ async function main() {
         assert.equal(resumePrintMetrics.headerDisplay, 'none', `print /resume (${theme}/${language}): header hidden`)
         assert.equal(resumePrintMetrics.footerDisplay, 'none', `print /resume (${theme}/${language}): footer hidden`)
         assert.equal(resumePrintMetrics.downloadBtnDisplay, 'none', `print /resume (${theme}/${language}): Download PDF button hidden`)
-        assert.equal(resumePrintMetrics.viewAllPubsDisplay, 'none', `print /resume (${theme}/${language}): View all publications CTA hidden`)
         assert.equal(resumePrintMetrics.printHeaderDisplay, 'block', `print /resume (${theme}/${language}): candidate identity header visible`)
         assert.ok(
           resumePrintMetrics.printHeaderText.includes(language === 'en' ? 'Shiyang (Zephyr) Zhou' : '周世扬'),
@@ -3333,15 +3276,13 @@ async function main() {
           resumePrintMetrics.printHeaderText.includes('https://github.com/zsy1207'),
           `print /resume (${theme}/${language}): identity header includes plain-text GitHub URL`,
         )
-        assert.ok(resumePrintMetrics.sectionHeadings.length >= 5, `print /resume (${theme}/${language}): expected >= 5 section headings`)
+        assert.ok(resumePrintMetrics.sectionHeadings.length >= 4, `print /resume (${theme}/${language}): expected >= 4 section headings`)
         for (const heading of resumePrintMetrics.sectionHeadings) {
           assert.equal(heading.position, 'static', `print /resume (${theme}/${language}): section heading "${heading.text}" must compute to position: static`)
           assert.equal(heading.breakAfter, 'avoid', `print /resume (${theme}/${language}): section heading "${heading.text}" must compute to break-after: avoid`)
         }
         assert.ok(resumePrintMetrics.resumeEntries.length >= 4, `print /resume (${theme}/${language}): expected >= 4 resume entries`)
         assert.ok(resumePrintMetrics.resumeEntries.every((v) => v === 'avoid'), `print /resume (${theme}/${language}): resume entries must use break-inside: avoid`)
-        assert.equal(resumePrintMetrics.selectedPubRows.length, 3, `print /resume (${theme}/${language}): expected 3 selected publication rows`)
-        assert.ok(resumePrintMetrics.selectedPubRows.every((v) => v === 'avoid'), `print /resume (${theme}/${language}): selected publication rows must use break-inside: avoid`)
         assert.ok(resumePrintMetrics.honorRows.length >= 1, `print /resume (${theme}/${language}): expected honor rows`)
         assert.ok(resumePrintMetrics.honorRows.every((v) => v === 'avoid'), `print /resume (${theme}/${language}): honor rows must use break-inside: avoid`)
         assert.ok(resumePrintMetrics.skillRows.length >= 1, `print /resume (${theme}/${language}): expected skill rows`)
