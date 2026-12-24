@@ -5,15 +5,32 @@ import { usePreference } from "@/lib/use-preference"
 
 type Theme = "light" | "dark"
 const THEMES: readonly Theme[] = ["light", "dark"]
-function systemTheme(): Theme { return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light" }
-const ThemeContext = createContext<{ theme: Theme; setTheme: (theme: Theme) => void } | null>(null)
+const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)"
+
+function systemTheme(): Theme {
+  return window.matchMedia(DARK_SCHEME_QUERY).matches ? "dark" : "light"
+}
+
+function subscribeToSystemTheme(listener: () => void) {
+  const media = window.matchMedia(DARK_SCHEME_QUERY)
+  media.addEventListener("change", listener)
+  return () => media.removeEventListener("change", listener)
+}
+
+const ThemeContext = createContext<{ theme: Theme; setTheme: (theme: Theme) => void; ready: boolean } | null>(null)
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const { value: theme, update: setTheme, ready } = usePreference("theme", "light", THEMES, systemTheme)
+  const { value: theme, update: setTheme, ready } = usePreference(
+    "theme",
+    "light",
+    THEMES,
+    systemTheme,
+    subscribeToSystemTheme,
+  )
   useEffect(() => {
     if (ready) document.documentElement.classList.toggle("dark", theme === "dark")
   }, [theme, ready])
-  const value = useMemo(() => ({ theme, setTheme }), [theme, setTheme])
+  const value = useMemo(() => ({ theme, setTheme, ready }), [theme, setTheme, ready])
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
 
