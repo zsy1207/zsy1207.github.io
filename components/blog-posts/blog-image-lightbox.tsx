@@ -100,7 +100,7 @@ export function BlogImageLightbox({
           lang={langTag}
           onClick={openLightbox}
           aria-label={triggerAriaLabel}
-          className="focus-ring focus-ring-inset group relative block w-full cursor-zoom-in text-left"
+          className="focus-ring focus-ring-inset group relative block w-full cursor-pointer text-left"
         >
           <span
             aria-hidden="true"
@@ -132,7 +132,7 @@ export function BlogImageLightbox({
             loading={isLeadImage ? undefined : "lazy"}
             decoding="async"
             alt={alt}
-            className="blog-figure-img block h-auto w-full object-cover p-2"
+            className="block h-auto w-full object-cover p-2 dark:brightness-[0.9] dark:contrast-[1.03]"
           />
         </button>
       </div>
@@ -152,7 +152,8 @@ export function BlogImageLightbox({
           closeLightbox()
         }}
         onClick={handleBackdropClick}
-        className="blog-lightbox-dialog m-0 h-full max-h-none w-full max-w-none bg-transparent p-0 text-foreground"
+        className="blog-lightbox-dialog h-full w-full bg-transparent text-foreground"
+        style={{ margin: 0, padding: 0, maxWidth: "none", maxHeight: "none" }}
       >
         {isOpen && (
           <div className="flex h-full w-full flex-col">
@@ -202,12 +203,12 @@ export function BlogImageLightbox({
                 alt={alt}
                 onClick={() => setIsZoomed((prev) => !prev)}
                 className={cn(
-                  "blog-figure-img rounded-lg border border-border/75 bg-card shadow-sm",
+                  "rounded-lg border border-border/75 bg-card shadow-sm dark:brightness-[0.9] dark:contrast-[1.03]",
                   isZoomed
-                    ? "h-auto max-w-none shrink-0 cursor-zoom-out"
-                    : "max-h-full w-auto max-w-full cursor-zoom-in object-contain",
+                    ? "h-auto shrink-0 cursor-pointer"
+                    : "max-h-full w-auto max-w-full cursor-pointer object-contain",
                 )}
-                style={isZoomed ? { width: "max(150vw, 1200px)" } : undefined}
+                style={isZoomed ? { width: "max(150vw, 1200px)", maxWidth: "none" } : undefined}
               />
             </div>
           </div>

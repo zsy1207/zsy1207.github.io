@@ -5,7 +5,7 @@ import { BlogImageLightbox } from "@/components/blog-posts/blog-image-lightbox"
 import { CodeBlock } from "@/components/blog-posts/code-block"
 import { HeadingAnchorLink } from "@/components/blog-posts/heading-anchor-link"
 import { ScrollableTable } from "@/components/blog-posts/scrollable-table"
-import { createHeadingSlugger } from "@/lib/heading-slug"
+import { rehypeBlogHeadings, type BlogHeading } from "@/lib/blog-toc"
 import { getPublicImageDimensions, getPublicResponsiveSrcSet } from "@/lib/image-dimensions"
 import { renderHighlightedCode } from "@/lib/syntax-highlight"
 import { cn } from "@/lib/utils"
@@ -38,14 +38,18 @@ function isExternalHttpUrl(href?: string): boolean {
   }
 }
 
-export function BlogPostBody({ markdown }: { markdown: string }) {
+export function renderBlogPostBody(markdown: string): {
+  headings: BlogHeading[]
+  content: ReactNode
+} {
   let imageIndex = 0
-  const nextHeadingSlug = createHeadingSlugger()
+  const headings: BlogHeading[] = []
 
-  return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      components={{
+  const content = ReactMarkdown({
+    children: markdown,
+    remarkPlugins: [remarkGfm],
+    rehypePlugins: [[rehypeBlogHeadings, headings]],
+    components: {
         h1: ({ children }) => (
           <h1 className="mt-2.5 text-balance text-[1.875rem] font-semibold leading-[1.15] tracking-display text-foreground sm:text-[2.25rem]">
             {children}
@@ -62,19 +66,20 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
           }
 
           const headingText = extractText(children).trim()
-          const resolvedId = id || nextHeadingSlug(headingText)
 
           return (
             <div className="group relative">
-              <HeadingAnchorLink
-                id={resolvedId}
-                headingText={headingText}
-                className="absolute right-0 top-7 md:-left-7 md:right-auto"
-              />
+              {id && (
+                <HeadingAnchorLink
+                  id={id}
+                  headingText={headingText}
+                  className="absolute right-0 top-7 md:-left-7 md:right-auto"
+                />
+              )}
               <h2
-                id={resolvedId}
+                id={id}
                 className={cn(
-                  "mt-10 border-t border-border/75 pr-8 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground md:pr-0",
+                  "mt-10 scroll-mt-24 border-t border-border/75 pr-8 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground md:pr-0",
                   className,
                 )}
               >
@@ -85,19 +90,20 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
         },
         h3: ({ id, className, children }) => {
           const headingText = extractText(children).trim()
-          const resolvedId = id || nextHeadingSlug(headingText)
 
           return (
             <div className="group relative">
-              <HeadingAnchorLink
-                id={resolvedId}
-                headingText={headingText}
-                className="absolute right-0 top-0 md:-left-7 md:right-auto"
-              />
+              {id && (
+                <HeadingAnchorLink
+                  id={id}
+                  headingText={headingText}
+                  className="absolute right-0 top-0 md:-left-7 md:right-auto"
+                />
+              )}
               <h3
-                id={resolvedId}
+                id={id}
                 className={cn(
-                  "mt-7 pr-8 text-base font-semibold tracking-tight text-foreground md:pr-0",
+                  "mt-7 scroll-mt-24 pr-8 text-base font-semibold tracking-tight text-foreground md:pr-0",
                   className,
                 )}
               >
@@ -106,8 +112,8 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
             </div>
           )
         },
-        h4: ({ children }) => (
-          <h4 className="mt-5 text-base font-medium text-foreground">
+        h4: ({ id, className, children }) => (
+          <h4 id={id} className={cn("mt-5 scroll-mt-24 text-base font-medium text-foreground", className)}>
             {children}
           </h4>
         ),
@@ -154,7 +160,7 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
               loading={isLeadImage ? undefined : "lazy"}
               decoding="async"
               alt={alt ?? ""}
-              className="blog-figure-img inline-block h-auto max-w-full rounded-lg border border-border/75 bg-card align-middle"
+              className="inline-block h-auto max-w-full rounded-lg border border-border/75 bg-card align-middle dark:brightness-[0.9] dark:contrast-[1.03]"
             />
           )
         },
@@ -252,9 +258,12 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
           )
         },
         strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
-      }}
-    >
-      {markdown}
-    </ReactMarkdown>
-  )
+    },
+  })
+
+  return { headings, content }
+}
+
+export function BlogPostBody({ markdown }: { markdown: string }) {
+  return <>{renderBlogPostBody(markdown).content}</>
 }

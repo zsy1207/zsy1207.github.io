@@ -3,14 +3,14 @@ import test from "node:test"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import BlogPostRoute from "../app/(routes)/blogs/[slug]/page"
-import { BlogPostBody } from "../components/blog-posts/blog-post-body"
+import { BlogPostBody, renderBlogPostBody } from "../components/blog-posts/blog-post-body"
 import { getCodeBlockLabel } from "../components/blog-posts/code-block"
 import { getScrollableTableLabel } from "../components/blog-posts/scrollable-table"
 import { computeScrollFadeState } from "../components/blog-posts/use-horizontal-scroll-fade"
 import { BLOG_POSTS } from "../content/blog-posts"
 import { codexRemoteHpcGuidePost } from "../content/blog-posts/codex-remote-guide"
 import { LanguageProvider } from "../context/language-context"
-import { createHeadingSlugger, slugifyHeading } from "../lib/heading-slug"
+import { createHeadingSlugger, extractBlogHeadings, slugifyHeading } from "../lib/blog-toc"
 import { tokenizeCode } from "../lib/syntax-highlight"
 
 ;(globalThis as typeof globalThis & { React?: typeof React }).React = React
@@ -380,4 +380,71 @@ test("BlogPostBody keeps inline and linked images phrasing-safe while unwrapping
   assert.doesNotMatch(imgs[0], /\bloading="lazy"/i)
   assert.doesNotMatch(imgs[1], /\bfetchpriority=/i)
   assert.match(imgs[1], /\bloading="lazy"/i)
+})
+
+test("BlogPostBody applies dark-mode brightness and contrast filter utilities to Markdown images", () => {
+  const html = renderBody("![Remote workflow diagram](/blog/blog1.webp)")
+  const imgMatch = html.match(/<img\b([^>]*)>/)
+  assert.ok(imgMatch, `expected img element: ${html}`)
+
+  const classMatch = imgMatch[1].match(/\bclass="([^"]+)"/)
+  assert.ok(classMatch, `expected class attribute on img element: ${imgMatch[1]}`)
+  const classes = classMatch[1].split(/\s+/)
+  assert.ok(classes.includes("dark:brightness-[0.9]"), `expected dark:brightness-[0.9] class: ${classMatch[1]}`)
+  assert.ok(classes.includes("dark:contrast-[1.03]"), `expected dark:contrast-[1.03] class: ${classMatch[1]}`)
+  assert.match(imgMatch[1], /\bsrc="\/blog\/blog1\.webp"/)
+  assert.match(imgMatch[1], /\balt="Remote workflow diagram"/)
+})
+
+test("rehypeBlogHeadings reserves pre-existing GFM footnote IDs so rendered anchors and TOC extraction stay unique", () => {
+  const markdown = [
+    "## Footnote label",
+    "",
+    "## A &amp; B",
+    "",
+    "### User content fn 1",
+    "",
+    "Body text[^1]",
+    "",
+    "[^1]: Reference note",
+  ].join("\n")
+
+  const extracted = extractBlogHeadings(markdown)
+  assert.deepEqual(extracted, [
+    { id: "footnote-label-2", text: "Footnote label", level: 2 },
+    { id: "a-b", text: "A & B", level: 2 },
+    { id: "user-content-fn-1-2", text: "User content fn 1", level: 3 },
+  ])
+
+  const rendered = renderBlogPostBody(markdown)
+  assert.deepEqual(rendered.headings, extracted)
+
+  const html = renderToStaticMarkup(
+    React.createElement(LanguageProvider, null, rendered.content),
+  )
+
+  // All id attributes across the entire rendered HTML must be unique
+  const allIds = Array.from(html.matchAll(/\bid="([^"]+)"/g), (match) => match[1])
+  assert.equal(
+    new Set(allIds).size,
+    allIds.length,
+    `expected unique IDs across rendered document, got: ${allIds.join(", ")}`,
+  )
+
+  // Normal heading avoids colliding with GFM's sr-only #footnote-label
+  assert.match(html, /<h2\b[^>]*\bid="footnote-label-2"[^>]*>Footnote label<\/h2>/)
+  assert.match(html, /<a\b[^>]*\bhref="#footnote-label-2"[^>]*>/)
+
+  // Character-reference heading matches TOC ID
+  assert.match(html, /<h2\b[^>]*\bid="a-b"[^>]*>A &amp; B<\/h2>/)
+  assert.match(html, /<a\b[^>]*\bhref="#a-b"[^>]*>/)
+
+  // Heading matching footnote <li> ID also avoids collision
+  assert.match(html, /<h3\b[^>]*\bid="user-content-fn-1-2"[^>]*>User content fn 1<\/h3>/)
+  assert.match(html, /<a\b[^>]*\bhref="#user-content-fn-1-2"[^>]*>/)
+
+  // GFM footnote sr-only heading, forward ref, and target item remain intact
+  assert.match(html, /<h2\b[^>]*\bid="footnote-label"[^>]*\bclass="sr-only"[^>]*>Footnotes<\/h2>/)
+  assert.match(html, /<a\b[^>]*\bhref="#user-content-fn-1"[^>]*\baria-describedby="footnote-label"[^>]*>1<\/a>/)
+  assert.match(html, /<li\b[^>]*\bid="user-content-fn-1"[^>]*>/)
 })

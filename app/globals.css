@@ -177,9 +177,6 @@
   .blog-lightbox-dialog::backdrop {
     background: hsl(222 22% 6% / 0.82);
   }
-  .dark .blog-figure-img {
-    filter: brightness(0.88) contrast(1.04);
-  }
 }
 
 @layer utilities {
