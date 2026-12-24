@@ -21,18 +21,21 @@ export function Footer() {
           </p>
         ) : (
           <ul className="flex flex-wrap gap-x-5 gap-y-2">
-            {SOCIAL_LINKS.map((link) => (
-              <li key={link.icon}>
-                <a
-                  href={link.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="focus-ring rounded-sm underline decoration-transparent underline-offset-4 transition-[color,text-decoration-color] duration-150 hover:text-accent-ink hover:decoration-accent-ink/60"
-                >
-                  {getSocialLinkLabel(link, language)}
-                </a>
-              </li>
-            ))}
+            {SOCIAL_LINKS.map((link) => {
+              const isExternal = !/^mailto:/i.test(link.href)
+              return (
+                <li key={link.icon}>
+                  <a
+                    href={link.href}
+                    target={isExternal ? "_blank" : undefined}
+                    rel={isExternal ? "noopener noreferrer" : undefined}
+                    className="focus-ring rounded-sm underline decoration-transparent underline-offset-4 transition-[color,text-decoration-color] duration-150 hover:text-accent-ink hover:decoration-accent-ink/60"
+                  >
+                    {getSocialLinkLabel(link, language)}
+                  </a>
+                </li>
+              )
+            })}
           </ul>
         )}
       </div>
