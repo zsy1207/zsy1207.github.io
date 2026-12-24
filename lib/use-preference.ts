@@ -3,7 +3,13 @@
 import { useCallback, useEffect, useState } from "react"
 
 // Read after hydration; persist only deliberate changes, never the SSR default.
-export function usePreference<T extends string>(key: string, initial: T, values: readonly T[], fallback?: () => T) {
+export function usePreference<T extends string>(
+  key: string,
+  initial: T,
+  values: readonly T[],
+  fallback?: () => T,
+  subscribeFallback?: (onChange: () => void) => () => void,
+) {
   const [value, setValue] = useState<T>(initial)
   const [ready, setReady] = useState(false)
 
@@ -19,8 +25,12 @@ export function usePreference<T extends string>(key: string, initial: T, values:
     }
     read()
     window.addEventListener("storage", sync)
-    return () => window.removeEventListener("storage", sync)
-  }, [key, initial, values, fallback])
+    const unsubscribeFallback = subscribeFallback?.(read)
+    return () => {
+      window.removeEventListener("storage", sync)
+      unsubscribeFallback?.()
+    }
+  }, [key, initial, values, fallback, subscribeFallback])
 
   const update = useCallback((next: T) => {
     setValue(next)

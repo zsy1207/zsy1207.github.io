@@ -37,7 +37,7 @@ export function Navigation() {
   }, [])
 
   useEffect(() => {
-    const desktop = window.matchMedia("(min-width: 768px)")
+    const desktop = window.matchMedia("(min-width: 1024px)")
     function closeOnDesktop() {
       if (!desktop.matches) return
       if (mobileMenu.current?.contains(document.activeElement) || document.activeElement === menuButton.current) {
@@ -90,7 +90,7 @@ export function Navigation() {
             : "border-rule",
         )}
       >
-        <div className="site-container grid h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 lg:gap-4">
+        <div className="site-container grid h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4">
           <Link
             href="/"
             prefetch={false}
@@ -104,14 +104,14 @@ export function Navigation() {
                 "Shiyang Zhou"
               ) : (
                 <>
-                  <span className="lg:hidden">周世扬</span>
-                  <span className="hidden lg:inline">Shiyang Zhou（周世扬）</span>
+                  <span className="sm:hidden">周世扬</span>
+                  <span className="hidden sm:inline">Shiyang Zhou（周世扬）</span>
                 </>
               )}
             </span>
             <span className="sr-only">{language === "en" ? " — Home" : " — 首页"}</span>
           </Link>
-          <nav aria-label={language === "en" ? "Main navigation" : "主导航"} className="hidden min-w-0 items-center justify-center gap-4 text-sm md:flex lg:gap-6">
+          <nav aria-label={language === "en" ? "Main navigation" : "主导航"} className="hidden min-w-0 items-center justify-center gap-6 text-sm lg:flex">
             {NAV_ITEMS.map((item) => (
               <Link
                 key={item.href}
@@ -136,7 +136,7 @@ export function Navigation() {
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-navigation"
               onClick={() => setMobileMenuOpen((previous) => !previous)}
-              className="focus-ring -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-body-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground active:bg-accent md:hidden"
+              className="focus-ring -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-body-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground active:bg-accent lg:hidden"
               aria-label={
                 language === "en"
                   ? mobileMenuOpen ? "Close menu" : "Open menu"
@@ -152,7 +152,7 @@ export function Navigation() {
           ref={(node) => { mobileMenu.current = node; if (node) node.inert = !mobileMenuOpen }}
           data-state={mobileMenuOpen ? "open" : "closed"}
           aria-hidden={!mobileMenuOpen}
-          className="mobile-navigation data-[state=open]:shadow-[0_12px_32px_-12px_hsl(var(--foreground)/0.12)] dark:data-[state=open]:shadow-[0_16px_36px_-12px_rgb(0_0_0/0.55)] md:hidden"
+          className="mobile-navigation data-[state=open]:shadow-[0_12px_32px_-12px_hsl(var(--foreground)/0.12)] dark:data-[state=open]:shadow-[0_16px_36px_-12px_rgb(0_0_0/0.55)] lg:hidden"
         >
           <div className="min-h-0 overflow-hidden">
             <div className="border-t border-rule bg-background/[0.98] backdrop-blur-md">

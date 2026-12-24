@@ -1,10 +1,8 @@
 "use client"
 
-import Link from "next/link"
-import { ArrowRight, Mail, Github } from "lucide-react"
+import { Mail, Github } from "lucide-react"
 import { useLanguage } from "@/context/language-context"
 import { Avatar } from "@/components/ui/avatar"
-import { Button } from "@/components/ui/button"
 import { SOCIAL_LINKS, type SocialLink } from "@/content/home"
 
 const BIO_LINK = "interactive-link focus-ring rounded-sm"
@@ -41,45 +39,7 @@ export function HomePage() {
           <p className="mt-5 text-left text-base prose-leading text-body-foreground">
             {language === "en" ? <>I am currently pursuing an M.Sc. in Meteorology at the <a href="https://aos.fudan.edu.cn/" target="_blank" rel="noopener noreferrer" className={BIO_LINK}>Department of Atmospheric and Oceanic Sciences (AOS)</a>, <strong className={EMPHASIS}>Fudan University</strong>, advised by <strong className={EMPHASIS}><a href="http://www.wenzhou-clim.com/" target="_blank" rel="noopener noreferrer" className={BIO_LINK}>Prof. Wen Zhou</a></strong>. My research focuses on <strong className={EMPHASIS}>ocean-ice-atmosphere interactions, climate dynamics, monsoons, and extreme weather</strong>. I am passionate about AI agents, esports, consumer tech, soccer, badminton, philosophy, and abstract art.</> : <>我目前正在<strong className={EMPHASIS}>复旦大学</strong><a href="https://aos.fudan.edu.cn/" target="_blank" rel="noopener noreferrer" className={BIO_LINK}>大气与海洋科学系</a>攻读气象专业硕士，指导老师为<strong className={EMPHASIS}><a href="http://www.wenzhou-clim.com/" target="_blank" rel="noopener noreferrer" className={BIO_LINK}>周文教授</a></strong>，研究方向为<strong className={EMPHASIS}>海-冰-气相互作用、气候动力学、季风与极端天气</strong>。我也是一位开发者，对AI Agent/电竞/数码/足球/羽毛球/哲学/抽象艺术等领域都有浓厚的兴趣。</>}
           </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3 md:justify-start">
-            <Button asChild variant="default" size="compactWide" radius="md" className="group gap-1.5">
-              <Link href="/resume" prefetch={false}>
-                {language === "en" ? "Resume" : "简历"}
-                <ArrowRight
-                  className="h-3.5 w-3.5 transition-transform duration-150 motion-safe:group-hover:translate-x-0.5"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              </Link>
-            </Button>
-            <Button asChild variant="outline" size="compactWide" radius="md" className="group gap-1.5">
-              <Link href="/publications" prefetch={false}>
-                {language === "en" ? "Publications" : "出版物"}
-                <ArrowRight
-                  className="h-3.5 w-3.5 text-muted-foreground transition-transform duration-150 motion-safe:group-hover:translate-x-0.5"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              </Link>
-            </Button>
-            <Button
-              asChild
-              variant="link"
-              size="compact"
-              radius="md"
-              className="group gap-1.5 px-2 text-muted-foreground hover:text-foreground"
-            >
-              <Link href="/projects" prefetch={false}>
-                {language === "en" ? "Projects" : "项目"}
-                <ArrowRight
-                  className="h-3.5 w-3.5 transition-transform duration-150 motion-safe:group-hover:translate-x-0.5"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              </Link>
-            </Button>
-          </div>
-          <ul className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 border-t border-rule pt-5 text-sm font-medium md:justify-start">
+          <ul className="mt-7 flex flex-wrap justify-center gap-x-6 gap-y-2 border-t border-rule pt-5 text-sm font-medium md:justify-start">
             {SOCIAL_LINKS.map((link) => (
               <li key={link.name}>
                 <a

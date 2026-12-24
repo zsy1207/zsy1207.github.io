@@ -90,7 +90,7 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
               loading={isLeadImage ? undefined : "lazy"}
               decoding="async"
               alt={alt ?? ""}
-              className="mt-6 h-auto w-full rounded-xl border border-rule-strong bg-card object-cover p-1.5 shadow-[0_8px_24px_-14px_hsl(var(--foreground)/0.12)]"
+              className="mt-6 h-auto w-full rounded-xl border border-rule-strong bg-card object-cover p-1.5 shadow-[0_8px_24px_-14px_hsl(var(--foreground)/0.12)] dark:brightness-[0.9] dark:contrast-[1.03]"
             />
           )
         },
