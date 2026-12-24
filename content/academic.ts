@@ -31,8 +31,8 @@ export const RESUME_COPY = {
     zh: "复旦大学",
   },
   fudanPeriod: {
-    en: "Sep 2025 - ",
-    zh: "2025年09月 - ",
+    en: "Sep 2025 - Present",
+    zh: "2025年09月 - 至今",
   },
   fudanDegree: {
     en: "M.Sc. in Meteorology, Department of Atmospheric and Oceanic Sciences",

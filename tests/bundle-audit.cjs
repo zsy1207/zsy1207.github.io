@@ -284,6 +284,118 @@ function assertLegacyResearchLandingPage(rootDir) {
   console.log('PASS static export retains /research landing page linking to /resume#research with canonical=/resume and noindex, follow')
 }
 
+const { resolveSiteUrl } = require('../lib/site-url.cjs')
+
+function assertStaticSeoOutputs(rootDir) {
+  const outDir = path.join(rootDir, 'out')
+  const siteUrl = resolveSiteUrl()
+
+  const faviconPath = path.join(outDir, 'favicon.svg')
+  assert.ok(fs.existsSync(faviconPath), `expected exported adaptive favicon at ${faviconPath}`)
+  assert.match(
+    fs.readFileSync(faviconPath, 'utf8'),
+    /@media\s*\(prefers-color-scheme:\s*dark\)/,
+    'out/favicon.svg must include prefers-color-scheme: dark rule',
+  )
+  assert.ok(
+    fs.existsSync(path.join(outDir, 'apple-touch-icon.png')),
+    'expected exported out/apple-touch-icon.png',
+  )
+  assert.ok(
+    fs.existsSync(path.join(outDir, 'og-image.jpg')),
+    'expected exported out/og-image.jpg',
+  )
+
+  const robotsPath = path.join(outDir, 'robots.txt')
+  assert.ok(fs.existsSync(robotsPath), `expected exported robots.txt at ${robotsPath}`)
+  const robotsTxt = fs.readFileSync(robotsPath, 'utf8')
+  assert.match(robotsTxt, /User-Agent:\s*\*/i, 'out/robots.txt must allow all user agents')
+  assert.match(robotsTxt, /Allow:\s*\//i, 'out/robots.txt must allow /')
+  assert.match(
+    robotsTxt,
+    new RegExp(`Sitemap:\\s*${siteUrl.replaceAll('.', '\\.')}/sitemap\\.xml`, 'i'),
+    'out/robots.txt must reference sitemap.xml',
+  )
+
+  const sitemapPath = path.join(outDir, 'sitemap.xml')
+  assert.ok(fs.existsSync(sitemapPath), `expected exported sitemap.xml at ${sitemapPath}`)
+  const sitemapXml = fs.readFileSync(sitemapPath, 'utf8')
+  const expectedSitemapUrls = [
+    siteUrl,
+    `${siteUrl}/resume`,
+    `${siteUrl}/publications`,
+    `${siteUrl}/blogs`,
+    `${siteUrl}/projects`,
+    `${siteUrl}/news`,
+    `${siteUrl}/blogs/codex-remote-guide`,
+  ]
+  const actualLocs = Array.from(sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g), (match) => match[1])
+  assert.deepEqual(
+    actualLocs,
+    expectedSitemapUrls,
+    `out/sitemap.xml <loc> entries must exactly match active routes under ${siteUrl}`,
+  )
+  assert.ok(
+    !sitemapXml.includes('/research'),
+    'out/sitemap.xml must not advertise retired /research route',
+  )
+  assert.match(
+    sitemapXml,
+    /<lastmod>2026-04-17<\/lastmod>/,
+    'out/sitemap.xml must include blog post lastmod date',
+  )
+
+  const routeChecks = [
+    { file: 'index.html', canonical: siteUrl, image: `${siteUrl}/og-image.jpg` },
+    { file: 'resume.html', canonical: `${siteUrl}/resume`, image: `${siteUrl}/og-image.jpg` },
+    { file: 'publications.html', canonical: `${siteUrl}/publications`, image: `${siteUrl}/og-image.jpg` },
+    { file: 'blogs.html', canonical: `${siteUrl}/blogs`, image: `${siteUrl}/og-image.jpg` },
+    { file: 'projects.html', canonical: `${siteUrl}/projects`, image: `${siteUrl}/og-image.jpg` },
+    { file: 'news.html', canonical: `${siteUrl}/news`, image: `${siteUrl}/og-image.jpg` },
+    {
+      file: path.join('blogs', 'codex-remote-guide.html'),
+      canonical: `${siteUrl}/blogs/codex-remote-guide`,
+      image: `${siteUrl}/blog/blog1.png`,
+    },
+  ]
+
+  for (const { file, canonical, image } of routeChecks) {
+    const htmlPath = path.join(outDir, file)
+    assert.ok(fs.existsSync(htmlPath), `expected exported HTML at ${htmlPath}`)
+    const html = fs.readFileSync(htmlPath, 'utf8')
+    assert.match(html, /<link[^>]+rel="icon"[^>]+href="\/favicon\.svg"/, `${file}: missing favicon.svg link`)
+    assert.match(
+      html,
+      /<link[^>]+rel="apple-touch-icon"[^>]+href="\/apple-touch-icon\.png"/,
+      `${file}: missing apple-touch-icon link`,
+    )
+    assert.ok(
+      html.includes(`rel="canonical" href="${canonical}"`) || html.includes(`href="${canonical}" rel="canonical"`),
+      `${file}: missing canonical link for ${canonical}`,
+    )
+    assert.ok(
+      html.includes(`property="og:url" content="${canonical}"`),
+      `${file}: missing og:url=${canonical}`,
+    )
+    assert.match(html, /property="og:title"/, `${file}: missing og:title`)
+    assert.match(html, /property="og:description"/, `${file}: missing og:description`)
+    assert.ok(
+      html.includes(`property="og:image" content="${image}"`),
+      `${file}: missing og:image=${image}`,
+    )
+    assert.ok(
+      html.includes('name="twitter:card" content="summary_large_image"'),
+      `${file}: missing twitter:card`,
+    )
+    assert.ok(
+      html.includes(`name="twitter:image" content="${image}"`),
+      `${file}: missing twitter:image=${image}`,
+    )
+  }
+
+  console.log(`PASS exported SEO files (favicon.svg, apple-touch-icon.png, og-image.jpg, robots.txt, sitemap.xml) and head metadata verified for ${siteUrl} across ${routeChecks.length} routes`)
+}
+
 try {
   const { rootDir, jsFiles } = loadClientChunkFiles()
   assertClientChunksExcludeArticleMarkdown(rootDir, jsFiles)
@@ -292,6 +404,7 @@ try {
   assertCjkSubsetAndFallbackCmap(rootDir, builtFonts)
   assertExportedOflNotice(rootDir)
   assertLegacyResearchLandingPage(rootDir)
+  assertStaticSeoOutputs(rootDir)
 } catch (error) {
   if (process.env.GITHUB_ACTIONS === 'true') {
     const message = error.message
