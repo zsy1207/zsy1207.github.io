@@ -45,7 +45,7 @@ export function ResumePage() {
             {HONORS.map((honor) => (
               <li
                 key={honor.title.en}
-                className={`-mx-2.5 rounded-md px-2.5 py-2.5 text-base transition-colors duration-150 [@media(hover:hover)]:hover:bg-secondary/55 ${ROW}`}
+                className={`py-2.5 text-base ${ROW}`}
               >
                 <h3 className="leading-normal text-foreground/[0.92]">{honor.title[language]}</h3>
                 {honor.distinction && (

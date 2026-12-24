@@ -6,7 +6,7 @@ import { getContentLangAttribute } from "@/lib/language"
 
 interface ContentLanguageBoundaryProps {
   contentLanguage: Language
-  as?: "div" | "span"
+  as?: "div" | "span" | "p"
   className?: string
   children: ReactNode
 }
