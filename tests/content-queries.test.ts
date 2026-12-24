@@ -1,6 +1,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { filterBlogPosts } from "../lib/content-queries"
+import React from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { BlogsPage } from "../components/pages/blogs-page"
+import { LanguageProvider } from "../context/language-context"
+import { filterBlogPosts, getBlogTagSummary } from "../lib/content-queries"
+
+;(globalThis as typeof globalThis & { React?: typeof React }).React = React
 
 const posts = [
   {
@@ -52,4 +58,70 @@ test("blog queries never reorder or modify the source collection", () => {
 
 test("an empty blog collection remains empty", () => {
   assert.deepEqual(filterBlogPosts({ posts: [], selectedTag: null }), [])
+})
+
+test("getBlogTagSummary hides filters for empty, single-post, and all-shared-tag collections", () => {
+  assert.deepEqual(getBlogTagSummary([]), {
+    totalCount: 0,
+    tags: [],
+    tagCounts: {},
+    showFilters: false,
+  })
+
+  assert.deepEqual(getBlogTagSummary([posts[1]]), {
+    totalCount: 1,
+    tags: ["experience", "expression"],
+    tagCounts: { experience: 1, expression: 1 },
+    showFilters: false,
+  })
+
+  const allShared = [
+    { ...posts[1], id: "a", tags: ["experience", "expression"] },
+    { ...posts[1], id: "b", tags: ["expression", "experience", "experience"] },
+  ]
+  assert.deepEqual(getBlogTagSummary(allShared), {
+    totalCount: 2,
+    tags: ["experience", "expression"],
+    tagCounts: { experience: 2, expression: 2 },
+    showFilters: false,
+  })
+})
+
+test("getBlogTagSummary enables filters with accurate per-tag counts when tags partition posts", () => {
+  assert.deepEqual(getBlogTagSummary(posts), {
+    totalCount: 3,
+    tags: ["experience", "expression"],
+    tagCounts: { experience: 2, expression: 2 },
+    showFilters: true,
+  })
+})
+
+test("BlogsPage hides filter chips and shows post count summary for single-post collections, and renders counted chips for partitioned collections", () => {
+  const fullPosts = posts.map((post) => ({
+    ...post,
+    slug: post.id,
+    contentLanguage: "en" as const,
+  }))
+
+  const singleHtml = renderToStaticMarkup(
+    React.createElement(
+      LanguageProvider,
+      null,
+      React.createElement(BlogsPage, { posts: [fullPosts[1]] }),
+    ),
+  )
+  assert.doesNotMatch(singleHtml, /\baria-pressed=/)
+  assert.match(singleHtml, />1 post<\/p>/)
+
+  const multiHtml = renderToStaticMarkup(
+    React.createElement(
+      LanguageProvider,
+      null,
+      React.createElement(BlogsPage, { posts: fullPosts }),
+    ),
+  )
+  assert.match(multiHtml, /role="group"[^>]*aria-label="Filter posts by tag"/)
+  assert.match(multiHtml, /<span>All<\/span><span[^>]*>3<\/span>/)
+  assert.match(multiHtml, /<span>Experience<\/span><span[^>]*>2<\/span>/)
+  assert.match(multiHtml, /<span>Expression<\/span><span[^>]*>2<\/span>/)
 })

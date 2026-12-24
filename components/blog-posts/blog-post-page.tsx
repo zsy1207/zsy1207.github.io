@@ -1,17 +1,21 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import { BLOG_TAGS } from "@/content/blog-posts/tags"
 import { ContentLanguageBoundary } from "@/components/content-language-boundary"
 import { useLanguage, type Language } from "@/context/language-context"
+import type { BlogHeading } from "@/lib/blog-toc"
 import { formatDate } from "@/lib/format-date"
+import { getContentLangAttribute } from "@/lib/language"
+import { cn } from "@/lib/utils"
 
 interface BlogPostPageProps {
   date: string
   tags: string[]
   contentLanguage: Language
+  headings?: readonly BlogHeading[]
   children: ReactNode
 }
 
@@ -31,9 +35,18 @@ function BackToPostsLink({ label }: { label: string }) {
   )
 }
 
-export function BlogPostPage({ date, tags, contentLanguage, children }: BlogPostPageProps) {
+export function BlogPostPage({
+  date,
+  tags,
+  contentLanguage,
+  headings = [],
+  children,
+}: BlogPostPageProps) {
   const { language, setLanguage } = useLanguage()
+  const tocHeadingId = useId()
   const backLabel = language === "en" ? "Back to all posts" : "返回所有文章"
+  const tocHeading = language === "en" ? "On this page" : "目录"
+  const contentLang = getContentLangAttribute(contentLanguage, language)
   const isLanguageMismatch = contentLanguage !== language
 
   return (
@@ -50,6 +63,7 @@ export function BlogPostPage({ date, tags, contentLanguage, children }: BlogPost
             </span>
           ))}
         </p>
+
         {isLanguageMismatch && (
           <aside
             role="note"
@@ -69,6 +83,39 @@ export function BlogPostPage({ date, tags, contentLanguage, children }: BlogPost
             </button>
           </aside>
         )}
+
+        {headings.length >= 3 && (
+          <nav
+            aria-labelledby={tocHeadingId}
+            className="my-6 rounded-xl border border-border/75 bg-card px-4 py-3.5 sm:px-5 sm:py-4"
+          >
+            <p
+              id={tocHeadingId}
+              className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground"
+            >
+              {tocHeading}
+            </p>
+            <ol lang={contentLang} className="mt-2.5 space-y-1 text-sm leading-relaxed">
+              {headings.map((heading) => (
+                <li
+                  key={heading.id}
+                  className={cn(
+                    heading.level === 3 && "pl-4",
+                    heading.level === 4 && "pl-8",
+                  )}
+                >
+                  <a
+                    href={`#${heading.id}`}
+                    className="focus-ring inline-block rounded-sm py-0.5 text-muted-foreground transition-colors duration-150 hover:text-accent-ink"
+                  >
+                    {heading.text}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        )}
+
         <ContentLanguageBoundary contentLanguage={contentLanguage}>
           {children}
         </ContentLanguageBoundary>

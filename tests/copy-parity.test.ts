@@ -26,7 +26,7 @@ test("BlogsPage shows language badge and localized action label when post conten
   assert.doesNotMatch(html, /Read more/)
 })
 
-test("BlogPostPage renders an inline language notice above ContentLanguageBoundary on language mismatch", () => {
+test("BlogPostPage renders an inline language notice and parsed-heading TOC above ContentLanguageBoundary on language mismatch", () => {
   const html = renderToStaticMarkup(
     React.createElement(
       LanguageProvider,
@@ -35,6 +35,11 @@ test("BlogPostPage renders an inline language notice above ContentLanguageBounda
         date: "2026-04-17",
         tags: ["experience"],
         contentLanguage: "zh",
+        headings: [
+          { id: "sec-1", level: 2, text: "第一节" },
+          { id: "sec-2", level: 2, text: "第二节" },
+          { id: "sec-3", level: 3, text: "小节" },
+        ],
         children: React.createElement("p", null, "中文正文"),
       }),
     ),
@@ -43,7 +48,9 @@ test("BlogPostPage renders an inline language notice above ContentLanguageBounda
   assert.match(html, /role="note"/)
   assert.match(html, /This article is currently available in Chinese only\./)
   assert.match(html, /Switch site to Chinese/)
-  assert.match(html, /role="note"[\s\S]*?<div\b[^>]*\blang="zh-CN"[^>]*>/)
+  assert.match(html, /On this page/)
+  assert.match(html, /href="#sec-1"/)
+  assert.match(html, /role="note"[\s\S]*?<nav\b[^>]*>[\s\S]*?<div\b[^>]*\blang="zh-CN"[^>]*>/)
 })
 
 test("BlogPostPage omits language notice when contentLanguage matches active language", () => {

@@ -21,7 +21,7 @@ export function ThemeToggle() {
       type="button"
       className={SWITCH_BUTTON}
       onClick={() => setTheme(isDark ? "light" : "dark")}
-      aria-label={language === "en" ? "Toggle color theme" : "切换明暗主题"}
+      aria-label={language === "en" ? "Dark theme" : "深色主题"}
       aria-pressed={isDark}
     >
       <span aria-hidden="true" className={`${SWITCH_TRACK} w-[52px]`}>
