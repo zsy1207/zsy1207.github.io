@@ -90,7 +90,7 @@ export function Navigation() {
             : "border-border/75",
         )}
       >
-        <div className="site-container grid h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4">
+        <div className="site-container flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2 lg:grid lg:h-16 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4 lg:py-0">
           <Link
             href="/"
             prefetch={false}
@@ -99,7 +99,7 @@ export function Navigation() {
             <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center", enabled && "brand-icon-motion")}>
               <img src="/weather-icons-59-svgrepo-com.svg" alt="" width={26} height={26} decoding="async" className="dark:invert" />
             </span>
-            <span className="truncate whitespace-nowrap text-[15px] font-semibold tracking-tight text-foreground sm:text-[17px]">
+            <span className="text-[15px] font-semibold leading-snug tracking-tight text-foreground sm:text-[17px]">
               {language === "en" ? (
                 "Shiyang Zhou"
               ) : (
@@ -127,7 +127,7 @@ export function Navigation() {
               </Link>
             ))}
           </nav>
-          <div className="flex items-center justify-end gap-2 sm:gap-2.5">
+          <div className="ml-auto flex items-center justify-end gap-2 sm:gap-2.5">
             <ThemeToggle />
             <LanguageSwitcher />
             <button

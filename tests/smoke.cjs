@@ -1956,6 +1956,146 @@ async function main() {
     pass('mobile /blogs FilterChip active underline aligns flush to bottom baseline with 44px touch target')
     await touchContext.close()
 
+    const narrowContext = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true })
+    const narrowPage = await newPage(narrowContext)
+    collectBrowserErrors(narrowPage, errors)
+    await narrowPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    const narrowLang = languageControls(narrowPage)
+    const wcagTextSpacingCss = `
+      * {
+        line-height: 1.5 !important;
+        letter-spacing: 0.12em !important;
+        word-spacing: 0.16em !important;
+      }
+      p {
+        margin-bottom: 2em !important;
+      }
+    `
+    for (const spacingMode of ['normal', 'wcag-1.4.12']) {
+      if (spacingMode === 'wcag-1.4.12') {
+        await narrowPage.addStyleTag({ content: wcagTextSpacingCss })
+      }
+      for (const language of ['en', 'zh']) {
+        await narrowLang[language].click()
+        await expect(narrowPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+        await narrowPage.evaluate(() => document.fonts.ready)
+        const label = `320x568 ${language} (${spacingMode})`
+        await assertNoNewMobileOverflow(narrowPage, `/ (${label})`)
+
+        const brandSpan = narrowPage.locator('header > div > a > span').nth(1)
+        const brandMetrics = await brandSpan.evaluate((el) => {
+          const rect = el.getBoundingClientRect()
+          const headerRect = el.closest('header').getBoundingClientRect()
+          return {
+            text: el.innerText.trim(),
+            clientWidth: el.clientWidth,
+            scrollWidth: el.scrollWidth,
+            clientHeight: el.clientHeight,
+            scrollHeight: el.scrollHeight,
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom,
+            headerBottom: headerRect.bottom,
+            viewportWidth: window.innerWidth,
+          }
+        })
+        assert.equal(
+          brandMetrics.text,
+          language === 'en' ? 'Shiyang Zhou' : '周世扬',
+          `${label}: unexpected brand text ${JSON.stringify(brandMetrics)}`,
+        )
+        assert.ok(
+          brandMetrics.scrollWidth <= brandMetrics.clientWidth + 1,
+          `${label}: brand label horizontally clipped ${JSON.stringify(brandMetrics)}`,
+        )
+        assert.ok(
+          brandMetrics.scrollHeight <= brandMetrics.clientHeight + 1,
+          `${label}: brand label vertically clipped ${JSON.stringify(brandMetrics)}`,
+        )
+        assert.ok(
+          brandMetrics.left >= 0 && brandMetrics.right <= brandMetrics.viewportWidth + 1,
+          `${label}: brand label overflows viewport ${JSON.stringify(brandMetrics)}`,
+        )
+
+        const menuButtonName = language === 'en' ? 'Open menu' : '打开菜单'
+        const themeButtonName = language === 'en' ? 'Toggle color theme' : '切换明暗主题'
+        const controlBounds = []
+        for (const [name, locator] of [
+          ['Brand', narrowPage.locator('header > div > a')],
+          [themeButtonName, narrowPage.getByRole('button', { name: themeButtonName, exact: true })],
+          ['EN', narrowLang.en],
+          ['中文', narrowLang.zh],
+          [menuButtonName, narrowPage.getByRole('button', { name: menuButtonName, exact: true })],
+        ]) {
+          const bounds = await locator.boundingBox()
+          assert.ok(
+            bounds && bounds.width >= 44 && bounds.height >= 44,
+            `${label} ${name}: 44px touch target ${JSON.stringify(bounds)}`,
+          )
+          controlBounds.push({ name, bounds })
+        }
+        for (let i = 0; i < controlBounds.length; i += 1) {
+          for (let j = i + 1; j < controlBounds.length; j += 1) {
+            const a = controlBounds[i].bounds
+            const b = controlBounds[j].bounds
+            const overlapsX = a.x < b.x + b.width - 1 && a.x + a.width > b.x + 1
+            const overlapsY = a.y < b.y + b.height - 1 && a.y + a.height > b.y + 1
+            assert.ok(
+              !(overlapsX && overlapsY),
+              `${label}: header controls overlap (${controlBounds[i].name} vs ${controlBounds[j].name}): ${JSON.stringify({ a, b })}`,
+            )
+          }
+        }
+
+        const openMenuBtn = narrowPage.getByRole('button', { name: menuButtonName, exact: true })
+        await openMenuBtn.click()
+        await expect(narrowPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
+        await expect.poll(() => narrowPage.evaluate(() => document.getElementById('mobile-navigation').getBoundingClientRect().height)).toBeGreaterThan(0)
+        const drawerLayout = await narrowPage.evaluate(() => {
+          const headerBar = document.querySelector('header > div')
+          const drawer = document.getElementById('mobile-navigation')
+          return {
+            headerBarBottom: headerBar.getBoundingClientRect().bottom,
+            drawerTop: drawer.getBoundingClientRect().top,
+            drawerHeight: drawer.getBoundingClientRect().height,
+          }
+        })
+        assert.ok(
+          drawerLayout.drawerTop >= drawerLayout.headerBarBottom - 1 && drawerLayout.drawerHeight > 0,
+          `${label}: mobile drawer overlaps header bar ${JSON.stringify(drawerLayout)}`,
+        )
+        const closeMenuName = language === 'en' ? 'Close menu' : '关闭菜单'
+        await narrowPage.getByRole('button', { name: closeMenuName, exact: true }).click()
+        await expect(narrowPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
+      }
+    }
+
+    await narrowPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+    const scrollOffsetCheck = await narrowPage.evaluate(() => {
+      const header = document.querySelector('header')
+      const main = document.getElementById('main-content')
+      const scrollPaddingTop = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+      window.scrollTo(0, 600)
+      main.scrollIntoView()
+      return {
+        headerHeight: header.getBoundingClientRect().height,
+        headerBottom: header.getBoundingClientRect().bottom,
+        mainTop: main.getBoundingClientRect().top,
+        scrollPaddingTop,
+      }
+    })
+    assert.ok(
+      scrollOffsetCheck.scrollPaddingTop >= scrollOffsetCheck.headerHeight,
+      `320x568 scroll-padding-top should clear sticky header: ${JSON.stringify(scrollOffsetCheck)}`,
+    )
+    assert.ok(
+      scrollOffsetCheck.mainTop >= scrollOffsetCheck.headerBottom - 1,
+      `320x568 #main-content should stay below sticky header bottom edge: ${JSON.stringify(scrollOffsetCheck)}`,
+    )
+    pass('320px narrow mobile header reflows cleanly in EN/ZH with and without WCAG 1.4.12 spacing and clears anchor targets')
+    await narrowContext.close()
+
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })
     await initialThemeContext.addInitScript(() => localStorage.setItem('theme', 'dark'))
     const initialThemePage = await newPage(initialThemeContext)
