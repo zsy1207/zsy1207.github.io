@@ -1732,11 +1732,13 @@ async function main() {
     pass('closing navigation is removed from keyboard order immediately')
 
     await menuButton.click()
-    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.setViewportSize({ width: 768, height: 900 })
+    await expect(page.locator('header nav[aria-label="Main navigation"]')).toBeVisible()
+    await expect(page.locator('button[aria-controls="mobile-navigation"]')).toBeHidden()
     await expect(page.locator('button[aria-controls="mobile-navigation"]')).toHaveAttribute('aria-expanded', 'false')
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
-    pass('desktop breakpoint resets the mobile menu')
+    pass('768px desktop breakpoint exposes top navigation and resets the mobile menu')
 
     await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
@@ -1825,12 +1827,18 @@ async function main() {
       ['EN', touchLang.en],
       ['中文', touchLang.zh],
       ['Open menu', touchPage.getByRole('button', { name: 'Open menu', exact: true })],
+      ['Hero Resume link', touchPage.locator('main a[href="/resume"]')],
+      ['Hero Publications link', touchPage.locator('main a[href="/publications"]')],
+      ['Hero Projects link', touchPage.locator('main a[href="/projects"]')],
     ]) {
       const bounds = await locator.boundingBox()
       assert.ok(bounds && bounds.width >= 44 && bounds.height >= 44, `${name}: 44px touch target ${JSON.stringify(bounds)}`)
     }
     await assertNoNewMobileOverflow(touchPage, '/ (touch)')
-    pass('mobile header controls provide at least 44px touch targets')
+    await touchPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+    const resumePubsBounds = await touchPage.locator('main a[href="/publications"]').boundingBox()
+    assert.ok(resumePubsBounds && resumePubsBounds.height >= 44, `Resume publications link: 44px touch target ${JSON.stringify(resumePubsBounds)}`)
+    pass('mobile header controls and new internal action links provide at least 44px touch targets')
     await touchContext.close()
 
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })
@@ -1879,6 +1887,61 @@ async function main() {
     assert.equal(await download.failure(), null)
     assert.deepEqual(resume404s, [], 'clicking resume download should emit zero 404 responses')
     pass('resume page emits zero 404s and triggers native PDF download')
+
+    // Verify Selected Publications section on /resume (EN & ZH) and link to /publications
+    const resumeSections = resumePage.locator('main section > h2')
+    const sectionHeadings = await resumeSections.allInnerTexts()
+    const researchIdx = sectionHeadings.indexOf('Research Experience')
+    const pubsIdx = sectionHeadings.indexOf('Selected Publications')
+    assert.ok(researchIdx >= 0 && pubsIdx === researchIdx + 1, `Selected Publications should follow Research Experience: ${JSON.stringify(sectionHeadings)}`)
+    const selectedPubSection = resumePage.locator('main section').nth(pubsIdx)
+    const selectedPubItems = selectedPubSection.locator('ol > li')
+    assert.equal(await selectedPubItems.count(), 3, 'resume Selected Publications should render all three 2026 papers')
+    const selectedPubText = await selectedPubSection.innerText()
+    assert.ok(selectedPubText.includes('10.1007/s00376-026-6125-2'), 'resume includes 2026 AAS paper')
+    assert.ok(selectedPubText.includes('10.1016/j.atmosres.2026.108949'), 'resume includes 2026 Atmospheric Research paper')
+    assert.ok(selectedPubText.includes('10.3390/atmos17050486'), 'resume includes 2026 Atmosphere paper')
+
+    const resumeLang = languageControls(resumePage)
+    await resumeLang.zh.click()
+    await expect(selectedPubSection.locator('h2')).toHaveText('代表性论文')
+    await expect(selectedPubSection.locator('a[href="/publications"]')).toContainText('查看全部出版物')
+    for (let i = 0; i < 3; i += 1) {
+      await expect(selectedPubItems.nth(i).locator('> span').nth(1)).toHaveAttribute('lang', 'en')
+    }
+    await resumeLang.en.click()
+    await expect(selectedPubSection.locator('h2')).toHaveText('Selected Publications')
+    await selectedPubSection.locator('a[href="/publications"]').click()
+    await resumePage.waitForURL('**/publications')
+    pass('resume page renders Selected Publications (3 papers, bilingual) and links to /publications')
+
+    // Verify hero action links across 390px, 768px, and 1280px viewports (EN & ZH)
+    for (const width of [390, 768, 1280]) {
+      await resumePage.setViewportSize({ width, height: 900 })
+      await resumePage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+      for (const href of ['/resume', '/publications', '/projects']) {
+        await expect(resumePage.locator(`main a[href="${href}"]`)).toBeVisible()
+      }
+      if (width >= 768) {
+        await expect(resumePage.locator('header nav[aria-label="Main navigation"]')).toBeVisible()
+      }
+      assert.ok(
+        await resumePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+        `/ at ${width}px should not overflow horizontally`,
+      )
+    }
+    await resumeLang.zh.click()
+    await expect(resumePage.locator('main a[href="/resume"]')).toContainText('简历')
+    await expect(resumePage.locator('main a[href="/publications"]')).toContainText('出版物')
+    await expect(resumePage.locator('main a[href="/projects"]')).toContainText('项目')
+    await resumePage.setViewportSize({ width: 768, height: 900 })
+    assert.ok(
+      await resumePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+      '/ (zh) at 768px should not overflow horizontally',
+    )
+    await resumeLang.en.click()
+    await expect(resumePage.locator('main a[href="/resume"]')).toContainText('Resume')
+    pass('home page renders bilingual hero action links across 390px, 768px, and 1280px viewports')
     await resumeContext.close()
 
     const missing = await page.goto(`${baseURL}/blogs/does-not-exist`, { waitUntil: 'networkidle' })
