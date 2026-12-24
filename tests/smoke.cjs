@@ -1732,7 +1732,6 @@ async function main() {
     await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     pass('theme toggle exposes static localized dark theme label with aria-pressed state')
 
-    const countLabel = /^(?:\d+\s+(?:projects?|posts?)(?:\s+found)?|(?:找到\s*)?\d+\s*(?:个项目|篇文章))$/i
     for (const route of ['/blogs', '/projects']) {
       await page.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
       const main = page.locator('main')
@@ -1746,8 +1745,20 @@ async function main() {
         await expect(main.locator('input[type="search"], [role="searchbox"]')).toHaveCount(0)
         assert.deepEqual(await linkOrder(), originalOrder, `${route}: list order in ${language}`)
         if (route === '/projects') {
-          await expect(main.getByText(countLabel)).toHaveCount(0)
           await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
+          const sections = main.locator('#projects-results > section')
+          await expect(sections).toHaveCount(2)
+          const authoredSection = sections.nth(0)
+          const contributionsSection = sections.nth(1)
+          await expect(authoredSection.getByRole('heading', { level: 2 }))
+            .toHaveText(language === 'en' ? 'Authored Projects' : '自主项目')
+          await expect(authoredSection).toContainText(language === 'en' ? '4 projects' : '4 个项目')
+          await expect(authoredSection.getByRole('heading', { level: 3 })).toHaveText([
+            'OpenLBM',
+            'atmospheric-science-research',
+            't3code-tray-patch',
+            'FudanGraduateTeachingEvaluation',
+          ])
           const openLBM = links.first()
           await expect(openLBM.getByRole('heading', { name: 'OpenLBM', exact: true })).toBeVisible()
           await expect(openLBM).toHaveAttribute('href', 'https://github.com/zsy1207/OpenLBM')
@@ -1758,8 +1769,28 @@ async function main() {
           await expect(openLBM).toContainText(language === 'en' ? 'dry linear baroclinic model' : '干线性斜压模式')
           await expect(openLBM).toContainText(language === 'en' ? 'Atmospheric Model' : '大气模式')
           await expect(openLBM).toContainText(language === 'en' ? 'View on GitHub' : '查看 GitHub')
-          await expect(links.filter({ has: page.getByRole('heading', { name: 'Graph Weather' }) }))
-            .toContainText(language === 'en' ? 'Contributor' : '贡献者')
+          await expect(contributionsSection.getByRole('heading', { level: 2 }))
+            .toHaveText(language === 'en' ? 'Open-Source Contributions' : '开源贡献')
+          await expect(contributionsSection).toContainText(language === 'en' ? '6 projects' : '6 个项目')
+          const contributionItems = contributionsSection.locator('ul > li')
+          await expect(contributionItems).toHaveCount(6)
+          for (let i = 0; i < 6; i += 1) {
+            const entry = contributionItems.nth(i)
+            await expect(entry).toContainText(language === 'en' ? 'Contribution:' : '贡献：')
+            await expect(entry).toContainText(language === 'en' ? 'Upstream PRs:' : '上游 PR：')
+            await expect(entry).not.toContainText(language === 'en' ? 'Contributor' : '贡献者')
+            const entryLinks = entry.locator('a')
+            assert.ok((await entryLinks.count()) >= 2, `contribution item ${i} should link both repo and upstream PR(s)`)
+          }
+          await expect(
+            contributionsSection.locator('a[href="https://github.com/openclimatefix/graph_weather/pull/260"]'),
+          ).toContainText(language === 'en' ? '(open)' : '(审核中)')
+          await expect(
+            contributionsSection.locator('a[href="https://github.com/sunmoumou1/PlaSiC/pull/11"]'),
+          ).toContainText(language === 'en' ? '(open)' : '(审核中)')
+          await expect(
+            contributionsSection.locator('a[href="https://github.com/sunmoumou1/PlaSiC/pull/6"]'),
+          ).toContainText(language === 'en' ? '(closed)' : '(未合并)')
         } else {
           await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
           await expect(main.getByText(language === 'en' ? '1 post' : '1 篇文章', { exact: true })).toBeVisible()
@@ -1769,7 +1800,7 @@ async function main() {
       await expect(page.locator('html')).toHaveAttribute('lang', 'en')
       pass(
         route === '/projects'
-          ? `${route} keeps its bilingual entries without search or result counts`
+          ? '/projects groups authored projects above open-source contributions with bilingual counts and contribution notes'
           : `${route} hides redundant tag filters and displays localized post count summary`,
       )
     }
