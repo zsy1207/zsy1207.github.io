@@ -27,8 +27,9 @@ export function NotFoundPage() {
       <Button
         asChild
         variant="outline"
-        size="sm"
-        className="group mt-8 gap-2 rounded-lg px-4 text-sm font-medium"
+        size="compactWide"
+        radius="lg"
+        className="group mt-8 gap-2"
       >
         <Link href="/">
           <ArrowLeft

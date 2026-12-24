@@ -17,8 +17,9 @@ export function ResumePage() {
         <Button
           asChild
           variant="outline"
-          size="sm"
-          className="group gap-2 rounded-lg px-3.5 text-sm font-medium"
+          size="compact"
+          radius="lg"
+          className="group gap-2"
         >
           <a href="/周世扬_复旦大学_简历.pdf" download>
             <Download

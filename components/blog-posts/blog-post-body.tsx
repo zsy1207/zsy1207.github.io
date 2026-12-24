@@ -3,8 +3,10 @@ import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { CodeBlock } from "@/components/blog-posts/code-block"
 import { ScrollableTable } from "@/components/blog-posts/scrollable-table"
-import { getPublicImageDimensions } from "@/lib/image-dimensions"
+import { getPublicImageDimensions, getPublicResponsiveSrcSet } from "@/lib/image-dimensions"
 import { cn } from "@/lib/utils"
+
+export const BLOG_POST_IMAGE_SIZES = "(max-width: 768px) calc(100vw - 54px), 690px"
 
 function normalizeCodeBlock(content: string) {
   const lines = content.replace(/\n$/, "").split("\n")
@@ -23,6 +25,8 @@ function extractText(node: ReactNode): string {
 }
 
 export function BlogPostBody({ markdown }: { markdown: string }) {
+  let imageIndex = 0
+
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
@@ -71,13 +75,19 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
           </p>
         ),
         img: ({ src, alt }) => {
+          const isLeadImage = imageIndex++ === 0
           const resolvedSrc = typeof src === "string" ? src : ""
           const dimensions = getPublicImageDimensions(resolvedSrc)
+          const srcSet = getPublicResponsiveSrcSet(resolvedSrc)
           return (
             <img
               src={resolvedSrc}
+              srcSet={srcSet}
+              sizes={srcSet ? BLOG_POST_IMAGE_SIZES : undefined}
               width={dimensions?.width}
               height={dimensions?.height}
+              fetchPriority={isLeadImage ? "high" : undefined}
+              loading={isLeadImage ? undefined : "lazy"}
               decoding="async"
               alt={alt ?? ""}
               className="mt-6 h-auto w-full rounded-xl border border-border/75 bg-card object-cover p-1.5 shadow-[0_8px_24px_-14px_hsl(var(--foreground)/0.12)]"
