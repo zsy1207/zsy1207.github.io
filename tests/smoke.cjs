@@ -2864,6 +2864,26 @@ async function main() {
     }
     pass('print media stylesheet renders white ink-on-paper surfaces, hides chrome, shows localized resume identity header, and enforces break guards in light and dark modes')
 
+    for (const colorScheme of ['light', 'dark']) {
+      const blogImageContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
+      const blogImagePage = await newPage(blogImageContext)
+      collectBrowserErrors(blogImagePage, errors)
+      await blogImagePage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      await expect(blogImagePage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
+      const articleImg = blogImagePage.locator('article img').first()
+      await expect(articleImg).toBeVisible()
+      const computedFilter = await articleImg.evaluate((el) => getComputedStyle(el).filter)
+      if (colorScheme === 'dark') {
+        assert.notEqual(computedFilter, 'none', '/blogs/codex-remote-guide (dark): article image must apply CSS filter')
+        assert.match(computedFilter, /brightness\(0\.9\)/, `/blogs/codex-remote-guide (dark): expected brightness(0.9) filter, got ${computedFilter}`)
+        assert.match(computedFilter, /contrast\(1\.03\)/, `/blogs/codex-remote-guide (dark): expected contrast(1.03) filter, got ${computedFilter}`)
+      } else {
+        assert.equal(computedFilter, 'none', `/blogs/codex-remote-guide (light): expected filter: none, got ${computedFilter}`)
+      }
+      await blogImageContext.close()
+    }
+    pass('blog article images compute dark-mode brightness/contrast filter and filter: none in light mode')
+
     // WCAG 2.2 SC 1.4.4 Resize Text: verify ThemeToggle and LanguageSwitcher proportional geometry at 100% and 200% text-only zoom
     for (const { colorScheme, forcedColors } of [
       { colorScheme: 'light', forcedColors: 'none' },
