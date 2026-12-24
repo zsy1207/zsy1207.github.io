@@ -171,7 +171,10 @@ function PublicationItem({
           {publication.citation}
         </ContentLanguageBoundary>
         <div
-          className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2"
+          className={cn(
+            "mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 print:mt-1",
+            !publication.doiUrl && "print:hidden",
+          )}
           data-publication-actions=""
         >
           {publication.doiUrl && (
@@ -181,10 +184,13 @@ function PublicationItem({
               rel="noopener noreferrer"
               lang={uiLangTag}
               aria-label={language === "en" ? `Open DOI for [${number}]` : `打开 [${number}] 的 DOI`}
-              className="focus-ring inline-flex min-h-8 items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-accent-ink [@media(pointer:coarse)]:min-h-10"
+              className="focus-ring inline-flex min-h-8 items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-accent-ink [@media(pointer:coarse)]:min-h-10 print:min-h-0 print:gap-0 print:font-normal print:no-underline"
             >
-              <span>DOI</span>
-              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span className="print:hidden" data-publication-screen-doi="">DOI</span>
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0 print:hidden" strokeWidth={1.75} aria-hidden="true" />
+              <span className="hidden break-all print:inline" data-publication-print-doi="">
+                {publication.doiUrl}
+              </span>
             </a>
           )}
           <button
@@ -195,7 +201,7 @@ function PublicationItem({
             aria-label={language === "en" ? `Copy citation for [${number}]` : `复制 [${number}] 的引用`}
             onClick={() => handleCopy("citation", publication.plainCitation)}
             className={cn(
-              "focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-sm text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-10",
+              "focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-sm text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-10 print:hidden",
               citationFeedback === "copied"
                 ? "text-accent-ink"
                 : citationFeedback === "error"
@@ -228,7 +234,7 @@ function PublicationItem({
             aria-label={language === "en" ? `Copy BibTeX for [${number}]` : `复制 [${number}] 的 BibTeX`}
             onClick={() => handleCopy("bibtex", publication.bibtex)}
             className={cn(
-              "focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-sm text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-10",
+              "focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-sm text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-10 print:hidden",
               bibtexFeedback === "copied"
                 ? "text-accent-ink"
                 : bibtexFeedback === "error"

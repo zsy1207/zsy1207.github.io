@@ -3003,6 +3003,11 @@ async function main() {
       await expect(firstDoiLink).toHaveCount(1)
       await expect(firstDoiLink).toHaveAttribute('target', '_blank')
       await expect(firstDoiLink).toHaveAttribute('rel', 'noopener noreferrer')
+      assert.equal(
+        await firstDoiLink.locator('[data-publication-print-doi]').evaluate((el) => getComputedStyle(el).display),
+        'none',
+        `${colorScheme} screen /publications hides print-only full DOI text`,
+      )
 
       const copyCitationBtn = firstPubRow.locator('button[data-publication-copy="citation"]')
       const copyBibtexBtn = firstPubRow.locator('button[data-publication-copy="bibtex"]')
@@ -3012,6 +3017,7 @@ async function main() {
       await expect(copyCitationBtn).toContainText('Copied')
       await expect(pubStatus).toHaveText('Citation copied to clipboard')
       const copiedCitation = await harmonyPage.evaluate(() => window.__copiedValues.at(-1))
+      assert.ok(copiedCitation.includes('43(11), 2484–2499'), `${colorScheme} Copy citation includes official volume/issue/pages`)
       assert.ok(copiedCitation.includes('https://doi.org/10.1007/s00376-026-6125-2'), `${colorScheme} Copy citation copies full citation with DOI`)
 
       await copyBibtexBtn.click()
@@ -3019,6 +3025,10 @@ async function main() {
       await expect(pubStatus).toHaveText('BibTeX copied to clipboard')
       const copiedBibtex = await harmonyPage.evaluate(() => window.__copiedValues.at(-1))
       assert.match(copiedBibtex, /^@article\{/, `${colorScheme} Copy BibTeX copies valid BibTeX entry`)
+      assert.ok(copiedBibtex.includes('volume = {43}'), `${colorScheme} Copy BibTeX includes official volume`)
+      assert.ok(copiedBibtex.includes('number = {11}'), `${colorScheme} Copy BibTeX includes official issue number`)
+      assert.ok(copiedBibtex.includes('pages = {2484--2499}'), `${colorScheme} Copy BibTeX includes official page range`)
+      assert.ok(copiedBibtex.includes('{China}') && copiedBibtex.includes('{India}'), `${colorScheme} Copy BibTeX preserves proper-noun capitalization`)
 
       // Switch to Chinese and verify localized publication action labels, copied feedback, and footer email label.
       await languageControls(harmonyPage).zh.click()
@@ -3194,6 +3204,24 @@ async function main() {
       await printPage.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
       const pubPrintMetrics = await printPage.evaluate(() => {
         const bodyStyle = getComputedStyle(document.body)
+        const copyButtonDisplays = Array.from(document.querySelectorAll('main button[data-publication-copy]')).map(
+          (el) => getComputedStyle(el).display,
+        )
+        const doiEntries = Array.from(document.querySelectorAll('main [data-publication-actions] a[href^="https://doi.org/"]')).map(
+          (anchor) => {
+            const screenLabel = anchor.querySelector('[data-publication-screen-doi]')
+            const icon = anchor.querySelector('svg')
+            const printDoi = anchor.querySelector('[data-publication-print-doi]')
+            return {
+              href: anchor.getAttribute('href'),
+              screenLabelDisplay: screenLabel ? getComputedStyle(screenLabel).display : null,
+              iconDisplay: icon ? getComputedStyle(icon).display : null,
+              printDoiDisplay: printDoi ? getComputedStyle(printDoi).display : null,
+              printDoiText: printDoi ? printDoi.textContent.trim() : '',
+              visibleText: anchor.innerText.trim(),
+            }
+          },
+        )
         return {
           bodyBg: bodyStyle.backgroundColor,
           bodyColor: bodyStyle.color,
@@ -3201,6 +3229,8 @@ async function main() {
           headerDisplay: getComputedStyle(document.querySelector('header')).display,
           footerDisplay: getComputedStyle(document.querySelector('footer')).display,
           items: Array.from(document.querySelectorAll('main ol > li')).map((el) => getComputedStyle(el).breakInside),
+          copyButtonDisplays,
+          doiEntries,
         }
       })
       assert.equal(pubPrintMetrics.bodyBg, 'rgb(255, 255, 255)', `print /publications (${theme}): white background`)
@@ -3210,6 +3240,19 @@ async function main() {
       assert.equal(pubPrintMetrics.footerDisplay, 'none', `print /publications (${theme}): footer hidden`)
       assert.ok(pubPrintMetrics.items.length >= 1, `print /publications (${theme}): expected publication items`)
       assert.ok(pubPrintMetrics.items.every((v) => v === 'avoid'), `print /publications (${theme}): publication items must use break-inside: avoid`)
+      assert.ok(pubPrintMetrics.copyButtonDisplays.length >= 2, `print /publications (${theme}): expected copy buttons`)
+      assert.ok(
+        pubPrintMetrics.copyButtonDisplays.every((display) => display === 'none'),
+        `print /publications (${theme}): copy buttons must be hidden in print`,
+      )
+      assert.equal(pubPrintMetrics.doiEntries.length, 3, `print /publications (${theme}): expected 3 DOI links`)
+      for (const entry of pubPrintMetrics.doiEntries) {
+        assert.equal(entry.screenLabelDisplay, 'none', `print /publications (${theme}): screen-only "DOI" label hidden`)
+        assert.equal(entry.iconDisplay, 'none', `print /publications (${theme}): external arrow icon hidden in print`)
+        assert.notEqual(entry.printDoiDisplay, 'none', `print /publications (${theme}): readable DOI URL visible in print`)
+        assert.equal(entry.printDoiText, entry.href, `print /publications (${theme}): printed DOI text matches href`)
+        assert.equal(entry.visibleText, entry.href, `print /publications (${theme}): visible printed anchor text is full DOI URL`)
+      }
 
       await printPage.goto(`${baseURL}/news`, { waitUntil: 'networkidle' })
       const newsItems = await printPage.evaluate(() =>
