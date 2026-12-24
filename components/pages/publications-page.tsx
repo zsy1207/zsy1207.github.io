@@ -31,7 +31,7 @@ export function PublicationsPage() {
         const offset = PUBLICATION_GROUPS.slice(0, groupIndex).reduce((count, earlier) => count + earlier.publications.length, 0)
         return (
           <section key={group.year} className="border-t border-border/75 py-8 sm:py-9">
-            <div className="flex items-baseline justify-between gap-4">
+            <div className="flex break-after-avoid items-baseline justify-between gap-4">
               <h2 className="text-lg font-semibold tabular-nums tracking-tight text-foreground">{group.year}</h2>
               <span className="text-sm tabular-nums text-muted-foreground">
                 {language === "en"
@@ -159,7 +159,7 @@ function PublicationItem({
           : "复制 BibTeX 失败"
 
   return (
-    <li className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-1 py-5 text-base prose-leading text-foreground/[0.82] [overflow-wrap:anywhere] [&_strong]:font-semibold [&_strong]:text-foreground">
+    <li className="grid break-inside-avoid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-1 py-5 text-base prose-leading text-foreground/[0.82] [overflow-wrap:anywhere] [&_strong]:font-semibold [&_strong]:text-foreground">
       <span
         aria-hidden="true"
         className="pt-[0.15rem] text-sm font-medium tabular-nums text-muted-foreground"
@@ -167,7 +167,7 @@ function PublicationItem({
         [{number}]
       </span>
       <div className="min-w-0">
-        <ContentLanguageBoundary as="p" contentLanguage={publication.language}>
+        <ContentLanguageBoundary as="p" contentLanguage={publication.language} className="prose-leading">
           {publication.citation}
         </ContentLanguageBoundary>
         <div
