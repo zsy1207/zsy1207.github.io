@@ -77,7 +77,7 @@ export function BlogPostPage({
             <button
               type="button"
               onClick={() => setLanguage(contentLanguage)}
-              className="focus-ring inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-control-border bg-card px-3 text-sm font-medium text-foreground shadow-[0_1px_2px_hsl(var(--foreground)/0.04)] transition-[background-color,border-color,color] duration-150 ease-out hover:border-foreground/60 hover:bg-secondary/70 active:bg-secondary motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11"
+              className="focus-ring inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-control-border bg-card px-3 text-sm font-medium text-foreground shadow-control-subtle transition-[background-color,border-color,color] duration-150 ease-out hover:border-foreground/60 hover:bg-secondary/70 active:bg-secondary motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11"
             >
               {contentLanguage === "zh" ? "Switch site to Chinese" : "切换为英文界面"}
             </button>
