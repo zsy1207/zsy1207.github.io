@@ -251,6 +251,39 @@ function assertExportedOflNotice(rootDir) {
   console.log('PASS exported site includes verified upstream Adobe 2014-2021 SIL OFL 1.1 notice at out/fonts/OFL-Noto-Sans-SC.txt')
 }
 
+function assertLegacyResearchLandingPage(rootDir) {
+  const researchHtmlPath = path.join(rootDir, 'out', 'research.html')
+  const resumeHtmlPath = path.join(rootDir, 'out', 'resume.html')
+  assert.ok(fs.existsSync(researchHtmlPath), `expected static-export landing page at ${researchHtmlPath}`)
+  assert.ok(fs.existsSync(resumeHtmlPath), `expected static-export resume page at ${resumeHtmlPath}`)
+
+  const researchHtml = fs.readFileSync(researchHtmlPath, 'utf8')
+  const resumeHtml = fs.readFileSync(resumeHtmlPath, 'utf8')
+
+  assert.doesNotMatch(researchHtml, /To be updated\.|待更新/, 'out/research.html must not contain legacy placeholder copy')
+  assert.match(
+    researchHtml,
+    /href="\/resume#research"/,
+    'out/research.html must link to /resume#research',
+  )
+  assert.match(
+    researchHtml,
+    /<link[^>]+rel="canonical"[^>]+href="[^"]*\/resume"|<link[^>]+href="[^"]*\/resume"[^>]+rel="canonical"/,
+    'out/research.html must declare canonical URL pointing to /resume',
+  )
+  assert.match(
+    researchHtml,
+    /<meta[^>]+name="robots"[^>]+content="noindex,\s*follow"|<meta[^>]+content="noindex,\s*follow"[^>]+name="robots"/,
+    'out/research.html must set robots meta to noindex, follow',
+  )
+  assert.match(
+    resumeHtml,
+    /<section[^>]+id="research"/,
+    'out/resume.html must expose the #research section destination anchor',
+  )
+  console.log('PASS static export retains /research landing page linking to /resume#research with canonical=/resume and noindex, follow')
+}
+
 try {
   const { rootDir, jsFiles } = loadClientChunkFiles()
   assertClientChunksExcludeArticleMarkdown(rootDir, jsFiles)
@@ -258,6 +291,7 @@ try {
   const builtFonts = assertCssAndNotoFontBudget(rootDir)
   assertCjkSubsetAndFallbackCmap(rootDir, builtFonts)
   assertExportedOflNotice(rootDir)
+  assertLegacyResearchLandingPage(rootDir)
 } catch (error) {
   if (process.env.GITHUB_ACTIONS === 'true') {
     const message = error.message

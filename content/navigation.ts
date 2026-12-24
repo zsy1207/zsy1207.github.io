@@ -15,3 +15,6 @@ export const NAV_ITEMS: NavItem[] = [
   { title: { en: "Timeline", zh: "时间线" }, href: "/news" },
 ]
 
+/** Canonical, indexable static routes for navigation and sitemap generation (excludes non-canonical landing routes like /research). */
+export const CANONICAL_STATIC_ROUTES: readonly string[] = NAV_ITEMS.map((item) => item.href)
+

@@ -22,6 +22,7 @@ test("resolves the localized site name for the home route", () => {
 test("resolves localized titles for all static routes", () => {
   const cases: [string, string, string][] = [
     ["/resume", "Resume · Shiyang (Zephyr) Zhou", "简历 · 周世扬"],
+    ["/research", "Research · Shiyang (Zephyr) Zhou", "研究 · 周世扬"],
     ["/publications", "Publications · Shiyang (Zephyr) Zhou", "出版物 · 周世扬"],
     ["/blogs", "Blogs · Shiyang (Zephyr) Zhou", "博客 · 周世扬"],
     ["/projects", "Projects · Shiyang (Zephyr) Zhou", "项目 · 周世扬"],
@@ -65,7 +66,6 @@ test("falls back to the localized not-found title for unknown, missing, or empty
     undefined,
     "",
     "/unknown",
-    "/research",
     "/blogs/does-not-exist",
     "/blogs/codex-remote-guide/extra",
     "/blogs/%E0%A4%A",

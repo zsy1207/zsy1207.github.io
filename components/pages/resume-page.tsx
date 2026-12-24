@@ -36,7 +36,7 @@ export function ResumePage() {
           {EDUCATION.map((entry) => <ResumeEntry key={entry.title.en} entry={entry} language={language} />)}
         </Section>
 
-        <Section label={RESUME_COPY.researchTitle[language]} className="space-y-7">
+        <Section id="research" label={RESUME_COPY.researchTitle[language]} className="space-y-7">
           {RESEARCH.map((entry) => <ResumeEntry key={entry.title.en} entry={entry} language={language} />)}
         </Section>
 

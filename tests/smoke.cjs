@@ -13,7 +13,7 @@ assert.ok(Number.isFinite(cpuThrottle) && cpuThrottle >= 1, 'SMOKE_CPU_THROTTLE 
 
 const baseURL = process.env.HOMEPAGE_TEST_URL || 'http://127.0.0.1:3000'
 const routes = [
-  '/', '/resume', '/publications', '/blogs',
+  '/', '/resume', '/research', '/publications', '/blogs',
   '/blogs/codex-remote-guide', '/projects', '/news',
 ]
 const passed = []
@@ -1703,6 +1703,21 @@ async function main() {
     await page.waitForURL('**/resume')
     await expect(page.getByRole('button', { name: 'Open menu', exact: true })).toHaveCount(1)
     pass('mobile menu closes after navigation')
+
+    const researchResponse = await page.goto(`${baseURL}/research`, { waitUntil: 'networkidle' })
+    assert.equal(researchResponse.status(), 200, '/research: response status')
+    await expect(page).toHaveTitle('Research · Shiyang (Zephyr) Zhou')
+    const researchText = await page.locator('main').innerText()
+    assert.doesNotMatch(researchText, /To be updated\.|待更新/, '/research must not render placeholder copy')
+    await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute('href', /\/resume$/)
+    await expect(page.locator('head meta[name="robots"]')).toHaveAttribute('content', /noindex,\s*follow/)
+    const resumeResearchLink = page.locator('main a[href="/resume#research"]')
+    await expect(resumeResearchLink).toHaveCount(1)
+    await resumeResearchLink.click()
+    await page.waitForURL('**/resume#research')
+    await expect(page.locator('section#research')).toBeVisible()
+    await expect(page.locator('section#research h2')).toBeInViewport()
+    pass('legacy /research landing page resolves without 404 and navigates to /resume#research')
 
     await menuButton.click()
     await page.locator('main h1').click()

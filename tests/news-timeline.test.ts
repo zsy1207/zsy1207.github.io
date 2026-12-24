@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { NEWS_ITEMS } from "../content/academic"
-import { NAV_ITEMS } from "../content/navigation"
+import { CANONICAL_STATIC_ROUTES, NAV_ITEMS } from "../content/navigation"
 import { formatDate } from "../lib/format-date"
 
 function normalizeText(text: string): string {
@@ -55,4 +55,26 @@ test("formatDate formats both YYYY-MM and YYYY-MM-DD dates in English and Chines
   assert.equal(formatDate("2026-05", "zh"), "2026年5月")
   assert.equal(formatDate("2025-09-01", "en"), "September 1, 2025")
   assert.equal(formatDate("2025-09-01", "zh"), "2025年9月1日")
+})
+
+test("CANONICAL_STATIC_ROUTES matches indexable navigation routes and excludes /research", () => {
+  assert.deepEqual(CANONICAL_STATIC_ROUTES, [
+    "/",
+    "/resume",
+    "/publications",
+    "/blogs",
+    "/projects",
+    "/news",
+  ])
+  assert.equal(
+    CANONICAL_STATIC_ROUTES.includes("/research"),
+    false,
+    "canonical/sitemap route list must exclude legacy /research landing page"
+  )
+})
+
+test("/research route metadata sets canonical to /resume and robots to noindex, follow", async () => {
+  const { metadata } = await import("../app/(routes)/research/page")
+  assert.equal(metadata.alternates?.canonical, "/resume")
+  assert.deepEqual(metadata.robots, { index: false, follow: true })
 })

@@ -12,11 +12,12 @@ const NOT_FOUND_TITLE: LocalizedText = {
   zh: "页面不存在",
 }
 
-const STATIC_ROUTE_TITLES = new Map<string, LocalizedText>(
-  NAV_ITEMS.filter((item) => item.href !== "/").map(
+const STATIC_ROUTE_TITLES = new Map<string, LocalizedText>([
+  ...NAV_ITEMS.filter((item) => item.href !== "/").map(
     (item): [string, LocalizedText] => [item.href, item.title]
-  )
-)
+  ),
+  ["/research", { en: "Research", zh: "研究" }],
+])
 
 const BLOG_POST_TITLES = new Map<string, LocalizedText>(
   BLOG_POST_MANIFEST.map((post): [string, LocalizedText] => [post.slug, post.title])
