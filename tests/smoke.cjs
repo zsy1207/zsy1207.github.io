@@ -1863,26 +1863,59 @@ async function main() {
     const initialLangContext = await browser.newContext({ colorScheme: 'light' })
     await initialLangContext.addInitScript(() => localStorage.setItem('language', 'zh'))
     const initialLangPage = await newPage(initialLangContext)
+    await initialLangPage.clock.install()
     await initialLangPage.route(/\/_next\/.*\.js(?:\?.*)?$/, (route) => route.abort())
-    await initialLangPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    await initialLangPage.goto(`${baseURL}/`, { waitUntil: 'load' })
     await expect(initialLangPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect(initialLangPage.locator('html')).toHaveAttribute('data-lang-pending', '')
     const preHydrationLangState = await initialLangPage.evaluate(() => {
       const rootStyle = getComputedStyle(document.documentElement)
       const langThumb = document.querySelector('.lang-switch-thumb')
+      const main = document.querySelector('main')
       return {
         trackingBody: rootStyle.getPropertyValue('--tracking-body').trim(),
         leadingBody: rootStyle.getPropertyValue('--leading-body').trim(),
         thumbX: langThumb ? new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41 : null,
+        mainVisibility: main ? getComputedStyle(main).visibility : null,
       }
     })
     assert.equal(preHydrationLangState.trackingBody, '0em', `zh-CN tracking token before hydration: ${JSON.stringify(preHydrationLangState)}`)
     assert.equal(preHydrationLangState.leadingBody, '1.84', `zh-CN leading token before hydration: ${JSON.stringify(preHydrationLangState)}`)
     assert.ok(Math.abs(preHydrationLangState.thumbX - 41) < 0.5, `LanguageSwitcher thumb must start on 中文 (x=41) before hydration: ${JSON.stringify(preHydrationLangState)}`)
-    await expect(initialLangPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
-    const failsafeVisibility = await initialLangPage.locator('main').evaluate((el) => getComputedStyle(el).visibility)
-    assert.equal(failsafeVisibility, 'visible', 'failsafe timer must reveal content when client JS does not hydrate')
-    pass('saved Chinese language applies lang, typography tokens, switcher position, and failsafe reveal before hydration')
+    assert.equal(preHydrationLangState.mainVisibility, 'hidden', `body children must be masked while data-lang-pending is active: ${JSON.stringify(preHydrationLangState)}`)
+    pass('saved Chinese language applies lang, typography tokens, switcher position, and paint mask before hydration')
     await initialLangContext.close()
+
+    const blockedLangContext = await browser.newContext({ colorScheme: 'light' })
+    await blockedLangContext.addInitScript(() => localStorage.setItem('language', 'zh'))
+    const blockedLangPage = await newPage(blockedLangContext)
+    await blockedLangPage.route(/\/_next\/.*\.js(?:\?.*)?$/, (route) => route.abort())
+    await blockedLangPage.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' })
+    await blockedLangPage.waitForTimeout(450)
+    await expect(blockedLangPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
+    await expect(blockedLangPage.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(blockedLangPage.locator('main')).toContainText('I am currently pursuing')
+    const blockedFallbackState = await blockedLangPage.evaluate(() => {
+      const rootStyle = getComputedStyle(document.documentElement)
+      const langThumb = document.querySelector('.lang-switch-thumb')
+      const main = document.querySelector('main')
+      return {
+        lang: document.documentElement.lang,
+        hasPending: document.documentElement.hasAttribute('data-lang-pending'),
+        trackingBody: rootStyle.getPropertyValue('--tracking-body').trim(),
+        leadingBody: rootStyle.getPropertyValue('--leading-body').trim(),
+        thumbX: langThumb ? new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41 : null,
+        mainVisibility: main ? getComputedStyle(main).visibility : null,
+      }
+    })
+    assert.equal(blockedFallbackState.lang, 'en', `failsafe fallback must restore html[lang='en'] to match visible English SSR text: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.hasPending, false, `failsafe timer must clear data-lang-pending after 350ms: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.mainVisibility, 'visible', `failsafe timer must reveal content when client JS does not hydrate: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.trackingBody, '-0.011em', `failsafe fallback must restore English tracking token: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.leadingBody, '1.72', `failsafe fallback must restore English leading token: ${JSON.stringify(blockedFallbackState)}`)
+    assert.ok(Math.abs(blockedFallbackState.thumbX) < 0.5, `failsafe fallback must restore LanguageSwitcher thumb to EN (x=0): ${JSON.stringify(blockedFallbackState)}`)
+    pass('blocked client bundles beyond 350ms reveal English SSR content with restored html[lang="en"]')
+    await blockedLangContext.close()
 
     const returningZhDarkContext = await browser.newContext({ colorScheme: 'light' })
     await returningZhDarkContext.addInitScript(() => {

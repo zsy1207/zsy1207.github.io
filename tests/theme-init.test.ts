@@ -22,6 +22,7 @@ function runBootstrap({
     classList: {
       toggle(name: string, enabled: boolean) { classUpdates.push({ name, enabled }) },
     },
+    hasAttribute(name: string) { return attributes.has(name) },
     setAttribute(name: string, value: string) { attributes.set(name, value) },
     removeAttribute(name: string) { attributes.delete(name) },
   }
@@ -50,7 +51,8 @@ function runBootstrap({
   assert.equal(classUpdates[0].name, "dark")
   return {
     dark: classUpdates[0].enabled,
-    lang: documentElement.lang,
+    get lang() { return documentElement.lang },
+    documentElement,
     attributes,
     timers,
   }
@@ -86,13 +88,24 @@ test("unavailable local storage does not break the first paint", () => {
   assert.equal(initialTheme(null, false, true), false)
 })
 
-test("saved zh language sets html[lang='zh-CN'] and transient pre-hydration mask with failsafe reveal", () => {
+test("saved zh language sets html[lang='zh-CN'] and failsafe restores html[lang='en'] if hydration does not complete", () => {
   const result = runBootstrap({ storedLanguage: "zh" })
   assert.equal(result.lang, "zh-CN")
   assert.equal(result.attributes.has("data-lang-pending"), true)
   assert.equal(result.timers.length, 1)
   assert.ok(result.timers[0].delay > 0 && result.timers[0].delay <= 500)
   result.timers[0].fn()
+  assert.equal(result.attributes.has("data-lang-pending"), false)
+  assert.equal(result.lang, "en")
+})
+
+test("failsafe timer leaves html[lang='zh-CN'] intact once hydration clears data-lang-pending", () => {
+  const result = runBootstrap({ storedLanguage: "zh" })
+  assert.equal(result.lang, "zh-CN")
+  assert.equal(result.attributes.has("data-lang-pending"), true)
+  result.documentElement.removeAttribute("data-lang-pending")
+  result.timers[0].fn()
+  assert.equal(result.lang, "zh-CN")
   assert.equal(result.attributes.has("data-lang-pending"), false)
 })
 
