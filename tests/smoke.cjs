@@ -50,7 +50,7 @@ function languageControls(page) {
 }
 
 async function sampleThemeMotion(page) {
-  const control = page.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+  const control = page.getByRole('button', { name: /Dark theme|深色主题/ })
   const previous = await control.getAttribute('aria-pressed')
   const expectedPressed = String(previous !== 'true')
   const target = previous === 'true' ? 24 : 0
@@ -1600,22 +1600,44 @@ async function main() {
     await expect(page).toHaveTitle('Shiyang (Zephyr) Zhou')
     pass('language switches back to English and synchronizes document titles across routes')
 
-    const themeControl = page.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+    const themeControl = page.getByRole('button', { name: /Dark theme|深色主题/ })
     assert.equal(await themeControl.evaluate((control) => control.tagName), 'BUTTON')
     const wasDark = await page.locator('html').evaluate((html) => html.classList.contains('dark'))
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(wasDark))
     await themeControl.click()
     await page.waitForFunction((previous) => document.documentElement.classList.contains('dark') !== previous, wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     await page.reload({ waitUntil: 'networkidle' })
     await expect.poll(() => page.locator('html').evaluate((html) => html.classList.contains('dark'))).toBe(!wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     pass('theme selection survives reload')
     await themeControl.focus()
     await page.keyboard.press('Enter')
     await page.waitForFunction((expected) => document.documentElement.classList.contains('dark') === expected, wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(wasDark))
     await page.keyboard.press('Space')
     await page.waitForFunction((expected) => document.documentElement.classList.contains('dark') === expected, !wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     pass('theme supports Enter and Space')
+    await lang.zh.click()
+    await expect(themeControl).toHaveAttribute('aria-label', '深色主题')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
+    await themeControl.click()
+    await expect(themeControl).toHaveAttribute('aria-label', '深色主题')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(wasDark))
+    await themeControl.click()
+    await expect(themeControl).toHaveAttribute('aria-label', '深色主题')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
+    await lang.en.click()
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
+    pass('theme toggle exposes static localized dark theme label with aria-pressed state')
 
-    const blogCountLabel = /^(?:\d+\s+posts?(?:\s+found)?|(?:找到\s*)?\d+\s*篇文章)$/i
     for (const route of ['/blogs', '/projects']) {
       await page.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
       const main = page.locator('main')
@@ -1628,9 +1650,7 @@ async function main() {
         await expect(page.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
         await expect(main.locator('input[type="search"], [role="searchbox"]')).toHaveCount(0)
         assert.deepEqual(await linkOrder(), originalOrder, `${route}: list order in ${language}`)
-        if (route === '/blogs') {
-          await expect(main.getByText(blogCountLabel)).toHaveCount(0)
-        } else {
+        if (route === '/projects') {
           await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
           const sections = main.locator('#projects-results > section')
           await expect(sections).toHaveCount(2)
@@ -1677,6 +1697,9 @@ async function main() {
           await expect(
             contributionsSection.locator('a[href="https://github.com/sunmoumou1/PlaSiC/pull/6"]'),
           ).toContainText(language === 'en' ? '(closed)' : '(未合并)')
+        } else {
+          await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
+          await expect(main.getByText(language === 'en' ? '1 post' : '1 篇文章', { exact: true })).toBeVisible()
         }
       }
       await lang.en.click()
@@ -1684,18 +1707,34 @@ async function main() {
       pass(
         route === '/projects'
           ? '/projects groups authored projects above open-source contributions with bilingual counts and contribution notes'
-          : `${route} keeps its bilingual entries without search or result counts`,
+          : `${route} hides redundant tag filters and displays localized post count summary`,
       )
     }
 
-    await page.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
-    const blogFilter = page.getByRole('button', { name: 'Experience', exact: true })
-    await blogFilter.focus()
-    await page.keyboard.press('Enter')
-    await expect(blogFilter).toHaveAttribute('aria-pressed', 'true')
-    await page.getByRole('button', { name: 'All', exact: true }).click()
-    await expect(blogFilter).toHaveAttribute('aria-pressed', 'false')
-    pass('blog filters support keyboard selection and reset')
+    await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    const tocNav = page.locator('article nav')
+    await expect(tocNav).toHaveCount(1)
+    await expect(tocNav).toHaveAccessibleName('On this page')
+    const tocList = tocNav.locator('ol')
+    await expect(tocList).toHaveAttribute('lang', 'zh-CN')
+    const tocLinks = tocNav.locator('a[href^="#"]')
+    const tocCount = await tocLinks.count()
+    assert.ok(tocCount >= 11, `/blogs/codex-remote-guide: expected at least 11 TOC links, got ${tocCount}`)
+    const tocHrefs = await tocLinks.evaluateAll((items) => items.map((item) => item.getAttribute('href')))
+    for (const href of tocHrefs) {
+      assert.ok(href && href.startsWith('#'), `TOC link has fragment href: ${href}`)
+      const targetId = href.slice(1)
+      const targetExists = await page.evaluate((id) => {
+        const el = document.getElementById(id)
+        return Boolean(el && el.closest('article') && /^H[2-4]$/.test(el.tagName))
+      }, targetId)
+      assert.equal(targetExists, true, `/blogs/codex-remote-guide: TOC target #${targetId} exists in article`)
+    }
+    await lang.zh.click()
+    await expect(tocNav).toHaveAccessibleName('目录')
+    assert.equal(await tocList.getAttribute('lang'), null)
+    await lang.en.click()
+    pass('blog post renders localized table of contents linked to anchored headings')
 
     await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     await expect(page.locator('article pre[role="region"]')).toHaveCount(0)
@@ -1984,7 +2023,7 @@ async function main() {
     await touchPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
     const touchLang = languageControls(touchPage)
     for (const [name, locator] of [
-      ['Toggle color theme', touchPage.getByRole('button', { name: 'Toggle color theme', exact: true })],
+      ['Dark theme', touchPage.getByRole('button', { name: 'Dark theme', exact: true })],
       ['EN', touchLang.en],
       ['中文', touchLang.zh],
       ['Open menu', touchPage.getByRole('button', { name: 'Open menu', exact: true })],
@@ -1996,31 +2035,39 @@ async function main() {
     pass('mobile header controls provide at least 44px touch targets')
 
     await touchPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
-    const selectedTouchChip = touchPage.locator('main button[aria-pressed="true"]').first()
-    const selectedTouchChipBounds = await selectedTouchChip.boundingBox()
-    assert.ok(
-      selectedTouchChipBounds && selectedTouchChipBounds.height >= 44,
-      `mobile /blogs selected FilterChip: 44px touch target height ${JSON.stringify(selectedTouchChipBounds)}`,
-    )
-    const selectedTouchChipAfter = await selectedTouchChip.evaluate((el) => {
-      const after = getComputedStyle(el, '::after')
-      return {
-        bottom: after.bottom,
-        borderBottomWidth: after.borderBottomWidth,
-      }
-    })
-    assert.equal(
-      selectedTouchChipAfter.bottom,
-      '0px',
-      `mobile /blogs selected FilterChip ::after bottom should be 0px, got ${selectedTouchChipAfter.bottom}`,
-    )
-    assert.equal(
-      selectedTouchChipAfter.borderBottomWidth,
-      '2px',
-      `mobile /blogs selected FilterChip ::after border-bottom-width should be 2px, got ${selectedTouchChipAfter.borderBottomWidth}`,
-    )
-    await assertNoNewMobileOverflow(touchPage, '/blogs (touch)')
-    pass('mobile /blogs FilterChip active underline aligns flush to bottom baseline with 44px touch target')
+    const touchBlogChips = touchPage.locator('main button[aria-pressed]')
+    if (await touchBlogChips.count() > 0) {
+      const selectedTouchChip = touchPage.locator('main button[aria-pressed="true"]').first()
+      const selectedTouchChipBounds = await selectedTouchChip.boundingBox()
+      assert.ok(
+        selectedTouchChipBounds && selectedTouchChipBounds.height >= 44,
+        `mobile /blogs selected FilterChip: 44px touch target height ${JSON.stringify(selectedTouchChipBounds)}`,
+      )
+      const selectedTouchChipAfter = await selectedTouchChip.evaluate((el) => {
+        const after = getComputedStyle(el, '::after')
+        return {
+          bottom: after.bottom,
+          borderBottomWidth: after.borderBottomWidth,
+        }
+      })
+      assert.equal(
+        selectedTouchChipAfter.bottom,
+        '0px',
+        `mobile /blogs selected FilterChip ::after bottom should be 0px, got ${selectedTouchChipAfter.bottom}`,
+      )
+      assert.equal(
+        selectedTouchChipAfter.borderBottomWidth,
+        '2px',
+        `mobile /blogs selected FilterChip ::after border-bottom-width should be 2px, got ${selectedTouchChipAfter.borderBottomWidth}`,
+      )
+      await assertNoNewMobileOverflow(touchPage, '/blogs (touch)')
+      pass('mobile /blogs FilterChip active underline aligns flush to bottom baseline with 44px touch target')
+    } else {
+      await expect(touchBlogChips).toHaveCount(0)
+      await expect(touchPage.locator('main').getByText('1 post', { exact: true })).toBeVisible()
+      await assertNoNewMobileOverflow(touchPage, '/blogs (touch)')
+      pass('mobile /blogs hides redundant tag filters without horizontal overflow')
+    }
     await touchContext.close()
 
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })
@@ -2035,7 +2082,7 @@ async function main() {
     const channels = background.match(/[\d.]+/g).slice(0, 3).map(Number)
     assert.ok(channels.every((channel) => channel < 40), `saved dark theme before hydration: ${background}`)
     const preHydrationThemeToggle = await initialThemePage
-      .getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      .getByRole('button', { name: /Dark theme|深色主题/ })
       .evaluate((button) => {
         const thumb = button.querySelector('[aria-hidden="true"] > span')
         const svgs = thumb ? Array.from(thumb.querySelectorAll('svg')) : []
@@ -2135,14 +2182,14 @@ async function main() {
       await expect(returningZhDarkPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
       const zhLangControls = languageControls(returningZhDarkPage)
       await expect(zhLangControls.zh).toHaveAttribute('aria-pressed', 'true')
-      await expect(returningZhDarkPage.getByRole('button', { name: '切换明暗主题', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await expect(returningZhDarkPage.getByRole('button', { name: '深色主题', exact: true })).toHaveAttribute('aria-pressed', 'true')
       if (checkRoute === '/') {
         assert.equal(await returningZhDarkPage.title(), '周世扬')
       } else {
         assert.match(await returningZhDarkPage.title(), /周世扬$/)
       }
       const mountState = await returningZhDarkPage.evaluate(() => {
-        const themeThumb = document.querySelector('button[aria-label="切换明暗主题"] [aria-hidden="true"] > span')
+        const themeThumb = document.querySelector('button[aria-label="深色主题"] [aria-hidden="true"] > span')
         const langThumb = document.querySelector('.lang-switch-thumb')
         return {
           themeX: themeThumb ? new DOMMatrixReadOnly(getComputedStyle(themeThumb).transform).m41 : null,
@@ -2162,7 +2209,7 @@ async function main() {
     const osSyncPage = await newPage(osSyncContext)
     collectBrowserErrors(osSyncPage, errors)
     await osSyncPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-    const osThemeBtn = osSyncPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+    const osThemeBtn = osSyncPage.getByRole('button', { name: /Dark theme|深色主题/ })
     await expect(osSyncPage.locator('html')).not.toHaveClass(/dark/)
     await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'false')
 
@@ -2255,7 +2302,7 @@ async function main() {
     await blockedLang.zh.click()
     await expect(blockedLang.zh).toHaveAttribute('aria-pressed', 'true')
     await expect(blockedLang.en).toHaveAttribute('aria-pressed', 'false')
-    await blockedPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ }).click()
+    await blockedPage.getByRole('button', { name: /Dark theme|深色主题/ }).click()
     await blockedPage.waitForFunction(() => document.documentElement.classList.contains('dark'))
     pass('language and theme work when browser storage is disabled')
     await blockedStorage.close()
@@ -2285,15 +2332,22 @@ async function main() {
     }
     const firstLang = languageControls(firstTab)
     const secondLang = languageControls(secondTab)
+    const secondTheme = secondTab.getByRole('button', { name: /Dark theme|深色主题/ })
     await firstLang.zh.click()
     await expect(secondLang.zh).toHaveAttribute('aria-pressed', 'true')
     await expect(secondLang.en).toHaveAttribute('aria-pressed', 'false')
-    await firstTab.getByRole('button', { name: /Toggle color theme|切换明暗主题/ }).click()
+    await expect(secondTheme).toHaveAttribute('aria-label', '深色主题')
+    await expect(secondTheme).toHaveAttribute('aria-pressed', 'false')
+    await firstTab.getByRole('button', { name: /Dark theme|深色主题/ }).click()
     await secondTab.waitForFunction(() => document.documentElement.classList.contains('dark'))
+    await expect(secondTheme).toHaveAttribute('aria-label', '深色主题')
+    await expect(secondTheme).toHaveAttribute('aria-pressed', 'true')
     await firstTab.evaluate(() => localStorage.clear())
     await expect(secondLang.en).toHaveAttribute('aria-pressed', 'true')
     await expect(secondLang.zh).toHaveAttribute('aria-pressed', 'false')
     await secondTab.waitForFunction(() => !document.documentElement.classList.contains('dark'))
+    await expect(secondTheme).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(secondTheme).toHaveAttribute('aria-pressed', 'false')
     pass('preferences synchronize across tabs, including storage clearing')
     await sharedStorage.close()
 
@@ -2627,7 +2681,7 @@ async function main() {
       const focusPage = await newPage(focusContext)
       collectBrowserErrors(focusPage, errors)
       await focusPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-      const themeBtn = focusPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      const themeBtn = focusPage.getByRole('button', { name: /Dark theme|深色主题/ })
       const focusLang = languageControls(focusPage)
       // Pointer click on an unfocused button should not activate :focus-visible
       await focusLang.zh.click()
@@ -2642,8 +2696,8 @@ async function main() {
       await assertKeyboardFocusOutline(focusPage, focusLang.en, `${colorScheme} LanguageSwitcher EN`)
       await assertKeyboardFocusOutline(focusPage, focusLang.zh, `${colorScheme} LanguageSwitcher ZH`)
 
-      await focusPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
-      await assertKeyboardFocusOutline(focusPage, focusPage.getByRole('button', { name: /^(All|全部)$/ }), `${colorScheme} blog tag filter`)
+      await focusPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      await assertKeyboardFocusOutline(focusPage, focusPage.locator('article nav a[href^="#"]').first(), `${colorScheme} blog TOC link`)
 
       await focusPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
       await assertKeyboardFocusOutline(focusPage, focusPage.locator('main a[download]'), `${colorScheme} Button`)
@@ -2807,7 +2861,7 @@ async function main() {
 
       const pageCanvasBg = await forcedColorsPage.evaluate(() => getComputedStyle(document.body).backgroundColor)
 
-      const forcedThemeBtn = forcedColorsPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      const forcedThemeBtn = forcedColorsPage.getByRole('button', { name: /Dark theme|深色主题/ })
       const forcedThemeThumb = await forcedThemeBtn.locator('> span > span').evaluate((el) => {
         const computed = getComputedStyle(el)
         return {
@@ -2882,31 +2936,7 @@ async function main() {
 
       await forcedColorsPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
       await assertDesktopActiveNavIndicator(forcedColorsPage, '/blogs', colorScheme)
-      const selectedChipAfter = await forcedColorsPage.locator('main button[aria-pressed="true"]').first().evaluate((el) => {
-        const after = getComputedStyle(el, '::after')
-        return {
-          content: after.content,
-          borderBottomWidth: after.borderBottomWidth,
-          borderBottomStyle: after.borderBottomStyle,
-          borderBottomColor: after.borderBottomColor,
-        }
-      })
-      assert.equal(selectedChipAfter.borderBottomWidth, '2px', `forced-colors ${colorScheme} FilterChip: selected chip ::after has 2px border-bottom`)
-      assert.equal(selectedChipAfter.borderBottomStyle, 'solid', `forced-colors ${colorScheme} FilterChip: selected chip ::after has solid border-bottom`)
-      assert.notEqual(selectedChipAfter.borderBottomColor, 'rgba(0, 0, 0, 0)', `forced-colors ${colorScheme} FilterChip: selected chip ::after border-bottom is visible`)
-
-      const unselectedChipAfter = await forcedColorsPage.locator('main button[aria-pressed="false"]').first().evaluate((el) => {
-        const after = getComputedStyle(el, '::after')
-        return {
-          content: after.content,
-          borderBottomWidth: after.borderBottomWidth,
-        }
-      })
-      assert.ok(
-        unselectedChipAfter.content === 'none' || unselectedChipAfter.borderBottomWidth === '0px',
-        `forced-colors ${colorScheme} FilterChip: unselected chip has no indicator bar`,
-      )
-      await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.getByRole('button', { name: /^(All|全部)$/ }), `forced-colors ${colorScheme} blog tag filter`)
+      await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.locator('#blogs-results a').first(), `forced-colors ${colorScheme} blog entry link`)
 
       await forcedColorsPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
       await assertDesktopActiveNavIndicator(forcedColorsPage, '/resume', colorScheme)
