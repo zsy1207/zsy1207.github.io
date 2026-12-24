@@ -2104,6 +2104,141 @@ async function main() {
     pass('320px narrow mobile header reflows cleanly in EN/ZH with and without WCAG 1.4.12 spacing and clears anchor targets')
     await narrowContext.close()
 
+    const tabletContext = await browser.newContext({ viewport: { width: 768, height: 900 } })
+    const tabletPage = await newPage(tabletContext)
+    collectBrowserErrors(tabletPage, errors)
+    await tabletPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    const tabletLang = languageControls(tabletPage)
+    for (const spacingMode of ['normal', 'wcag-1.4.12']) {
+      if (spacingMode === 'wcag-1.4.12') {
+        await tabletPage.addStyleTag({ content: wcagTextSpacingCss })
+      }
+      for (const language of ['en', 'zh']) {
+        await tabletLang[language].click()
+        await expect(tabletPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+        await tabletPage.evaluate(() => document.fonts.ready)
+
+        const navLabel = language === 'en' ? 'Main navigation' : '主导航'
+        const navLocator = tabletPage.locator(`header nav[aria-label="${navLabel}"]`)
+        const menuBtnLocator = tabletPage.locator('button[aria-controls="mobile-navigation"]')
+        await expect(navLocator).toBeVisible()
+        await expect(menuBtnLocator).toBeHidden()
+
+        for (const navCountMode of ['current', 'with-timeline']) {
+          if (navCountMode === 'with-timeline') {
+            await tabletPage.evaluate((lang) => {
+              const nav = document.querySelector('header > div > nav')
+              if (!nav || nav.querySelector('a[href="/news"]')) return
+              const clone = nav.lastElementChild.cloneNode(true)
+              clone.setAttribute('href', '/news')
+              clone.setAttribute('data-synthetic-timeline', 'true')
+              clone.removeAttribute('aria-current')
+              clone.textContent = lang === 'en' ? 'Timeline' : '时间线'
+              nav.appendChild(clone)
+            }, language)
+          }
+
+          const label = `768x900 ${language} (${spacingMode}, ${navCountMode})`
+          const metrics = await tabletPage.evaluate(() => {
+            const header = document.querySelector('header')
+            const brand = document.querySelector('header > div > a')
+            const brandSpan = brand.querySelectorAll('span')[1]
+            const nav = document.querySelector('header > div > nav')
+            const themeBtn = document.querySelector('header > div > div > button')
+            const langGroup = document.querySelector('header > div > div > [role="group"]')
+            const brandRect = brand.getBoundingClientRect()
+            const navRect = nav.getBoundingClientRect()
+            const themeRect = themeBtn.getBoundingClientRect()
+            const langRect = langGroup.getBoundingClientRect()
+            const navLinkTops = Array.from(nav.querySelectorAll('a')).map((a) => Math.round(a.getBoundingClientRect().top))
+            return {
+              docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+              headerHeight: Math.round(header.getBoundingClientRect().height),
+              brandText: brandSpan.innerText.trim(),
+              brandScrollWidth: brandSpan.scrollWidth,
+              brandClientWidth: brandSpan.clientWidth,
+              brandScrollHeight: brandSpan.scrollHeight,
+              brandClientHeight: brandSpan.clientHeight,
+              brandRight: Math.round(brandRect.right),
+              navLeft: Math.round(navRect.left),
+              navRight: Math.round(navRect.right),
+              themeLeft: Math.round(themeRect.left),
+              langRight: Math.round(langRect.right),
+              viewportWidth: window.innerWidth,
+              navRowCount: new Set(navLinkTops).size,
+              scrollPaddingTop: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
+            }
+          })
+
+          assert.ok(metrics.docOverflow <= 1, `${label}: horizontal overflow ${JSON.stringify(metrics)}`)
+          assert.equal(
+            metrics.brandText,
+            language === 'en' ? 'Shiyang Zhou' : '周世扬',
+            `${label}: unexpected brand text ${JSON.stringify(metrics)}`,
+          )
+          assert.ok(
+            metrics.brandScrollWidth <= metrics.brandClientWidth + 1 && metrics.brandScrollHeight <= metrics.brandClientHeight + 1,
+            `${label}: brand label clipped ${JSON.stringify(metrics)}`,
+          )
+          assert.ok(
+            metrics.brandRight <= metrics.navLeft + 1,
+            `${label}: brand overlaps top nav ${JSON.stringify(metrics)}`,
+          )
+          assert.ok(
+            metrics.navRight <= metrics.themeLeft + 1,
+            `${label}: top nav overlaps right controls ${JSON.stringify(metrics)}`,
+          )
+          assert.ok(
+            metrics.langRight <= metrics.viewportWidth + 1,
+            `${label}: right controls overflow viewport ${JSON.stringify(metrics)}`,
+          )
+          if (spacingMode === 'normal') {
+            assert.equal(metrics.navRowCount, 1, `${label}: top nav should stay single-row in normal spacing ${JSON.stringify(metrics)}`)
+          }
+          assert.ok(
+            metrics.scrollPaddingTop >= metrics.headerHeight,
+            `${label}: scroll-padding-top should clear sticky header ${JSON.stringify(metrics)}`,
+          )
+
+          if (navCountMode === 'with-timeline') {
+            await tabletPage.evaluate(() => {
+              document.querySelectorAll('header nav a[data-synthetic-timeline="true"]').forEach((el) => el.remove())
+            })
+          }
+        }
+      }
+    }
+
+    await tabletPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+    for (const spacingMode of ['normal', 'wcag-1.4.12']) {
+      if (spacingMode === 'wcag-1.4.12') {
+        await tabletPage.addStyleTag({ content: wcagTextSpacingCss })
+      }
+      const tabletScrollCheck = await tabletPage.evaluate(() => {
+        const header = document.querySelector('header')
+        const main = document.getElementById('main-content')
+        const scrollPaddingTop = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+        window.scrollTo(0, 600)
+        main.scrollIntoView()
+        return {
+          headerHeight: header.getBoundingClientRect().height,
+          headerBottom: header.getBoundingClientRect().bottom,
+          mainTop: main.getBoundingClientRect().top,
+          scrollPaddingTop,
+        }
+      })
+      assert.ok(
+        tabletScrollCheck.scrollPaddingTop >= tabletScrollCheck.headerHeight,
+        `768x900 (${spacingMode}) scroll-padding-top should clear sticky header: ${JSON.stringify(tabletScrollCheck)}`,
+      )
+      assert.ok(
+        tabletScrollCheck.mainTop >= tabletScrollCheck.headerBottom - 1,
+        `768x900 (${spacingMode}) #main-content should stay below sticky header bottom edge: ${JSON.stringify(tabletScrollCheck)}`,
+      )
+    }
+    pass('768px md desktop header keeps top nav visible, menu hidden, unclipped brands, zero collisions with Timeline/WCAG spacing, and clears anchor targets')
+    await tabletContext.close()
+
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })
     await initialThemeContext.addInitScript(() => localStorage.setItem('theme', 'dark'))
     const initialThemePage = await newPage(initialThemeContext)

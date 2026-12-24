@@ -90,7 +90,7 @@ export function Navigation() {
             : "border-border/75",
         )}
       >
-        <div className="site-container flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2 md:grid md:h-16 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 md:py-0 lg:gap-4">
+        <div className="site-container flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2 md:grid md:min-h-16 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-x-2 md:gap-y-0 md:py-0 lg:gap-x-4">
           <Link
             href="/"
             prefetch={false}
@@ -99,7 +99,7 @@ export function Navigation() {
             <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center", enabled && "brand-icon-motion")}>
               <img src="/weather-icons-59-svgrepo-com.svg" alt="" width={26} height={26} decoding="async" className="dark:invert" />
             </span>
-            <span className="text-[15px] font-semibold leading-snug tracking-tight text-foreground sm:text-[17px]">
+            <span className="text-[15px] font-semibold leading-snug tracking-tight text-foreground sm:text-[17px] md:whitespace-nowrap">
               {language === "en" ? (
                 "Shiyang Zhou"
               ) : (
@@ -111,7 +111,7 @@ export function Navigation() {
             </span>
             <span className="sr-only">{language === "en" ? " — Home" : " — 首页"}</span>
           </Link>
-          <nav aria-label={language === "en" ? "Main navigation" : "主导航"} className="hidden min-w-0 items-center justify-center gap-4 text-sm md:flex lg:gap-6">
+          <nav aria-label={language === "en" ? "Main navigation" : "主导航"} className="hidden min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0 text-sm md:flex lg:gap-x-6">
             {NAV_ITEMS.map((item) => (
               <Link
                 key={item.href}
@@ -127,7 +127,7 @@ export function Navigation() {
               </Link>
             ))}
           </nav>
-          <div className="ml-auto flex items-center justify-end gap-2 sm:gap-2.5">
+          <div className="ml-auto flex shrink-0 items-center justify-end gap-2 sm:gap-2.5 md:ml-0">
             <ThemeToggle />
             <LanguageSwitcher />
             <button
