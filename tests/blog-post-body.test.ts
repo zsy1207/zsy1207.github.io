@@ -8,6 +8,7 @@ import { getCodeBlockLabel } from "../components/blog-posts/code-block"
 import { getScrollableTableLabel } from "../components/blog-posts/scrollable-table"
 import { BLOG_POSTS } from "../content/blog-posts"
 import { LanguageProvider } from "../context/language-context"
+import { extractBlogHeadings } from "../lib/blog-toc"
 
 ;(globalThis as typeof globalThis & { React?: typeof React }).React = React
 
@@ -207,4 +208,106 @@ test("BlogPostBody preserves GFM footnote IDs and accessibility attributes for r
   assert.match(backLink[1], /\baria-label="Back to reference 1"/)
   assert.match(backLink[1], /\bdata-footnote-backref=""/)
   assert.match(backLink[1], /\bclass="[^"]*\bdata-footnote-backref\b[^"]*"/)
+})
+
+test("extractBlogHeadings skips fenced code blocks, maps h5 to level 2, and deduplicates slugs", () => {
+  const markdown = [
+    "# Article Title",
+    "",
+    "##### Overview",
+    "",
+    "~~~bash",
+    "# comment",
+    "## Not a heading in tilde fence",
+    "~~~",
+    "",
+    "### Setup",
+    "",
+    "````md",
+    "```bash",
+    "#SBATCH --nodes=1",
+    "```",
+    "## Not a heading in four-backtick fence",
+    "````",
+    "",
+    "#### Details",
+    "",
+    "## Setup",
+    "",
+    "##### Setup",
+  ].join("\n")
+
+  assert.deepEqual(extractBlogHeadings(markdown), [
+    { id: "overview", text: "Overview", level: 2 },
+    { id: "setup", text: "Setup", level: 3 },
+    { id: "details", text: "Details", level: 4 },
+    { id: "setup-2", text: "Setup", level: 2 },
+    { id: "setup-3", text: "Setup", level: 2 },
+  ])
+})
+
+test("BlogPostBody assigns matching anchor IDs and scroll margins for Codex guide headings", () => {
+  const guide = BLOG_POSTS.find((post) => post.slug === "codex-remote-guide")
+  assert.ok(guide, "expected codex-remote-guide post")
+
+  const headings = extractBlogHeadings(guide.markdown)
+  assert.equal(headings.length, 12, "expected 8 h5 sections (summary + 7 numbered) + 4 h3 subsections")
+  assert.equal(headings.filter((heading) => heading.level === 2).length, 8)
+  assert.equal(headings.filter((heading) => heading.level === 3).length, 4)
+  assert.ok(
+    headings.every((heading) => !heading.text.includes("Slurm workflow") && !heading.text.includes("SBATCH")),
+    "fenced code headings and comments must be excluded",
+  )
+
+  const html = renderToStaticMarkup(
+    React.createElement(
+      LanguageProvider,
+      null,
+      React.createElement(BlogPostRoute, { params: { slug: guide.slug } }),
+    ),
+  )
+
+  // Compact TOC nav appears with localized heading and contentLanguage on the list
+  assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?>On this page<\/p>/)
+  assert.match(html, /<ol\b[^>]*lang="zh-CN"[^>]*>/)
+
+  // Every extracted heading has a matching TOC link and an anchored heading element with scroll-mt-24
+  for (const heading of headings) {
+    assert.match(html, new RegExp(`<a\\b[^>]*href="#${escapeRegExp(heading.id)}"[^>]*>`))
+    const tag = `h${heading.level}`
+    assert.match(
+      html,
+      new RegExp(`<${tag}\\b[^>]*id="${escapeRegExp(heading.id)}"[^>]*class="[^"]*\\bscroll-mt-24\\b[^"]*"`),
+    )
+  }
+})
+
+test("BlogPostRoute omits the table of contents when an article has fewer than three headings", () => {
+  const slug = "__test-short-post__"
+  BLOG_POSTS.push({
+    id: slug,
+    slug,
+    title: { en: "Short Post", zh: "短文" },
+    date: "2026-04-19",
+    tags: ["experience"],
+    excerpt: { en: "Short excerpt", zh: "短文摘要" },
+    contentLanguage: "en",
+    markdown: ["# Short Post", "", "## First", "", "Body", "", "## Second", "", "Body"].join("\n"),
+  })
+
+  try {
+    const html = renderToStaticMarkup(
+      React.createElement(
+        LanguageProvider,
+        null,
+        React.createElement(BlogPostRoute, { params: { slug } }),
+      ),
+    )
+    assert.doesNotMatch(html, /<article\b[\s\S]*?<nav\b/)
+    assert.match(html, /<h2\b[^>]*id="first"/)
+    assert.match(html, /<h2\b[^>]*id="second"/)
+  } finally {
+    const index = BLOG_POSTS.findIndex((post) => post.slug === slug)
+    if (index !== -1) BLOG_POSTS.splice(index, 1)
+  }
 })

@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { CodeBlock } from "@/components/blog-posts/code-block"
 import { ScrollableTable } from "@/components/blog-posts/scrollable-table"
+import { createHeadingSlugger } from "@/lib/blog-toc"
 import { getPublicImageDimensions, getPublicResponsiveSrcSet } from "@/lib/image-dimensions"
 import { cn } from "@/lib/utils"
 
@@ -26,6 +27,7 @@ function extractText(node: ReactNode): string {
 
 export function BlogPostBody({ markdown }: { markdown: string }) {
   let imageIndex = 0
+  const nextHeadingId = createHeadingSlugger()
 
   return (
     <ReactMarkdown
@@ -38,14 +40,15 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
         ),
         h2: ({ id, className, children }) => {
           const isSrOnly = typeof className === "string" && className.split(/\s+/).includes("sr-only")
+          const resolvedId = id ?? (isSrOnly ? undefined : nextHeadingId(extractText(children)))
           return (
             <h2
-              id={id}
+              id={resolvedId}
               className={
                 isSrOnly
                   ? className
                   : cn(
-                      "mt-10 border-t border-border/75 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground",
+                      "mt-10 scroll-mt-24 border-t border-border/75 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground",
                       className,
                     )
               }
@@ -54,18 +57,27 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
             </h2>
           )
         },
-        h3: ({ children }) => (
-          <h3 className="mt-7 text-base font-semibold tracking-tight text-foreground">
+        h3: ({ id, children }) => (
+          <h3
+            id={id ?? nextHeadingId(extractText(children))}
+            className="mt-7 scroll-mt-24 text-base font-semibold tracking-tight text-foreground"
+          >
             {children}
           </h3>
         ),
-        h4: ({ children }) => (
-          <h4 className="mt-5 text-base font-medium text-foreground">
+        h4: ({ id, children }) => (
+          <h4
+            id={id ?? nextHeadingId(extractText(children))}
+            className="mt-5 scroll-mt-24 text-base font-medium text-foreground"
+          >
             {children}
           </h4>
         ),
-        h5: ({ children }) => (
-          <h2 className="mt-10 border-t border-border/75 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground">
+        h5: ({ id, children }) => (
+          <h2
+            id={id ?? nextHeadingId(extractText(children))}
+            className="mt-10 scroll-mt-24 border-t border-border/75 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground"
+          >
             {children}
           </h2>
         ),

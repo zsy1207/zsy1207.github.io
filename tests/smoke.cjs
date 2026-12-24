@@ -1616,27 +1616,44 @@ async function main() {
         await lang[language].click()
         await expect(page.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
         await expect(main.locator('input[type="search"], [role="searchbox"]')).toHaveCount(0)
-        await expect(main.getByText(countLabel)).toHaveCount(0)
         assert.deepEqual(await linkOrder(), originalOrder, `${route}: list order in ${language}`)
         if (route === '/projects') {
+          await expect(main.getByText(countLabel)).toHaveCount(0)
           await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
           await expect(links.filter({ has: page.getByRole('heading', { name: 'Graph Weather' }) }))
             .toContainText(language === 'en' ? 'Contributor' : '贡献者')
+        } else {
+          await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
+          await expect(main.getByText(language === 'en' ? '1 post' : '1 篇文章', { exact: true })).toBeVisible()
         }
       }
       await lang.en.click()
       await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-      pass(`${route} keeps its bilingual entries without search or result counts`)
+      pass(
+        route === '/projects'
+          ? `${route} keeps its bilingual entries without search or result counts`
+          : `${route} hides redundant tag filters and displays localized post count summary`,
+      )
     }
 
-    await page.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
-    const blogFilter = page.getByRole('button', { name: 'Experience', exact: true })
-    await blogFilter.focus()
-    await page.keyboard.press('Enter')
-    await expect(blogFilter).toHaveAttribute('aria-pressed', 'true')
-    await page.getByRole('button', { name: 'All', exact: true }).click()
-    await expect(blogFilter).toHaveAttribute('aria-pressed', 'false')
-    pass('blog filters support keyboard selection and reset')
+    await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    const tocNav = page.locator('article nav')
+    await expect(tocNav).toHaveCount(1)
+    await expect(tocNav).toHaveAccessibleName('On this page')
+    const tocList = tocNav.locator('ol')
+    await expect(tocList).toHaveAttribute('lang', 'zh-CN')
+    const tocLinks = tocNav.locator('a[href^="#"]')
+    const tocCount = await tocLinks.count()
+    assert.ok(tocCount >= 11, `/blogs/codex-remote-guide: expected at least 11 TOC links, got ${tocCount}`)
+    const firstHref = await tocLinks.first().getAttribute('href')
+    assert.ok(firstHref && firstHref.startsWith('#'), 'TOC link has fragment href')
+    const targetHeading = page.locator(`article h2[id="${firstHref.slice(1)}"]`)
+    await expect(targetHeading).toHaveCount(1)
+    await lang.zh.click()
+    await expect(tocNav).toHaveAccessibleName('目录')
+    assert.equal(await tocList.getAttribute('lang'), null)
+    await lang.en.click()
+    pass('blog post renders localized table of contents linked to anchored headings')
 
     await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     await expect(page.locator('article pre[role="region"]')).toHaveCount(0)
@@ -2287,8 +2304,8 @@ async function main() {
       await assertKeyboardFocusOutline(focusPage, focusLang.en, `${colorScheme} LanguageSwitcher EN`)
       await assertKeyboardFocusOutline(focusPage, focusLang.zh, `${colorScheme} LanguageSwitcher ZH`)
 
-      await focusPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
-      await assertKeyboardFocusOutline(focusPage, focusPage.getByRole('button', { name: /^(All|全部)$/ }), `${colorScheme} blog tag filter`)
+      await focusPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      await assertKeyboardFocusOutline(focusPage, focusPage.locator('article nav a[href^="#"]').first(), `${colorScheme} blog TOC link`)
 
       await focusPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
       await assertKeyboardFocusOutline(focusPage, focusPage.locator('main a[download]'), `${colorScheme} Button`)
@@ -2527,31 +2544,7 @@ async function main() {
 
       await forcedColorsPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
       await assertDesktopActiveNavIndicator(forcedColorsPage, '/blogs', colorScheme)
-      const selectedChipAfter = await forcedColorsPage.locator('main button[aria-pressed="true"]').first().evaluate((el) => {
-        const after = getComputedStyle(el, '::after')
-        return {
-          content: after.content,
-          borderBottomWidth: after.borderBottomWidth,
-          borderBottomStyle: after.borderBottomStyle,
-          borderBottomColor: after.borderBottomColor,
-        }
-      })
-      assert.equal(selectedChipAfter.borderBottomWidth, '2px', `forced-colors ${colorScheme} FilterChip: selected chip ::after has 2px border-bottom`)
-      assert.equal(selectedChipAfter.borderBottomStyle, 'solid', `forced-colors ${colorScheme} FilterChip: selected chip ::after has solid border-bottom`)
-      assert.notEqual(selectedChipAfter.borderBottomColor, 'rgba(0, 0, 0, 0)', `forced-colors ${colorScheme} FilterChip: selected chip ::after border-bottom is visible`)
-
-      const unselectedChipAfter = await forcedColorsPage.locator('main button[aria-pressed="false"]').first().evaluate((el) => {
-        const after = getComputedStyle(el, '::after')
-        return {
-          content: after.content,
-          borderBottomWidth: after.borderBottomWidth,
-        }
-      })
-      assert.ok(
-        unselectedChipAfter.content === 'none' || unselectedChipAfter.borderBottomWidth === '0px',
-        `forced-colors ${colorScheme} FilterChip: unselected chip has no indicator bar`,
-      )
-      await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.getByRole('button', { name: /^(All|全部)$/ }), `forced-colors ${colorScheme} blog tag filter`)
+      await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.locator('#blogs-results a').first(), `forced-colors ${colorScheme} blog entry link`)
 
       await forcedColorsPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
       await assertDesktopActiveNavIndicator(forcedColorsPage, '/resume', colorScheme)

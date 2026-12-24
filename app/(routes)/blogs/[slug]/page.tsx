@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import { BlogPostPage } from "@/components/blog-posts/blog-post-page"
 import { BlogPostBody } from "@/components/blog-posts/blog-post-body"
 import { BLOG_POSTS } from "@/content/blog-posts"
+import { extractBlogHeadings } from "@/lib/blog-toc"
 
 interface BlogPostRouteProps {
   params: { slug: string }
@@ -39,8 +40,14 @@ export function generateMetadata({ params }: BlogPostRouteProps): Metadata {
 
 export default function BlogPostRoute({ params }: BlogPostRouteProps) {
   const post = getPost(params.slug)
+  const headings = extractBlogHeadings(post.markdown)
   return (
-    <BlogPostPage date={post.date} tags={post.tags} contentLanguage={post.contentLanguage}>
+    <BlogPostPage
+      date={post.date}
+      tags={post.tags}
+      contentLanguage={post.contentLanguage}
+      headings={headings}
+    >
       <BlogPostBody markdown={post.markdown} />
     </BlogPostPage>
   )
