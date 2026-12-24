@@ -210,10 +210,10 @@ export const RESUME_COPY = {
 
 export const NEWS_ITEMS: readonly NewsItem[] = [
     {
-      date: "2026-05",
+      date: "2026",
       title: {
-        en: "Published three peer-reviewed climate studies in 2026",
-        zh: "2026年发表三篇气候研究论文"
+        en: "Published three peer-reviewed climate studies",
+        zh: "发表三篇气候研究论文"
       },
       content: {
         en: "Co-authored articles in Advances in Atmospheric Sciences, Atmospheric Research, and Atmosphere on vegetation greening climate responses and the 2023 South China Sea summer monsoon onset.",

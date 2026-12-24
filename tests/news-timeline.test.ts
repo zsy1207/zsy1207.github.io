@@ -22,11 +22,11 @@ test("primary navigation stays within six items and includes Timeline (/news)", 
   )
 })
 
-test("timeline starts with the 2026 publications milestone linking to /publications", () => {
+test("timeline starts with the 2026 year-only publications milestone linking to /publications", () => {
   const latest = NEWS_ITEMS[0]
-  assert.equal(latest.date, "2026-05")
-  assert.match(latest.title.en, /2026/)
-  assert.match(latest.title.zh, /2026/)
+  assert.equal(latest.date, "2026")
+  assert.match(latest.title.en, /three peer-reviewed climate studies/i)
+  assert.match(latest.title.zh, /三篇气候研究论文/)
   assert.deepEqual(latest.link, {
     href: "/publications",
     label: { en: "View publications", zh: "查看出版物" },
@@ -50,7 +50,9 @@ test("no timeline item repeats its title verbatim as its body paragraph", () => 
   }
 })
 
-test("formatDate formats both YYYY-MM and YYYY-MM-DD dates in English and Chinese", () => {
+test("formatDate formats YYYY, YYYY-MM, and YYYY-MM-DD dates in English and Chinese", () => {
+  assert.equal(formatDate("2026", "en"), "2026")
+  assert.equal(formatDate("2026", "zh"), "2026年")
   assert.equal(formatDate("2026-05", "en"), "May 2026")
   assert.equal(formatDate("2026-05", "zh"), "2026年5月")
   assert.equal(formatDate("2025-09-01", "en"), "September 1, 2025")
