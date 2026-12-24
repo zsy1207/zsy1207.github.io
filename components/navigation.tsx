@@ -86,7 +86,7 @@ export function Navigation() {
         className={cn(
           "sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur-md transition-[border-color,box-shadow,background-color] duration-200 supports-[backdrop-filter]:bg-background/85",
           scrolled
-            ? "border-border shadow-[0_1px_12px_-4px_hsl(var(--foreground)/0.08)] dark:shadow-[0_1px_16px_-4px_rgb(0_0_0/0.45)]"
+            ? "border-border shadow-header"
             : "border-border/75",
         )}
       >
@@ -152,7 +152,7 @@ export function Navigation() {
           ref={(node) => { mobileMenu.current = node; if (node) node.inert = !mobileMenuOpen }}
           data-state={mobileMenuOpen ? "open" : "closed"}
           aria-hidden={!mobileMenuOpen}
-          className="mobile-navigation data-[state=open]:shadow-[0_12px_32px_-12px_hsl(var(--foreground)/0.12)] dark:data-[state=open]:shadow-[0_16px_36px_-12px_rgb(0_0_0/0.55)] lg:hidden"
+          className="mobile-navigation data-[state=open]:shadow-drawer lg:hidden"
         >
           <div className="min-h-0 overflow-hidden">
             <div className="border-t border-border/70 bg-background/[0.98] backdrop-blur-md">
