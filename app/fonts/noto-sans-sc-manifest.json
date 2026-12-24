@@ -1,0 +1,505 @@
+{
+  "upstream": {
+    "repo": "google/fonts",
+    "commit": "a85815a42757630ce188fdad368c2dfc444d4773",
+    "ttfUrl": "https://raw.githubusercontent.com/google/fonts/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf",
+    "ttfSha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da",
+    "oflUrl": "https://raw.githubusercontent.com/google/fonts/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/OFL.txt",
+    "oflSha256": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9",
+    "copyright": "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'",
+    "license": "SIL Open Font License 1.1",
+    "exportedLicensePath": "/fonts/OFL-Noto-Sans-SC.txt"
+  },
+  "tools": {
+    "fonttools": "4.69.1",
+    "brotli": "1.2.1",
+    "requirementsFile": "scripts/font-subset-requirements.txt"
+  },
+  "outputs": {
+    "subsetWoff2": {
+      "path": "app/fonts/noto-sans-sc-subset-wght-normal.woff2",
+      "bytes": 156108,
+      "sha256": "dbb399fc6b3d5f463e7573e0ee5bf08a03e9364dc4dbc0c89a20d67790a11c63",
+      "cmapCodepoints": 581,
+      "weightAxis": {
+        "isVariable": true,
+        "minWeight": 100,
+        "defaultWeight": 100,
+        "maxWeight": 900
+      }
+    },
+    "fallbackShards": [
+      {
+        "id": "01",
+        "label": "cjk-radicals",
+        "path": "app/fonts/noto-sans-sc-fallback-01-wght-normal.woff2",
+        "bytes": 61864,
+        "sha256": "bce51361c2a96e2627dbc15229a16121f95be897487485e5fe220e016928d68d",
+        "cmapCodepoints": 341,
+        "unicodeRange": "U+2E80-2FFF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "02",
+        "label": "cjk-symbols-kana-compat",
+        "path": "app/fonts/noto-sans-sc-fallback-02-wght-normal.woff2",
+        "bytes": 233968,
+        "sha256": "d43867be90fa7e79f740b3395036c2893ce3d7534babfbd1122e5854a74e55b6",
+        "cmapCodepoints": 995,
+        "unicodeRange": "U+3000-33FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "03",
+        "label": "cjk-ext-a-1",
+        "path": "app/fonts/noto-sans-sc-fallback-03-wght-normal.woff2",
+        "bytes": 348184,
+        "sha256": "1ee04a3968db4a6262514c12beaeb41eb96cec1ab7bc2c1784c6337c0570c099",
+        "cmapCodepoints": 1152,
+        "unicodeRange": "U+3400-387F",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "04",
+        "label": "cjk-ext-a-2",
+        "path": "app/fonts/noto-sans-sc-fallback-04-wght-normal.woff2",
+        "bytes": 377368,
+        "sha256": "203b25be8523589f6a8b5467201f295603d56a8b9ea2291005c7830731d55edc",
+        "cmapCodepoints": 1152,
+        "unicodeRange": "U+3880-3CFF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "05",
+        "label": "cjk-ext-a-3",
+        "path": "app/fonts/noto-sans-sc-fallback-05-wght-normal.woff2",
+        "bytes": 378796,
+        "sha256": "9795c6b39dfea1157af35a23d71d9b40849fc12a282f2b8b60d7fad11b3b5cb8",
+        "cmapCodepoints": 1152,
+        "unicodeRange": "U+3D00-417F",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "06",
+        "label": "cjk-ext-a-4",
+        "path": "app/fonts/noto-sans-sc-fallback-06-wght-normal.woff2",
+        "bytes": 403068,
+        "sha256": "5926e4aa305082179f018d6cdcd8fe1b087be4343e8cb2f6911d50bfcebce1cc",
+        "cmapCodepoints": 1152,
+        "unicodeRange": "U+4180-45FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "07",
+        "label": "cjk-ext-a-5",
+        "path": "app/fonts/noto-sans-sc-fallback-07-wght-normal.woff2",
+        "bytes": 382848,
+        "sha256": "5d8e45278eed9f5077c9a564febfafb17833c8e53f048e6f7daf7315fd248fb0",
+        "cmapCodepoints": 1152,
+        "unicodeRange": "U+4600-4A7F",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "08",
+        "label": "cjk-ext-a-6",
+        "path": "app/fonts/noto-sans-sc-fallback-08-wght-normal.woff2",
+        "bytes": 327936,
+        "sha256": "135509d8c1244b88c040210a844a655d8771351e35aa47f4edf4ef4d7087c398",
+        "cmapCodepoints": 822,
+        "unicodeRange": "U+4A80-4DBF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "09",
+        "label": "cjk-bmp-01",
+        "path": "app/fonts/noto-sans-sc-fallback-09-wght-normal.woff2",
+        "bytes": 255988,
+        "sha256": "7139e1457ce2f0eb9c9d85d05b368ad0df97ed1158fc19be4c03e8f63073ce7b",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+4E00-51FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "10",
+        "label": "cjk-bmp-02",
+        "path": "app/fonts/noto-sans-sc-fallback-10-wght-normal.woff2",
+        "bytes": 263984,
+        "sha256": "13f7a261c5d18f66fd74b699f647bddf14905c67368aed8fc255d9e486cb8123",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+5200-55FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "11",
+        "label": "cjk-bmp-03",
+        "path": "app/fonts/noto-sans-sc-fallback-11-wght-normal.woff2",
+        "bytes": 288992,
+        "sha256": "1490e9dd87cbe1ba7c83d656477b020cc110587804f58d569d75b5dff90fdcfc",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+5600-59FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "12",
+        "label": "cjk-bmp-04",
+        "path": "app/fonts/noto-sans-sc-fallback-12-wght-normal.woff2",
+        "bytes": 309088,
+        "sha256": "4ac82bdaa56f5afd8724c059ee153ec4f684e9259857db93bd902b10c5ef784d",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+5A00-5DFF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "13",
+        "label": "cjk-bmp-05",
+        "path": "app/fonts/noto-sans-sc-fallback-13-wght-normal.woff2",
+        "bytes": 312148,
+        "sha256": "54e650aa639c5d141b33e7e0e8208ce7edebb863fd641786c1cc551e443d8dd0",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+5E00-61FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "14",
+        "label": "cjk-bmp-06",
+        "path": "app/fonts/noto-sans-sc-fallback-14-wght-normal.woff2",
+        "bytes": 317880,
+        "sha256": "01229c67892866c5c60cd713af959890aa54bc910c52a23a3ace68b43d6f00e2",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+6200-65FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "15",
+        "label": "cjk-bmp-07",
+        "path": "app/fonts/noto-sans-sc-fallback-15-wght-normal.woff2",
+        "bytes": 282284,
+        "sha256": "330ac2136dc54a55217e983993ddc060a63777fddd5b0d3e630ea558b68e1955",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+6600-69FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "16",
+        "label": "cjk-bmp-08",
+        "path": "app/fonts/noto-sans-sc-fallback-16-wght-normal.woff2",
+        "bytes": 331564,
+        "sha256": "c16ceaecb29c36a4f11e4482c6ed9aca577066d6b96d195fa5787ffee2f6f1d5",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+6A00-6DFF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "17",
+        "label": "cjk-bmp-09",
+        "path": "app/fonts/noto-sans-sc-fallback-17-wght-normal.woff2",
+        "bytes": 359792,
+        "sha256": "46b0220595b8b1b386acd5df462f7d1d2213632d735785ff950d5f7992121a9c",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+6E00-71FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "18",
+        "label": "cjk-bmp-10",
+        "path": "app/fonts/noto-sans-sc-fallback-18-wght-normal.woff2",
+        "bytes": 315872,
+        "sha256": "158ea5e2cadf200da6c41a7a475f1e1a98ed390754ddb8727eaa290755a31bdf",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+7200-75FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "19",
+        "label": "cjk-bmp-11",
+        "path": "app/fonts/noto-sans-sc-fallback-19-wght-normal.woff2",
+        "bytes": 300200,
+        "sha256": "e8eddb7ad42e3ad6e312ec11ac31f5e771672fc060d60e573c1b963b1d4a1282",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+7600-79FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "20",
+        "label": "cjk-bmp-12",
+        "path": "app/fonts/noto-sans-sc-fallback-20-wght-normal.woff2",
+        "bytes": 367072,
+        "sha256": "b535026d7d7a21a84d584b6c17bfb6040d76551465919c4533ca86f6288ecb00",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+7A00-7DFF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "21",
+        "label": "cjk-bmp-13",
+        "path": "app/fonts/noto-sans-sc-fallback-21-wght-normal.woff2",
+        "bytes": 351176,
+        "sha256": "c4f7faca48be7b421377c00ccc151298b8a2361cae1a484028e52b182e01f2d1",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+7E00-81FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "22",
+        "label": "cjk-bmp-14",
+        "path": "app/fonts/noto-sans-sc-fallback-22-wght-normal.woff2",
+        "bytes": 297968,
+        "sha256": "f4d2e7fa8255ef023c19421114c8582d07bd933c75d590f43b3679e35d89a4b9",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+8200-85FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "23",
+        "label": "cjk-bmp-15",
+        "path": "app/fonts/noto-sans-sc-fallback-23-wght-normal.woff2",
+        "bytes": 359300,
+        "sha256": "763337597e775a4031453dab51e9fedd3bde7d0dfbca9a77a466e2f939697475",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+8600-89FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "24",
+        "label": "cjk-bmp-16",
+        "path": "app/fonts/noto-sans-sc-fallback-24-wght-normal.woff2",
+        "bytes": 302180,
+        "sha256": "98a8b52f5101b0963563eb6c89c426d327f32d17b6b8129cacbab139d164ecec",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+8A00-8DFF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "25",
+        "label": "cjk-bmp-17",
+        "path": "app/fonts/noto-sans-sc-fallback-25-wght-normal.woff2",
+        "bytes": 316860,
+        "sha256": "f36f5d9dbfb1c55a7335aea7145775616820fcd12dadb89e1fc978bb0b9bfbc7",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+8E00-91FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "26",
+        "label": "cjk-bmp-18",
+        "path": "app/fonts/noto-sans-sc-fallback-26-wght-normal.woff2",
+        "bytes": 326264,
+        "sha256": "0f121dd7c641bb1c3346ce044e54346c4de267a4933afd386e343b776daacc41",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+9200-95FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "27",
+        "label": "cjk-bmp-19",
+        "path": "app/fonts/noto-sans-sc-fallback-27-wght-normal.woff2",
+        "bytes": 334392,
+        "sha256": "626654532adcc5a9a162d05a2b50fd45daa1090c30375f6c9fe7e80ac84d6f9f",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+9600-99FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "28",
+        "label": "cjk-bmp-20",
+        "path": "app/fonts/noto-sans-sc-fallback-28-wght-normal.woff2",
+        "bytes": 372536,
+        "sha256": "b5d6137321526f9924e90ed174696400df981ec099129bf8b5b2a5fba3012bb3",
+        "cmapCodepoints": 1024,
+        "unicodeRange": "U+9A00-9DFF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "29",
+        "label": "cjk-bmp-21",
+        "path": "app/fonts/noto-sans-sc-fallback-29-wght-normal.woff2",
+        "bytes": 205452,
+        "sha256": "e4ed974cd1bbdb941f28b189ca80d3f95fb2f97bb707288408901d5eb7d2a338",
+        "cmapCodepoints": 496,
+        "unicodeRange": "U+9E00-9FFF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "30",
+        "label": "cjk-compat-fullwidth-ext-b-plus",
+        "path": "app/fonts/noto-sans-sc-fallback-30-wght-normal.woff2",
+        "bytes": 193608,
+        "sha256": "1e3b11f8bd22d21b278f5982eb618469ccab732abf7e5dad8520812561641e0c",
+        "cmapCodepoints": 692,
+        "unicodeRange": "U+F900-FAFF,U+FE10-FE6F,U+FF00-FFEF,U+1F200-1F2FF,U+20000-3FFFF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      },
+      {
+        "id": "31",
+        "label": "cjk-symbols-supplement",
+        "path": "app/fonts/noto-sans-sc-fallback-31-wght-normal.woff2",
+        "bytes": 71772,
+        "sha256": "dffa401f3ff512125e139a3ea88f669224f73f2467d581bbb7d3401a8b3f7c1c",
+        "cmapCodepoints": 842,
+        "unicodeRange": "U+00AD,U+02D9,U+0307,U+030C,U+2000-2E7F,U+FB00-FB4F,U+1F100-1F1FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
+      }
+    ],
+    "css": {
+      "path": "app/noto-sans-sc-subset.css",
+      "bytes": 11696,
+      "gzipBytes": 2252,
+      "sha256": "54c75d1b763b18c4d59dce83a56b87d21958b8cf3e2fc9f7104b383a2c3f40f5"
+    }
+  }
+}
