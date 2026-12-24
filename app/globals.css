@@ -135,11 +135,11 @@
   .nav-link::after {
     content: "";
     position: absolute;
-    height: 1.5px;
+    height: 0;
     bottom: 6px;
     left: 2px;
     right: 2px;
-    background: hsl(var(--accent-ink));
+    border-bottom: 2px solid hsl(var(--accent-ink));
     border-radius: 9999px;
     transform: scaleX(0);
     transform-origin: center;
@@ -179,6 +179,12 @@
 @media (hover: hover) and (pointer: fine) {
   .nav-link:hover::after { transform: scaleX(1); }
   .group:hover .brand-icon-motion { transform: rotate(6deg); }
+}
+
+@media (forced-colors: active) {
+  .nav-link[aria-current="page"]::after {
+    border-bottom-color: Highlight;
+  }
 }
 
 /* CSS obeys the OS preference even before React hydrates. State transforms
