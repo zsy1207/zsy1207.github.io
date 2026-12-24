@@ -65,17 +65,20 @@
   * {
     @apply border-border;
   }
-  :root {
+  :where(:root, [lang="en"]) {
     --tracking-body: -0.011em;
     --tracking-tight: -0.02em;
     --tracking-display: -0.035em;
     --leading-body: 1.72;
   }
-  html:lang(zh-CN) {
+  :where([lang="zh-CN"]) {
     --tracking-body: 0em;
     --tracking-tight: 0em;
     --tracking-display: 0em;
     --leading-body: 1.84;
+  }
+  :where([lang="en"], [lang="zh-CN"]) {
+    letter-spacing: var(--tracking-body);
   }
   body {
     @apply bg-background text-foreground antialiased;

@@ -1738,12 +1738,75 @@ async function main() {
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
     pass('desktop breakpoint resets the mobile menu')
 
+    const readTypographyMetrics = (element) => {
+      const style = getComputedStyle(element)
+      return {
+        tag: element.tagName.toLowerCase(),
+        fontSize: parseFloat(style.fontSize),
+        letterSpacing: style.letterSpacing,
+        lineHeight: parseFloat(style.lineHeight),
+      }
+    }
+    const isZeroTracking = (letterSpacing) => letterSpacing === 'normal' || Math.abs(parseFloat(letterSpacing)) < 0.01
+
     await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     const articleMeta = page.locator('article > p').first()
     assert.equal(await articleMeta.getAttribute('lang'), null)
     const articleBody = page.locator('article > div').first()
     await expect(articleBody).toHaveAttribute('lang', 'zh-CN')
+    const zhBlogTypography = await articleBody.evaluate((root) => {
+      const read = (el) => {
+        const style = getComputedStyle(el)
+        return {
+          tag: el.tagName.toLowerCase(),
+          fontSize: parseFloat(style.fontSize),
+          letterSpacing: style.letterSpacing,
+          lineHeight: parseFloat(style.lineHeight),
+        }
+      }
+      return {
+        headings: Array.from(root.querySelectorAll('h1, h2:not(.sr-only), h3')).map(read),
+        paragraphs: Array.from(root.querySelectorAll('p:not(.sr-only)')).map(read),
+        codeElements: Array.from(root.querySelectorAll('pre, code, kbd')).map(read),
+      }
+    })
+    assert.ok(zhBlogTypography.headings.length > 0, 'Chinese blog post renders headings')
+    assert.ok(zhBlogTypography.paragraphs.length > 0, 'Chinese blog post renders paragraphs')
+    assert.ok(zhBlogTypography.codeElements.length > 0, 'Chinese blog post renders code elements')
+    for (const metric of zhBlogTypography.headings) {
+      assert.ok(
+        isZeroTracking(metric.letterSpacing),
+        `Chinese blog ${metric.tag} should have 0px/normal tracking in EN UI, got ${metric.letterSpacing}`,
+      )
+    }
+    for (const metric of zhBlogTypography.paragraphs) {
+      assert.ok(
+        isZeroTracking(metric.letterSpacing),
+        `Chinese blog p should have 0px/normal tracking in EN UI, got ${metric.letterSpacing}`,
+      )
+      const expectedLineHeight = metric.fontSize * 1.84
+      assert.ok(
+        Math.abs(metric.lineHeight - expectedLineHeight) < 0.05,
+        `Chinese blog p should have 1.84 line-height (${expectedLineHeight}px), got ${metric.lineHeight}px`,
+      )
+    }
+    for (const metric of zhBlogTypography.codeElements) {
+      assert.ok(
+        isZeroTracking(metric.letterSpacing),
+        `Code element ${metric.tag} should keep 0px/normal tracking in EN UI, got ${metric.letterSpacing}`,
+      )
+    }
+    const enSwitcherMetrics = await languageControls(page).en.evaluate(readTypographyMetrics)
+    const zhSwitcherMetrics = await languageControls(page).zh.evaluate(readTypographyMetrics)
+    assert.ok(
+      isZeroTracking(enSwitcherMetrics.letterSpacing),
+      `EN switcher button should keep 0px/normal tracking, got ${enSwitcherMetrics.letterSpacing}`,
+    )
+    assert.ok(
+      isZeroTracking(zhSwitcherMetrics.letterSpacing),
+      `ZH switcher button should keep 0px/normal tracking, got ${zhSwitcherMetrics.letterSpacing}`,
+    )
     const copyButton = articleBody.locator('button[aria-label^="Copy "]').first()
     await expect(copyButton).toHaveAttribute('lang', 'en')
     const codeStatusRegion = articleBody.locator('[role="status"]').first()
@@ -1751,10 +1814,32 @@ async function main() {
     await languageControls(page).zh.click()
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
     await expect.poll(() => articleBody.getAttribute('lang')).toBe(null)
+    const zhUiCodeMetrics = await articleBody.evaluate((root) =>
+      Array.from(root.querySelectorAll('pre, code, kbd')).map((el) => ({
+        tag: el.tagName.toLowerCase(),
+        letterSpacing: getComputedStyle(el).letterSpacing,
+      })),
+    )
+    for (const metric of zhUiCodeMetrics) {
+      assert.ok(
+        isZeroTracking(metric.letterSpacing),
+        `Code element ${metric.tag} should keep 0px/normal tracking in ZH UI, got ${metric.letterSpacing}`,
+      )
+    }
+    const enSwitcherMetricsZhUi = await languageControls(page).en.evaluate(readTypographyMetrics)
+    const zhSwitcherMetricsZhUi = await languageControls(page).zh.evaluate(readTypographyMetrics)
+    assert.ok(
+      isZeroTracking(enSwitcherMetricsZhUi.letterSpacing),
+      `EN switcher button should keep 0px/normal tracking in ZH UI, got ${enSwitcherMetricsZhUi.letterSpacing}`,
+    )
+    assert.ok(
+      isZeroTracking(zhSwitcherMetricsZhUi.letterSpacing),
+      `ZH switcher button should keep 0px/normal tracking in ZH UI, got ${zhSwitcherMetricsZhUi.letterSpacing}`,
+    )
     const zhCopyButton = articleBody.locator('button[aria-label^="复制 "]').first()
     await expect(zhCopyButton).toHaveAttribute('lang', 'zh-CN')
     await expect(codeStatusRegion).toHaveAttribute('lang', 'zh-CN')
-    pass('blog post content language boundary and code block copy button preserve WCAG 3.1.2 lang attributes')
+    pass('blog post content language boundary and code block copy button preserve WCAG 3.1.2 lang attributes and scoped typography')
 
     await page.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
@@ -1763,13 +1848,24 @@ async function main() {
     assert.ok(citationCount > 0, 'publications page renders citations')
     for (let index = 0; index < citationCount; index += 1) {
       await expect(citations.nth(index)).toHaveAttribute('lang', 'en')
+      const metric = await citations.nth(index).evaluate(readTypographyMetrics)
+      const expectedTracking = metric.fontSize * -0.011
+      const expectedLineHeight = metric.fontSize * 1.72
+      assert.ok(
+        Math.abs(parseFloat(metric.letterSpacing) - expectedTracking) < 0.02,
+        `English citation #${index + 1} should have -0.011em tracking (${expectedTracking}px) in ZH UI, got ${metric.letterSpacing}`,
+      )
+      assert.ok(
+        Math.abs(metric.lineHeight - expectedLineHeight) < 0.05,
+        `English citation #${index + 1} should have 1.72 line-height (${expectedLineHeight}px) in ZH UI, got ${metric.lineHeight}px`,
+      )
     }
     await languageControls(page).en.click()
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     for (let index = 0; index < citationCount; index += 1) {
       await expect.poll(() => citations.nth(index).getAttribute('lang')).toBe(null)
     }
-    pass('publications citations toggle lang="en" only when active language is Chinese')
+    pass('publications citations toggle lang="en" and preserve Latin typography when active language is Chinese')
 
     for (const route of routes) {
       const response = await page.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
@@ -1831,6 +1927,33 @@ async function main() {
     }
     await assertNoNewMobileOverflow(touchPage, '/ (touch)')
     pass('mobile header controls provide at least 44px touch targets')
+
+    await touchPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+    const selectedTouchChip = touchPage.locator('main button[aria-pressed="true"]').first()
+    const selectedTouchChipBounds = await selectedTouchChip.boundingBox()
+    assert.ok(
+      selectedTouchChipBounds && selectedTouchChipBounds.height >= 44,
+      `mobile /blogs selected FilterChip: 44px touch target height ${JSON.stringify(selectedTouchChipBounds)}`,
+    )
+    const selectedTouchChipAfter = await selectedTouchChip.evaluate((el) => {
+      const after = getComputedStyle(el, '::after')
+      return {
+        bottom: after.bottom,
+        borderBottomWidth: after.borderBottomWidth,
+      }
+    })
+    assert.equal(
+      selectedTouchChipAfter.bottom,
+      '0px',
+      `mobile /blogs selected FilterChip ::after bottom should be 0px, got ${selectedTouchChipAfter.bottom}`,
+    )
+    assert.equal(
+      selectedTouchChipAfter.borderBottomWidth,
+      '2px',
+      `mobile /blogs selected FilterChip ::after border-bottom-width should be 2px, got ${selectedTouchChipAfter.borderBottomWidth}`,
+    )
+    await assertNoNewMobileOverflow(touchPage, '/blogs (touch)')
+    pass('mobile /blogs FilterChip active underline aligns flush to bottom baseline with 44px touch target')
     await touchContext.close()
 
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })
