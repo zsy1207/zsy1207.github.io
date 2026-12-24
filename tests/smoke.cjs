@@ -988,6 +988,25 @@ async function main() {
     await expect(lang.zh).toHaveAttribute('aria-pressed', 'false')
     await expect(page.getByRole('link', { name: 'Shiyang Zhou — Home', exact: true })).toHaveCount(1)
 
+    async function assertHomeExternalBioLinks(expectedLinks) {
+      for (const { name, href } of expectedLinks) {
+        const link = page.locator('main').getByRole('link', { name, exact: true })
+        await expect(link).toHaveCount(1)
+        await expect(link).toHaveAttribute('href', href)
+        await expect(link).toHaveAttribute('target', '_blank')
+        const relTokens = ((await link.getAttribute('rel')) || '').trim().split(/\s+/)
+        assert.ok(
+          relTokens.includes('noopener') && relTokens.includes('noreferrer'),
+          `expected rel="noopener noreferrer" on "${name}", got "${await link.getAttribute('rel')}"`,
+        )
+      }
+    }
+
+    await assertHomeExternalBioLinks([
+      { name: 'Department of Atmospheric and Oceanic Sciences (AOS)', href: 'https://aos.fudan.edu.cn/' },
+      { name: 'Prof. Wen Zhou', href: 'http://www.wenzhou-clim.com/' },
+    ])
+
     await lang.en.click()
     await expect(lang.en).toHaveAttribute('aria-pressed', 'true')
     await expect(lang.zh).toHaveAttribute('aria-pressed', 'false')
@@ -1001,6 +1020,11 @@ async function main() {
     await expect(page.locator('main')).toContainText('我目前正在')
     await expect(page).toHaveTitle('周世扬')
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await assertHomeExternalBioLinks([
+      { name: '大气与海洋科学系', href: 'https://aos.fudan.edu.cn/' },
+      { name: '周文教授', href: 'http://www.wenzhou-clim.com/' },
+    ])
+    pass('homepage external bio links preserve href, target="_blank", and rel="noopener noreferrer" in EN and ZH')
     const chineseContent = await page.locator('main').innerText()
     assert.match(chineseContent, /[\u4e00-\u9fff]/)
     await page.reload({ waitUntil: 'networkidle' })
