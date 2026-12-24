@@ -108,6 +108,9 @@
     outline: 2px solid hsl(var(--ring));
     outline-offset: 3px;
   }
+  .focus-ring-inset:focus-visible {
+    outline-offset: -2px;
+  }
   /* One horizontal measure for the header and every page. */
   .site-container { @apply mx-auto w-full max-w-4xl px-5 sm:px-6 lg:px-8; }
   .section-label { @apply text-sm font-medium text-muted-foreground; }
