@@ -2665,6 +2665,143 @@ async function main() {
     }
     pass('primitives and CodeBlock pre preserve visible unclipped CSS focus outline, active state indicators, and readable contrast in light and dark forced-colors modes')
 
+    for (const theme of ['light', 'dark']) {
+      const printContext = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+      await printContext.addInitScript((savedTheme) => {
+        localStorage.setItem('theme', savedTheme)
+      }, theme)
+      const printPage = await newPage(printContext)
+      collectBrowserErrors(printPage, errors)
+
+      for (const language of ['en', 'zh']) {
+        await printPage.addInitScript((savedLang) => {
+          localStorage.setItem('language', savedLang)
+        }, language)
+        await printPage.emulateMedia({ media: 'screen' })
+        await printPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+        await expect(printPage.locator('html')).toHaveAttribute('lang', language === 'zh' ? 'zh-CN' : 'en')
+        if (theme === 'dark') {
+          await expect(printPage.locator('html')).toHaveClass(/\bdark\b/)
+        } else {
+          await expect(printPage.locator('html')).not.toHaveClass(/\bdark\b/)
+        }
+
+        const expectedPeriod = language === 'en' ? 'Sep 2025 - Present' : '2025年09月 - 至今'
+        await expect(printPage.locator('main')).toContainText(expectedPeriod)
+        const screenHeaderDisplay = await printPage.locator('[data-testid="resume-print-header"]').evaluate(
+          (el) => getComputedStyle(el).display,
+        )
+        assert.equal(screenHeaderDisplay, 'none', `screen /resume (${theme}/${language}): print identity header must be hidden`)
+
+        await printPage.emulateMedia({ media: 'print' })
+        const resumePrintMetrics = await printPage.evaluate(() => {
+          const bodyStyle = getComputedStyle(document.body)
+          const skipLink = document.querySelector('.skip-link')
+          const header = document.querySelector('header')
+          const footer = document.querySelector('footer')
+          const downloadBtn = document.querySelector('main a[download]')
+          const printHeader = document.querySelector('[data-testid="resume-print-header"]')
+          const sectionHeadings = Array.from(document.querySelectorAll('main section > h2')).map((h2) => ({
+            text: h2.textContent,
+            position: getComputedStyle(h2).position,
+            breakAfter: getComputedStyle(h2).breakAfter,
+          }))
+          const resumeEntries = Array.from(document.querySelectorAll('main section > div > div.break-inside-avoid')).map(
+            (el) => getComputedStyle(el).breakInside,
+          )
+          const honorRows = Array.from(document.querySelectorAll('main section > div > ul > li')).map(
+            (el) => getComputedStyle(el).breakInside,
+          )
+          const skillRows = Array.from(document.querySelectorAll('main section dl > div')).map(
+            (el) => getComputedStyle(el).breakInside,
+          )
+          return {
+            bodyBg: bodyStyle.backgroundColor,
+            bodyColor: bodyStyle.color,
+            bodyBgImage: bodyStyle.backgroundImage,
+            skipLinkDisplay: skipLink ? getComputedStyle(skipLink).display : null,
+            headerDisplay: header ? getComputedStyle(header).display : null,
+            footerDisplay: footer ? getComputedStyle(footer).display : null,
+            downloadBtnDisplay: downloadBtn ? getComputedStyle(downloadBtn).display : null,
+            printHeaderDisplay: printHeader ? getComputedStyle(printHeader).display : null,
+            printHeaderText: printHeader ? printHeader.innerText : '',
+            sectionHeadings,
+            resumeEntries,
+            honorRows,
+            skillRows,
+          }
+        })
+
+        assert.equal(resumePrintMetrics.bodyBg, 'rgb(255, 255, 255)', `print /resume (${theme}/${language}): body background must be white`)
+        assert.equal(resumePrintMetrics.bodyBgImage, 'none', `print /resume (${theme}/${language}): body must have no radial gradient`)
+        const printInkContrast = contrastRatio(parseRgba(resumePrintMetrics.bodyColor), parseRgba(resumePrintMetrics.bodyBg))
+        assert.ok(printInkContrast >= 10, `print /resume (${theme}/${language}): foreground text must be dark ink on white, got ${printInkContrast.toFixed(2)}:1`)
+        assert.equal(resumePrintMetrics.skipLinkDisplay, 'none', `print /resume (${theme}/${language}): skip link hidden`)
+        assert.equal(resumePrintMetrics.headerDisplay, 'none', `print /resume (${theme}/${language}): header hidden`)
+        assert.equal(resumePrintMetrics.footerDisplay, 'none', `print /resume (${theme}/${language}): footer hidden`)
+        assert.equal(resumePrintMetrics.downloadBtnDisplay, 'none', `print /resume (${theme}/${language}): Download PDF button hidden`)
+        assert.equal(resumePrintMetrics.printHeaderDisplay, 'block', `print /resume (${theme}/${language}): candidate identity header visible`)
+        assert.ok(
+          resumePrintMetrics.printHeaderText.includes(language === 'en' ? 'Shiyang (Zephyr) Zhou' : '周世扬'),
+          `print /resume (${theme}/${language}): identity header includes localized candidate name`,
+        )
+        assert.ok(
+          resumePrintMetrics.printHeaderText.includes(language === 'en' ? 'Fudan University' : '复旦大学'),
+          `print /resume (${theme}/${language}): identity header includes Fudan University affiliation`,
+        )
+        assert.ok(
+          resumePrintMetrics.printHeaderText.includes('zhoushiyang1207@outlook.com'),
+          `print /resume (${theme}/${language}): identity header includes plain-text email`,
+        )
+        assert.ok(
+          resumePrintMetrics.printHeaderText.includes('https://github.com/zsy1207'),
+          `print /resume (${theme}/${language}): identity header includes plain-text GitHub URL`,
+        )
+        assert.ok(resumePrintMetrics.sectionHeadings.length >= 4, `print /resume (${theme}/${language}): expected >= 4 section headings`)
+        for (const heading of resumePrintMetrics.sectionHeadings) {
+          assert.equal(heading.position, 'static', `print /resume (${theme}/${language}): section heading "${heading.text}" must compute to position: static`)
+          assert.equal(heading.breakAfter, 'avoid', `print /resume (${theme}/${language}): section heading "${heading.text}" must compute to break-after: avoid`)
+        }
+        assert.ok(resumePrintMetrics.resumeEntries.length >= 4, `print /resume (${theme}/${language}): expected >= 4 resume entries`)
+        assert.ok(resumePrintMetrics.resumeEntries.every((v) => v === 'avoid'), `print /resume (${theme}/${language}): resume entries must use break-inside: avoid`)
+        assert.ok(resumePrintMetrics.honorRows.length >= 1, `print /resume (${theme}/${language}): expected honor rows`)
+        assert.ok(resumePrintMetrics.honorRows.every((v) => v === 'avoid'), `print /resume (${theme}/${language}): honor rows must use break-inside: avoid`)
+        assert.ok(resumePrintMetrics.skillRows.length >= 1, `print /resume (${theme}/${language}): expected skill rows`)
+        assert.ok(resumePrintMetrics.skillRows.every((v) => v === 'avoid'), `print /resume (${theme}/${language}): skill rows must use break-inside: avoid`)
+      }
+
+      await printPage.emulateMedia({ media: 'print' })
+      await printPage.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
+      const pubPrintMetrics = await printPage.evaluate(() => {
+        const bodyStyle = getComputedStyle(document.body)
+        return {
+          bodyBg: bodyStyle.backgroundColor,
+          bodyColor: bodyStyle.color,
+          bodyBgImage: bodyStyle.backgroundImage,
+          headerDisplay: getComputedStyle(document.querySelector('header')).display,
+          footerDisplay: getComputedStyle(document.querySelector('footer')).display,
+          items: Array.from(document.querySelectorAll('main ol > li')).map((el) => getComputedStyle(el).breakInside),
+        }
+      })
+      assert.equal(pubPrintMetrics.bodyBg, 'rgb(255, 255, 255)', `print /publications (${theme}): white background`)
+      assert.equal(pubPrintMetrics.bodyBgImage, 'none', `print /publications (${theme}): no radial gradient`)
+      assert.ok(contrastRatio(parseRgba(pubPrintMetrics.bodyColor), parseRgba(pubPrintMetrics.bodyBg)) >= 10, `print /publications (${theme}): dark ink on white`)
+      assert.equal(pubPrintMetrics.headerDisplay, 'none', `print /publications (${theme}): header hidden`)
+      assert.equal(pubPrintMetrics.footerDisplay, 'none', `print /publications (${theme}): footer hidden`)
+      assert.ok(pubPrintMetrics.items.length >= 1, `print /publications (${theme}): expected publication items`)
+      assert.ok(pubPrintMetrics.items.every((v) => v === 'avoid'), `print /publications (${theme}): publication items must use break-inside: avoid`)
+
+      await printPage.goto(`${baseURL}/news`, { waitUntil: 'networkidle' })
+      const newsItems = await printPage.evaluate(() =>
+        Array.from(document.querySelectorAll('main ol > li')).map((el) => getComputedStyle(el).breakInside),
+      )
+      assert.ok(newsItems.length >= 1, `print /news (${theme}): expected timeline items`)
+      assert.ok(newsItems.every((v) => v === 'avoid'), `print /news (${theme}): timeline items must use break-inside: avoid`)
+
+      await printContext.close()
+    }
+    pass('print media stylesheet renders white ink-on-paper surfaces, hides chrome, shows localized resume identity header, and enforces break guards in light and dark modes')
+
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')
     console.log(`${passed.length} browser checks passed against ${baseURL}`)
