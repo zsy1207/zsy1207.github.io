@@ -37,7 +37,12 @@ export function LanguageSwitcher() {
         lang="en"
         aria-pressed={isEnglish}
         onClick={() => setLanguage("en")}
-        className={cn(LANGUAGE_BUTTON, isEnglish ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
+        className={cn(
+          LANGUAGE_BUTTON,
+          isEnglish
+            ? "text-foreground forced-colors:text-[HighlightText]"
+            : "text-muted-foreground hover:text-foreground",
+        )}
       >
         EN
       </button>
@@ -46,7 +51,12 @@ export function LanguageSwitcher() {
         lang="zh-CN"
         aria-pressed={!isEnglish}
         onClick={() => setLanguage("zh")}
-        className={cn(LANGUAGE_BUTTON, !isEnglish ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
+        className={cn(
+          LANGUAGE_BUTTON,
+          !isEnglish
+            ? "text-foreground forced-colors:text-[HighlightText]"
+            : "text-muted-foreground hover:text-foreground",
+        )}
       >
         中文
       </button>

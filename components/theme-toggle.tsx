@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 
 export const SWITCH_BUTTON = "focus-ring group inline-flex h-11 shrink-0 items-center justify-center rounded-full"
 export const SWITCH_TRACK = "relative block h-7 rounded-full border border-control-border bg-control-surface shadow-[inset_0_1px_2px_hsl(var(--foreground)/0.05)] transition-colors duration-150 group-hover:border-foreground/60 dark:shadow-[inset_0_1px_2px_rgb(0_0_0/0.3)]"
-export const SWITCH_THUMB = "absolute left-[2px] top-[2px] h-[22px] rounded-full bg-card ring-1 ring-control-border shadow-[0_1px_3px_hsl(var(--foreground)/0.12)] dark:bg-accent dark:shadow-[0_1px_3px_rgb(0_0_0/0.4)]"
+export const SWITCH_THUMB = "absolute left-[2px] top-[2px] h-[22px] rounded-full border border-control-border bg-card shadow-[0_1px_3px_hsl(var(--foreground)/0.12)] dark:bg-accent dark:shadow-[0_1px_3px_rgb(0_0_0/0.4)] forced-colors:border-[ButtonText] forced-colors:bg-[Highlight]"
 
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme()
@@ -28,7 +28,7 @@ export function ThemeToggle() {
         <span
           className={cn(
             SWITCH_THUMB,
-            "flex w-[22px] items-center justify-center text-foreground",
+            "flex w-[22px] items-center justify-center text-foreground forced-colors:text-[HighlightText]",
             enabled && "transition-transform duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
             !isDark && "translate-x-[24px]",
           )}

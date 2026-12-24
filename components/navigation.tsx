@@ -163,8 +163,10 @@ export function Navigation() {
                     tabIndex={mobileMenuOpen ? undefined : -1}
                     aria-current={isNavItemActive(pathname, item.href) ? "page" : undefined}
                     className={cn(
-                      "focus-ring flex min-h-11 items-center rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 hover:bg-accent/70",
-                      isNavItemActive(pathname, item.href) ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
+                      "focus-ring flex min-h-11 items-center rounded-md border border-transparent px-3 py-2 text-sm font-medium transition-colors duration-150 hover:bg-accent/70",
+                      isNavItemActive(pathname, item.href)
+                        ? "bg-accent text-foreground forced-colors:border-[Highlight] forced-colors:bg-[SelectedItem] forced-colors:text-[SelectedItemText]"
+                        : "text-muted-foreground hover:text-foreground",
                     )}
                   >
                     {item.title[language]}
