@@ -9,5 +9,6 @@ export interface BlogPost {
   tags: string[]
   excerpt: LocalizedText
   contentLanguage: Language
+  socialImage?: string
   markdown: string
 }

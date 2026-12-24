@@ -8,6 +8,12 @@ import { LanguageProvider } from "@/context/language-context"
 import { AnimationProvider } from "@/context/animation-context"
 import { Navigation } from "@/components/navigation"
 import { Footer } from "@/components/footer"
+import {
+  DEFAULT_SOCIAL_IMAGE,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_URL,
+} from "@/lib/site-metadata"
 
 const inter = localFont({
   src: "../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
@@ -19,12 +25,29 @@ const inter = localFont({
 })
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://zsy1207.github.io"),
-  title: { default: "Shiyang (Zephyr) Zhou", template: "%s · Shiyang (Zephyr) Zhou" },
-  description:
-    "M.Sc. student in Meteorology at Fudan University; ocean-ice-atmosphere interactions, climate dynamics, monsoons, and extreme weather research.",
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_NAME, template: `%s · ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    title: SITE_NAME,
+    description: SITE_DESCRIPTION,
+    url: "/",
+    images: [{ ...DEFAULT_SOCIAL_IMAGE }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_NAME,
+    description: SITE_DESCRIPTION,
+    images: [{ ...DEFAULT_SOCIAL_IMAGE }],
+  },
   icons: {
-    icon: "/weather-icons-59-svgrepo-com.svg",
+    icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
 }
 
