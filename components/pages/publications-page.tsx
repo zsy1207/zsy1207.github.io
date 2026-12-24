@@ -38,7 +38,7 @@ export function PublicationsPage() {
                   >
                     [{offset + index + 1}]
                   </span>
-                  <ContentLanguageBoundary as="span" contentLanguage={pub.language}>
+                  <ContentLanguageBoundary as="span" contentLanguage={pub.language} className="prose-leading">
                     {pub.citation}
                   </ContentLanguageBoundary>
                 </li>
