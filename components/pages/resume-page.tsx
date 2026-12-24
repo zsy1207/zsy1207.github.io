@@ -1,18 +1,13 @@
 "use client"
 
-import Link from "next/link"
-import { ArrowRight, Download } from "lucide-react"
+import { Download } from "lucide-react"
 import { useLanguage } from "@/context/language-context"
-import { ContentLanguageBoundary } from "@/components/content-language-boundary"
 import { Button } from "@/components/ui/button"
 import { Section } from "@/components/section"
 import { PageHeader } from "@/components/page-header"
 import { RESUME_COPY, type LocalizedText } from "@/content/academic"
-import { PUBLICATION_GROUPS } from "@/content/publications"
 import { getSocialLinkLabel, SOCIAL_LINKS } from "@/content/home"
 import type { Language } from "@/content/types"
-
-const SELECTED_PUBLICATIONS = PUBLICATION_GROUPS.find((group) => group.year === "2026")?.publications ?? []
 
 export function ResumePage() {
   const { language } = useLanguage()
@@ -70,52 +65,6 @@ export function ResumePage() {
 
         <Section label={RESUME_COPY.researchTitle[language]} className="space-y-7">
           {RESEARCH.map((entry) => <ResumeEntry key={entry.title.en} entry={entry} language={language} />)}
-        </Section>
-
-        <Section label={RESUME_COPY.publicationsTitle[language]}>
-          <ol className="-my-3 divide-y divide-border/60">
-            {SELECTED_PUBLICATIONS.map((pub, index) => (
-              <li
-                key={pub.id}
-                className="grid break-inside-avoid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-1 py-3 text-base prose-leading text-foreground/[0.82] [overflow-wrap:anywhere] [&_strong]:font-semibold [&_strong]:text-foreground"
-              >
-                <span
-                  aria-hidden="true"
-                  className="pt-[0.15rem] text-sm font-medium tabular-nums text-muted-foreground"
-                >
-                  [{index + 1}]
-                </span>
-                <ContentLanguageBoundary as="span" contentLanguage={pub.language} className="prose-leading">
-                  {pub.citation}
-                  {pub.doiUrl && (
-                    <>
-                      {" "}
-                      <a
-                        href={pub.doiUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="interactive-link focus-ring rounded-sm"
-                      >
-                        {pub.doiUrl}
-                      </a>
-                    </>
-                  )}
-                </ContentLanguageBoundary>
-              </li>
-            ))}
-          </ol>
-          <div className="mt-5">
-            <Button asChild variant="link" size="compact" radius="md" className="group h-auto gap-1.5 px-0 py-1">
-              <Link href="/publications" prefetch={false}>
-                {RESUME_COPY.viewAllPublications[language]}
-                <ArrowRight
-                  className="h-3.5 w-3.5 transition-transform duration-150 motion-safe:group-hover:translate-x-0.5"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              </Link>
-            </Button>
-          </div>
         </Section>
 
         <Section label={RESUME_COPY.honorsTitle[language]}>
