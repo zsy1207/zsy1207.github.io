@@ -93,6 +93,7 @@ export function Navigation() {
         <div className="site-container grid h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4">
           <Link
             href="/"
+            prefetch={false}
             className="focus-ring group -ml-1 flex min-h-11 max-w-full min-w-0 items-center justify-self-start gap-1.5 rounded-sm"
           >
             <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center", enabled && "brand-icon-motion")}>
@@ -115,6 +116,7 @@ export function Navigation() {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 aria-current={isNavItemActive(pathname, item.href) ? "page" : undefined}
                 className={cn(
                   "focus-ring nav-link relative flex min-h-11 shrink-0 items-center rounded-sm px-1 font-medium",
@@ -159,6 +161,7 @@ export function Navigation() {
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={false}
                     onClick={navigateFromMobile}
                     tabIndex={mobileMenuOpen ? undefined : -1}
                     aria-current={isNavItemActive(pathname, item.href) ? "page" : undefined}
