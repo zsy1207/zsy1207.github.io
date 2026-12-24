@@ -25,12 +25,18 @@ module.exports = {
       },
       colors: {
         border: "hsl(var(--border))",
+        rule: {
+          DEFAULT: "hsl(var(--rule))",
+          subtle: "hsl(var(--rule-subtle))",
+          strong: "hsl(var(--rule-strong))",
+        },
         input: "hsl(var(--input))",
         "control-border": "hsl(var(--control-border))",
         "control-surface": "hsl(var(--control-surface))",
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
+        "body-foreground": "hsl(var(--body-foreground))",
         primary: {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",

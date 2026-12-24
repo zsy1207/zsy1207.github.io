@@ -61,7 +61,7 @@ export function ProjectsPage() {
             aria-labelledby={section.id}
             className={sectionIndex > 0 ? "mt-12 sm:mt-14" : undefined}
           >
-            <div className="flex items-baseline justify-between gap-4 border-b border-border/75 pb-3">
+            <div className="flex items-baseline justify-between gap-4 border-b border-rule pb-3">
               <h2
                 id={section.id}
                 className="text-lg font-semibold tracking-tight text-foreground"
@@ -107,7 +107,7 @@ export function ProjectsPage() {
                             href={link.href}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="focus-ring inline-flex items-center gap-1 rounded-md border border-border/80 bg-background/70 px-2 py-0.5 text-xs font-medium text-foreground/85 transition-colors duration-150 hover:border-accent-ink/50 hover:text-accent-ink"
+                            className="focus-ring inline-flex items-center gap-1 rounded-md border border-rule-strong bg-background/70 px-2 py-0.5 text-xs font-medium text-body-foreground transition-colors duration-150 hover:border-accent-ink/50 hover:text-accent-ink"
                           >
                             <span className="tabular-nums">{link.label}</span>
                             <span className="text-muted-foreground">

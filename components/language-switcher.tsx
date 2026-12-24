@@ -35,16 +35,16 @@ export function LanguageSwitcher() {
     <div
       role="group"
       aria-label={isEnglish ? "Language" : "语言"}
-      className="group relative inline-grid h-11 shrink-0 grid-cols-2 items-center text-[13px] font-medium leading-none tracking-normal"
+      className="group relative inline-grid h-11 shrink-0 grid-cols-2 items-center text-[0.8125rem] font-medium leading-none tracking-normal"
     >
       <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2">
         <span className={cn(SWITCH_TRACK, "w-full")}>
           <span
             className={cn(
               SWITCH_THUMB,
-              "lang-switch-thumb w-[41px] forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[ButtonFace] dark:forced-colors:bg-[ButtonFace]",
+              "lang-switch-thumb forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[ButtonFace] dark:forced-colors:bg-[ButtonFace]",
               motionReady && enabled && "transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
-              !isEnglish && "translate-x-[41px]",
+              !isEnglish && "translate-x-full",
             )}
           />
         </span>

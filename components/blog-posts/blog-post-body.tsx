@@ -78,7 +78,7 @@ export function renderBlogPostBody(markdown: string): {
               <h2
                 id={id}
                 className={cn(
-                  "mt-10 scroll-mt-24 border-t border-border/75 pr-8 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground md:pr-0",
+                  "mt-10 scroll-mt-24 border-t border-rule pr-8 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground md:pr-0",
                   className,
                 )}
               >
@@ -131,7 +131,7 @@ export function renderBlogPostBody(markdown: string): {
               <h2
                 id={id}
                 className={cn(
-                  "mt-10 scroll-mt-24 border-t border-border/75 pr-8 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground md:pr-0",
+                  "mt-10 scroll-mt-24 border-t border-rule pr-8 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground md:pr-0",
                   className,
                 )}
               >
@@ -162,7 +162,7 @@ export function renderBlogPostBody(markdown: string): {
             )
           }
           return (
-            <p className="mt-4 text-base prose-leading text-foreground/[0.82]">
+            <p className="mt-4 text-base prose-leading text-body-foreground">
               {children}
             </p>
           )
@@ -183,18 +183,18 @@ export function renderBlogPostBody(markdown: string): {
               loading={isLeadImage ? undefined : "lazy"}
               decoding="async"
               alt={alt ?? ""}
-              className="inline-block h-auto max-w-full rounded-lg border border-border/75 bg-card dark:brightness-[0.9] dark:contrast-[1.03]"
+              className="inline-block h-auto max-w-full rounded-lg border border-rule-strong bg-card dark:brightness-[0.9] dark:contrast-[1.03]"
               style={{ verticalAlign: "middle" }}
             />
           )
         },
         ul: ({ children }) => (
-          <ul className="mt-4 list-disc space-y-1.5 pl-5 text-base prose-leading text-foreground/[0.82] marker:text-muted-foreground/60">
+          <ul className="mt-4 list-disc space-y-1.5 pl-5 text-base prose-leading text-body-foreground marker:text-muted-foreground/60">
             {children}
           </ul>
         ),
         ol: ({ children }) => (
-          <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-base prose-leading text-foreground/[0.82] marker:text-muted-foreground/60">
+          <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-base prose-leading text-body-foreground marker:text-muted-foreground/60">
             {children}
           </ol>
         ),
@@ -208,13 +208,13 @@ export function renderBlogPostBody(markdown: string): {
             {children}
           </blockquote>
         ),
-        hr: () => <hr className="my-8 border-border/75" />,
+        hr: () => <hr className="my-8 border-rule" />,
         table: ({ children }) => <ScrollableTable>{children}</ScrollableTable>,
         thead: ({ children }) => (
-          <thead className="border-b border-border/85 text-foreground">{children}</thead>
+          <thead className="border-b border-rule-strong text-foreground">{children}</thead>
         ),
         tbody: ({ children }) => (
-          <tbody className="divide-y divide-border/70 text-foreground/[0.82]">{children}</tbody>
+          <tbody className="divide-y divide-rule-subtle text-body-foreground">{children}</tbody>
         ),
         th: ({ children }) => (
           <th scope="col" className="py-2.5 pr-4 font-semibold tracking-tight first:pl-0 last:pr-0">{children}</th>
@@ -245,7 +245,7 @@ export function renderBlogPostBody(markdown: string): {
           )
         },
         code: ({ children }) => (
-          <code className="rounded-md border border-border/60 bg-secondary/80 px-1.5 py-0.5 font-mono text-[0.875em] text-foreground">
+          <code className="rounded-md border border-rule-subtle bg-secondary/80 px-1.5 py-0.5 font-mono text-[0.875em] text-foreground">
             {children}
           </code>
         ),

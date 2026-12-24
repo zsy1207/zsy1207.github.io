@@ -87,7 +87,7 @@ export function Navigation() {
           "sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur-md transition-[border-color,box-shadow,background-color] duration-200 supports-[backdrop-filter]:bg-background/85 print:hidden",
           scrolled
             ? "border-border shadow-header"
-            : "border-border/75",
+            : "border-rule",
         )}
       >
         <div className="site-container flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2 lg:grid lg:min-h-16 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-x-4 lg:gap-y-0 lg:py-0">
@@ -136,7 +136,7 @@ export function Navigation() {
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-navigation"
               onClick={() => setMobileMenuOpen((previous) => !previous)}
-              className="focus-ring -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-foreground/80 transition-colors duration-150 hover:bg-accent hover:text-foreground active:bg-accent lg:hidden"
+              className="focus-ring -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-body-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground active:bg-accent lg:hidden"
               aria-label={
                 language === "en"
                   ? mobileMenuOpen ? "Close menu" : "Open menu"
@@ -155,7 +155,7 @@ export function Navigation() {
           className="mobile-navigation data-[state=open]:shadow-drawer lg:hidden"
         >
           <div className="min-h-0 overflow-hidden">
-            <div className="border-t border-border/70 bg-background/[0.98] backdrop-blur-md">
+            <div className="border-t border-rule bg-background/[0.98] backdrop-blur-md">
               <nav aria-label={language === "en" ? "Mobile navigation" : "移动导航"} className="site-container flex flex-col gap-1 py-3">
                 {NAV_ITEMS.map((item) => (
                   <Link

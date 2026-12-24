@@ -92,7 +92,7 @@ export function BlogImageLightbox({
         : "放大图片"
 
   return (
-    <figure className="my-6 overflow-hidden rounded-xl border border-border/75 bg-card shadow-media">
+    <figure className="my-6 overflow-hidden rounded-xl border border-rule-strong bg-card shadow-media">
       <div className="relative bg-secondary">
         <button
           ref={triggerRef}
@@ -142,7 +142,7 @@ export function BlogImageLightbox({
       </div>
       <figcaption
         lang={langTag}
-        className="border-t border-border/75 bg-secondary px-4 py-2 text-center text-xs text-muted-foreground"
+        className="border-t border-rule bg-secondary px-4 py-2 text-center text-xs text-muted-foreground"
       >
         {captionHint}
       </figcaption>
@@ -161,7 +161,7 @@ export function BlogImageLightbox({
       >
         {isOpen && (
           <div className="flex h-full w-full flex-col">
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/75 bg-background px-4 py-2">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rule bg-background px-4 py-2">
               <p className="min-w-0 truncate text-xs font-medium text-muted-foreground">
                 {alt || captionHint}
               </p>
@@ -212,7 +212,7 @@ export function BlogImageLightbox({
                 alt={alt}
                 onClick={() => setIsZoomed((prev) => !prev)}
                 className={cn(
-                  "rounded-lg border border-border/75 bg-card shadow-media dark:brightness-[0.9] dark:contrast-[1.03]",
+                  "rounded-lg border border-rule-strong bg-card shadow-media dark:brightness-[0.9] dark:contrast-[1.03]",
                   isZoomed ? "h-auto shrink-0" : "max-w-full",
                 )}
                 style={
