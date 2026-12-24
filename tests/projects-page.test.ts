@@ -16,6 +16,7 @@ test("PROJECTS separates authored repositories from open-source contributions wi
   assert.deepEqual(
     authored.map((p) => p.title),
     [
+      "OpenLBM",
       "atmospheric-science-research",
       "t3code-tray-patch",
       "FudanGraduateTeachingEvaluation",
@@ -103,12 +104,14 @@ test("ProjectsPage renders Authored Projects above Open-Source Contributions wit
   assert.ok(contributionsHeadingIdx > authoredHeadingIdx, "renders Authored Projects before Open-Source Contributions")
 
   assert.match(html, /Authored tools, research workflows, and open-source contributions\./)
-  assert.match(html, /3 projects/)
+  assert.match(html, /4 projects/)
   assert.match(html, /6 projects/)
 
-  const firstAuthoredIdx = html.indexOf("atmospheric-science-research")
+  const firstAuthoredIdx = html.indexOf("OpenLBM")
+  const secondAuthoredIdx = html.indexOf("atmospheric-science-research")
   const firstContributionIdx = html.indexOf("SpeedyWeather.jl")
-  assert.ok(firstAuthoredIdx > authoredHeadingIdx && firstAuthoredIdx < contributionsHeadingIdx)
+  assert.ok(firstAuthoredIdx > authoredHeadingIdx && firstAuthoredIdx < secondAuthoredIdx)
+  assert.ok(secondAuthoredIdx < contributionsHeadingIdx)
   assert.ok(firstContributionIdx > contributionsHeadingIdx)
 
   const contributionLabels = html.match(/Contribution:/g) ?? []
