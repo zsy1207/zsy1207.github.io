@@ -1831,6 +1831,33 @@ async function main() {
     }
     await assertNoNewMobileOverflow(touchPage, '/ (touch)')
     pass('mobile header controls provide at least 44px touch targets')
+
+    await touchPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+    const selectedTouchChip = touchPage.locator('main button[aria-pressed="true"]').first()
+    const selectedTouchChipBounds = await selectedTouchChip.boundingBox()
+    assert.ok(
+      selectedTouchChipBounds && selectedTouchChipBounds.height >= 44,
+      `mobile /blogs selected FilterChip: 44px touch target height ${JSON.stringify(selectedTouchChipBounds)}`,
+    )
+    const selectedTouchChipAfter = await selectedTouchChip.evaluate((el) => {
+      const after = getComputedStyle(el, '::after')
+      return {
+        bottom: after.bottom,
+        borderBottomWidth: after.borderBottomWidth,
+      }
+    })
+    assert.equal(
+      selectedTouchChipAfter.bottom,
+      '0px',
+      `mobile /blogs selected FilterChip ::after bottom should be 0px, got ${selectedTouchChipAfter.bottom}`,
+    )
+    assert.equal(
+      selectedTouchChipAfter.borderBottomWidth,
+      '2px',
+      `mobile /blogs selected FilterChip ::after border-bottom-width should be 2px, got ${selectedTouchChipAfter.borderBottomWidth}`,
+    )
+    await assertNoNewMobileOverflow(touchPage, '/blogs (touch)')
+    pass('mobile /blogs FilterChip active underline aligns flush to bottom baseline with 44px touch target')
     await touchContext.close()
 
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })
