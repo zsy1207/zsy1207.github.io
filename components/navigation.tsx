@@ -80,11 +80,11 @@ export function Navigation() {
 
   return (
     <>
-      <a href="#main-content" className="skip-link">{language === "en" ? "Skip to content" : "跳转到正文"}</a>
+      <a href="#main-content" className="skip-link print:hidden">{language === "en" ? "Skip to content" : "跳转到正文"}</a>
       <header
         ref={header}
         className={cn(
-          "sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur-md transition-[border-color,box-shadow,background-color] duration-200 supports-[backdrop-filter]:bg-background/85",
+          "sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur-md transition-[border-color,box-shadow,background-color] duration-200 supports-[backdrop-filter]:bg-background/85 print:hidden",
           scrolled
             ? "border-border shadow-header"
             : "border-border/75",
