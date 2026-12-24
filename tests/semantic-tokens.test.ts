@@ -128,12 +128,18 @@ function collectSourceFiles(dir: string): string[] {
   return results
 }
 
-test("app/globals.css defines semantic ink and hairline tokens with >= 4.5:1 body contrast in both themes", () => {
+test("app/globals.css defines semantic ink and hairline tokens with >= 4.5:1 body contrast in light, dark, and print themes", () => {
   const cssPath = path.resolve(__dirname, "..", "app", "globals.css")
   const css = fs.readFileSync(cssPath, "utf8")
 
   const lightTokens = extractBlockTokens(css, /:root\s*\{([^}]*--background:[^}]*)\}/)
   const darkTokens = extractBlockTokens(css, /\.dark\s*\{([^}]*--background:[^}]*)\}/)
+  const printStart = css.indexOf("@media print")
+  assert.ok(printStart !== -1, "Missing @media print block in app/globals.css")
+  const printTokens = extractBlockTokens(
+    css.slice(printStart),
+    /:root,\s*\.dark\s*\{([^}]*--background:[^}]*)\}/
+  )
 
   const requiredTokens = [
     "--body-foreground",
@@ -145,6 +151,7 @@ test("app/globals.css defines semantic ink and hairline tokens with >= 4.5:1 bod
   for (const [theme, tokens] of [
     ["light", lightTokens],
     ["dark", darkTokens],
+    ["print", printTokens],
   ] as const) {
     for (const token of requiredTokens) {
       assert.ok(tokens[token], `Missing ${token} in ${theme} theme`)
@@ -165,6 +172,14 @@ test("app/globals.css defines semantic ink and hairline tokens with >= 4.5:1 bod
         `${theme} --body-foreground on ${surfaceName} has ${ratio.toFixed(2)}:1 contrast, expected >= 4.5:1`
       )
     }
+  }
+
+  for (const token of requiredTokens) {
+    assert.equal(
+      printTokens[token],
+      lightTokens[token],
+      `@media print ${token} should match light theme value`
+    )
   }
 })
 
