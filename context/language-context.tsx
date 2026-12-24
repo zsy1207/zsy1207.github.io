@@ -9,19 +9,21 @@ import { toBcp47LanguageTag } from "@/lib/language"
 import type { Language } from "@/content/types"
 export type { Language } from "@/content/types"
 const LANGUAGES: readonly Language[] = ["en", "zh"]
-interface LanguageContextType { language: Language; setLanguage: (language: Language) => void }
+interface LanguageContextType { language: Language; setLanguage: (language: Language) => void; ready: boolean }
 const LanguageContext = createContext<LanguageContextType | null>(null)
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const { value: language, update: setLanguage } = usePreference("language", "en", LANGUAGES)
+  const { value: language, update: setLanguage, ready } = usePreference("language", "en", LANGUAGES)
   const pathname = usePathname()
-  const value = useMemo(() => ({ language, setLanguage }), [language, setLanguage])
+  const value = useMemo(() => ({ language, setLanguage, ready }), [language, setLanguage, ready])
   // Browsers pick CJK glyphs and hyphenation from the document language, and
   // screen readers announce the page title using that active language.
   useEffect(() => {
+    if (!ready) return
     document.documentElement.lang = toBcp47LanguageTag(language)
+    document.documentElement.removeAttribute("data-lang-pending")
     document.title = resolveDocumentTitle(pathname, language)
-  }, [language, pathname])
+  }, [language, pathname, ready])
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
 }
 

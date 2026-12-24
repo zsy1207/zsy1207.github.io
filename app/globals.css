@@ -77,6 +77,12 @@
     --tracking-display: 0em;
     --leading-body: 1.84;
   }
+  html[data-lang-pending] body > * {
+    visibility: hidden;
+  }
+  html:lang(zh-CN) .lang-switch-thumb {
+    transform: translateX(41px);
+  }
   body {
     @apply bg-background text-foreground antialiased;
     letter-spacing: var(--tracking-body);

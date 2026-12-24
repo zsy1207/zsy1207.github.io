@@ -3,28 +3,61 @@ import { test } from "node:test"
 import { runInNewContext } from "node:vm"
 import { THEME_INIT_SCRIPT } from "../lib/theme-init"
 
-function initialTheme(stored: string | null, systemDark: boolean, storageBlocked = false) {
-  const updates: { name: string; enabled: boolean }[] = []
+function runBootstrap({
+  storedTheme = null,
+  storedLanguage = null,
+  systemDark = false,
+  storageBlocked = false,
+}: {
+  storedTheme?: string | null
+  storedLanguage?: string | null
+  systemDark?: boolean
+  storageBlocked?: boolean
+}) {
+  const classUpdates: { name: string; enabled: boolean }[] = []
+  const attributes = new Map<string, string>()
+  const timers: { fn: () => void; delay: number }[] = []
+  const documentElement = {
+    lang: "en",
+    classList: {
+      toggle(name: string, enabled: boolean) { classUpdates.push({ name, enabled }) },
+    },
+    setAttribute(name: string, value: string) { attributes.set(name, value) },
+    removeAttribute(name: string) { attributes.delete(name) },
+  }
+
   runInNewContext(THEME_INIT_SCRIPT, {
     localStorage: {
       getItem(key: string) {
-        assert.equal(key, "theme")
+        assert.ok(key === "theme" || key === "language", `unexpected localStorage key: ${key}`)
         if (storageBlocked) throw new Error("Storage unavailable")
-        return stored
+        return key === "theme" ? storedTheme : storedLanguage
       },
-      setItem() { throw new Error("Theme bootstrap must not overwrite a preference") },
+      setItem() { throw new Error("Preference bootstrap must not overwrite a preference") },
     },
     matchMedia(query: string) {
       assert.equal(query, "(prefers-color-scheme: dark)")
       return { matches: systemDark }
     },
-    document: { documentElement: { classList: {
-      toggle(name: string, enabled: boolean) { updates.push({ name, enabled }) },
-    } } },
+    setTimeout(fn: () => void, delay: number) {
+      timers.push({ fn, delay })
+      return timers.length
+    },
+    document: { documentElement },
   })
-  assert.equal(updates.length, 1)
-  assert.equal(updates[0].name, "dark")
-  return updates[0].enabled
+
+  assert.equal(classUpdates.length, 1)
+  assert.equal(classUpdates[0].name, "dark")
+  return {
+    dark: classUpdates[0].enabled,
+    lang: documentElement.lang,
+    attributes,
+    timers,
+  }
+}
+
+function initialTheme(stored: string | null, systemDark: boolean, storageBlocked = false) {
+  return runBootstrap({ storedTheme: stored, systemDark, storageBlocked }).dark
 }
 
 test("saved dark preference is applied synchronously before hydration", () => {
@@ -46,6 +79,28 @@ test("invalid stored values are ignored rather than treated as a theme", () => {
 })
 
 test("unavailable local storage does not break the first paint", () => {
-  assert.equal(initialTheme(null, true, true), true)
+  const result = runBootstrap({ storedTheme: null, storedLanguage: "zh", systemDark: true, storageBlocked: true })
+  assert.equal(result.dark, true)
+  assert.equal(result.lang, "en")
+  assert.equal(result.attributes.has("data-lang-pending"), false)
   assert.equal(initialTheme(null, false, true), false)
+})
+
+test("saved zh language sets html[lang='zh-CN'] and transient pre-hydration mask with failsafe reveal", () => {
+  const result = runBootstrap({ storedLanguage: "zh" })
+  assert.equal(result.lang, "zh-CN")
+  assert.equal(result.attributes.has("data-lang-pending"), true)
+  assert.equal(result.timers.length, 1)
+  assert.ok(result.timers[0].delay > 0 && result.timers[0].delay <= 500)
+  result.timers[0].fn()
+  assert.equal(result.attributes.has("data-lang-pending"), false)
+})
+
+test("saved en, missing, or invalid language defaults to html[lang='en'] without masking paint", () => {
+  for (const storedLanguage of ["en", null, "fr"]) {
+    const result = runBootstrap({ storedLanguage })
+    assert.equal(result.lang, "en")
+    assert.equal(result.attributes.has("data-lang-pending"), false)
+    assert.equal(result.timers.length, 0)
+  }
 })
