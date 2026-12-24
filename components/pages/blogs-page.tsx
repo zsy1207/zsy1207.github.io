@@ -3,7 +3,7 @@
 import { useState } from "react"
 import type { BlogPost } from "@/content/blog-posts"
 import { BLOG_TAGS as TAGS } from "@/content/blog-posts/tags"
-import { filterBlogPosts } from "@/lib/content-queries"
+import { filterBlogPosts, getBlogTagSummary } from "@/lib/content-queries"
 import { formatDate } from "@/lib/format-date"
 import { toBcp47LanguageTag } from "@/lib/language"
 import { useLanguage, type Language } from "@/context/language-context"
@@ -25,18 +25,26 @@ export function getBlogFilterStatusMessage(
   return `显示 ${count} 篇文章（${activeTagLabel}）。`
 }
 
+function formatPostCount(count: number, language: Language) {
+  if (language === "zh") return `${count} 篇文章`
+  return count === 1 ? "1 post" : `${count} posts`
+}
+
 export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
   const { language } = useLanguage()
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [hasFiltered, setHasFiltered] = useState(false)
 
-  const allTagIds = Array.from(new Set(posts.flatMap((post) => post.tags)))
-  const filteredPosts = filterBlogPosts({ posts, selectedTag })
+  const { totalCount, tags, tagCounts, showFilters } = getBlogTagSummary(posts)
+  const effectiveSelectedTag = showFilters ? selectedTag : null
+  const filteredPosts = filterBlogPosts({ posts, selectedTag: effectiveSelectedTag })
   const allLabel = language === "en" ? "All" : "全部"
-  const activeTagLabel = selectedTag === null ? allLabel : (TAGS[selectedTag]?.name[language] ?? selectedTag)
-  const filterStatusMessage = hasFiltered
-    ? getBlogFilterStatusMessage(language, filteredPosts.length, activeTagLabel)
-    : ""
+  const activeTagLabel =
+    effectiveSelectedTag === null ? allLabel : (TAGS[effectiveSelectedTag]?.name[language] ?? effectiveSelectedTag)
+  const filterStatusMessage =
+    showFilters && hasFiltered
+      ? getBlogFilterStatusMessage(language, filteredPosts.length, activeTagLabel)
+      : ""
 
   const handleSelectTag = (tagId: string | null) => {
     setSelectedTag(tagId)
@@ -50,20 +58,36 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
         description={language === "en" ? "Writing, notes, and practical guides." : "记录阅读、思考与实践经验。"}
       />
 
-      <div
-        role="group"
-        aria-label={language === "en" ? "Filter posts by tag" : "按标签筛选文章"}
-        className="mb-0 flex flex-wrap items-center gap-x-4 gap-y-0 border-b border-border/75 pb-0 sm:gap-x-5 sm:gap-y-1"
-      >
-        <FilterChip selected={selectedTag === null} onClick={() => handleSelectTag(null)}>
-          {allLabel}
-        </FilterChip>
-        {allTagIds.map((tagId) => (
-          <FilterChip key={tagId} selected={selectedTag === tagId} onClick={() => handleSelectTag(tagId)}>
-            {TAGS[tagId]?.name[language] ?? tagId}
+      {showFilters ? (
+        <div
+          role="group"
+          aria-label={language === "en" ? "Filter posts by tag" : "按标签筛选文章"}
+          className="mb-0 flex flex-wrap items-center gap-x-4 gap-y-0 border-b border-border/75 pb-0 sm:gap-x-5 sm:gap-y-1"
+        >
+          <FilterChip selected={effectiveSelectedTag === null} onClick={() => handleSelectTag(null)}>
+            <span>{allLabel}</span>
+            <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{totalCount}</span>
           </FilterChip>
-        ))}
-      </div>
+          {tags.map((tagId) => (
+            <FilterChip
+              key={tagId}
+              selected={effectiveSelectedTag === tagId}
+              onClick={() => handleSelectTag(tagId)}
+            >
+              <span>{TAGS[tagId]?.name[language] ?? tagId}</span>
+              <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">
+                {tagCounts[tagId]}
+              </span>
+            </FilterChip>
+          ))}
+        </div>
+      ) : (
+        <div className="border-b border-border/75 pb-3">
+          <p className="text-sm tabular-nums text-muted-foreground">
+            {formatPostCount(totalCount, language)}
+          </p>
+        </div>
+      )}
 
       <p
         className="sr-only"

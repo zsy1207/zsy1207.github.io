@@ -144,7 +144,7 @@ function languageControls(page) {
 }
 
 async function sampleThemeMotion(page) {
-  const control = page.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+  const control = page.getByRole('button', { name: /Dark theme|深色主题/ })
   const previous = await control.getAttribute('aria-pressed')
   const expectedPressed = String(previous !== 'true')
   const target = previous === 'true' ? 24 : 0
@@ -1620,6 +1620,15 @@ async function main() {
     await expect(lang.zh).toHaveAttribute('aria-pressed', 'false')
     await expect(page.getByRole('link', { name: 'Shiyang Zhou — Home', exact: true })).toHaveCount(1)
 
+    async function assertNoHomeHeroActions() {
+      for (const href of ['/resume', '/publications', '/projects']) {
+        await expect(page.locator(`main a[href="${href}"]`)).toHaveCount(0)
+        await expect(page.locator(`header nav:visible a[href="${href}"]`)).toBeVisible()
+      }
+    }
+
+    await assertNoHomeHeroActions()
+
     async function assertHomeExternalBioLinks(expectedLinks) {
       for (const { name, href } of expectedLinks) {
         const link = page.locator('main').getByRole('link', { name, exact: true })
@@ -1657,6 +1666,8 @@ async function main() {
       { name: '周文教授', href: 'http://www.wenzhou-clim.com/' },
     ])
     pass('homepage external bio links preserve href, target="_blank", and rel="noopener noreferrer" in EN and ZH')
+    await assertNoHomeHeroActions()
+    pass('homepage has no duplicate Resume, Publications, or Projects hero links in EN and ZH')
     const chineseContent = await page.locator('main').innerText()
     assert.match(chineseContent, /[\u4e00-\u9fff]/)
     await page.reload({ waitUntil: 'networkidle' })
@@ -1683,20 +1694,43 @@ async function main() {
     await expect(page).toHaveTitle('Shiyang (Zephyr) Zhou')
     pass('language switches back to English and synchronizes document titles across routes')
 
-    const themeControl = page.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+    const themeControl = page.getByRole('button', { name: /Dark theme|深色主题/ })
     assert.equal(await themeControl.evaluate((control) => control.tagName), 'BUTTON')
     const wasDark = await page.locator('html').evaluate((html) => html.classList.contains('dark'))
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(wasDark))
     await themeControl.click()
     await page.waitForFunction((previous) => document.documentElement.classList.contains('dark') !== previous, wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     await page.reload({ waitUntil: 'networkidle' })
     await expect.poll(() => page.locator('html').evaluate((html) => html.classList.contains('dark'))).toBe(!wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     pass('theme selection survives reload')
     await themeControl.focus()
     await page.keyboard.press('Enter')
     await page.waitForFunction((expected) => document.documentElement.classList.contains('dark') === expected, wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(wasDark))
     await page.keyboard.press('Space')
     await page.waitForFunction((expected) => document.documentElement.classList.contains('dark') === expected, !wasDark)
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     pass('theme supports Enter and Space')
+    await lang.zh.click()
+    await expect(themeControl).toHaveAttribute('aria-label', '深色主题')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
+    await themeControl.click()
+    await expect(themeControl).toHaveAttribute('aria-label', '深色主题')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(wasDark))
+    await themeControl.click()
+    await expect(themeControl).toHaveAttribute('aria-label', '深色主题')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
+    await lang.en.click()
+    await expect(themeControl).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
+    pass('theme toggle exposes static localized dark theme label with aria-pressed state')
 
     const countLabel = /^(?:\d+\s+(?:projects?|posts?)(?:\s+found)?|(?:找到\s*)?\d+\s*(?:个项目|篇文章))$/i
     for (const route of ['/blogs', '/projects']) {
@@ -1710,17 +1744,34 @@ async function main() {
         await lang[language].click()
         await expect(page.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
         await expect(main.locator('input[type="search"], [role="searchbox"]')).toHaveCount(0)
-        await expect(main.getByText(countLabel)).toHaveCount(0)
         assert.deepEqual(await linkOrder(), originalOrder, `${route}: list order in ${language}`)
         if (route === '/projects') {
+          await expect(main.getByText(countLabel)).toHaveCount(0)
           await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
+          const openLBM = links.first()
+          await expect(openLBM.getByRole('heading', { name: 'OpenLBM', exact: true })).toBeVisible()
+          await expect(openLBM).toHaveAttribute('href', 'https://github.com/zsy1207/OpenLBM')
+          await expect(links.filter({ has: page.getByRole('heading', { name: 'OpenLBM', exact: true }) })).toHaveCount(1)
+          await expect(main.locator('#projects-results a[href="https://github.com/zsy1207/OpenLBM"]')).toHaveCount(1)
+          await expect(openLBM).toHaveAttribute('target', '_blank')
+          await expect(openLBM).toHaveAttribute('rel', 'noopener noreferrer')
+          await expect(openLBM).toContainText(language === 'en' ? 'dry linear baroclinic model' : '干线性斜压模式')
+          await expect(openLBM).toContainText(language === 'en' ? 'Atmospheric Model' : '大气模式')
+          await expect(openLBM).toContainText(language === 'en' ? 'View on GitHub' : '查看 GitHub')
           await expect(links.filter({ has: page.getByRole('heading', { name: 'Graph Weather' }) }))
             .toContainText(language === 'en' ? 'Contributor' : '贡献者')
+        } else {
+          await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
+          await expect(main.getByText(language === 'en' ? '1 post' : '1 篇文章', { exact: true })).toBeVisible()
         }
       }
       await lang.en.click()
       await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-      pass(`${route} keeps its bilingual entries without search or result counts`)
+      pass(
+        route === '/projects'
+          ? `${route} keeps its bilingual entries without search or result counts`
+          : `${route} hides redundant tag filters and displays localized post count summary`,
+      )
     }
 
     await page.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
@@ -1752,9 +1803,9 @@ async function main() {
     const fixtureLang = languageControls(blogFixturePage)
     const fixtureStatus = blogFixturePage.locator('main [role="status"]')
     const fixtureResults = blogFixturePage.locator('#blogs-results a')
-    const allChipEn = blogFixturePage.getByRole('button', { name: /^All(?:\s+\d+)?$/ })
-    const experienceChipEn = blogFixturePage.getByRole('button', { name: /^Experience(?:\s+\d+)?$/ })
-    const expressionChipEn = blogFixturePage.getByRole('button', { name: /^Expression(?:\s+\d+)?$/ })
+    const allChipEn = blogFixturePage.getByRole('button', { name: /^All(?:\s*\d+)?$/ })
+    const experienceChipEn = blogFixturePage.getByRole('button', { name: /^Experience(?:\s*\d+)?$/ })
+    const expressionChipEn = blogFixturePage.getByRole('button', { name: /^Expression(?:\s*\d+)?$/ })
 
     await expect(allChipEn).toBeVisible()
     await expect(experienceChipEn).toBeVisible()
@@ -1795,10 +1846,10 @@ async function main() {
     await fixtureLang.zh.click()
     await expect(fixtureStatus).toHaveAttribute('lang', 'zh-CN')
     await expect(fixtureStatus).toHaveText('显示 2 篇文章（全部）。')
-    await blogFixturePage.getByRole('button', { name: /^经验(?:\s+\d+)?$/ }).click()
+    await blogFixturePage.getByRole('button', { name: /^经验(?:\s*\d+)?$/ }).click()
     await expect(fixtureResults).toHaveCount(1)
     await expect(fixtureStatus).toHaveText('显示 1 篇文章（经验）。')
-    await blogFixturePage.getByRole('button', { name: /^表达(?:\s+\d+)?$/ }).click()
+    await blogFixturePage.getByRole('button', { name: /^表达(?:\s*\d+)?$/ }).click()
     await expect(fixtureResults).toHaveCount(1)
     await expect(fixtureStatus).toHaveText('显示 1 篇文章（表达）。')
 
@@ -1807,6 +1858,31 @@ async function main() {
     await expect(fixtureStatus).toHaveText('Showing 1 post for Expression.')
     await blogFixturePage.close()
     pass('multi-post blog fixture supports visible filters, keyboard selection, and localized live-region announcements')
+
+    await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    const tocNav = page.locator('article nav')
+    await expect(tocNav).toHaveCount(1)
+    await expect(tocNav).toHaveAccessibleName('On this page')
+    const tocList = tocNav.locator('ol')
+    await expect(tocList).toHaveAttribute('lang', 'zh-CN')
+    const tocLinks = tocNav.locator('a[href^="#"]')
+    const tocCount = await tocLinks.count()
+    assert.ok(tocCount >= 11, `/blogs/codex-remote-guide: expected at least 11 TOC links, got ${tocCount}`)
+    const tocHrefs = await tocLinks.evaluateAll((items) => items.map((item) => item.getAttribute('href')))
+    for (const href of tocHrefs) {
+      assert.ok(href && href.startsWith('#'), `TOC link has fragment href: ${href}`)
+      const targetId = href.slice(1)
+      const targetExists = await page.evaluate((id) => {
+        const el = document.getElementById(id)
+        return Boolean(el && el.closest('article') && /^H[2-4]$/.test(el.tagName))
+      }, targetId)
+      assert.equal(targetExists, true, `/blogs/codex-remote-guide: TOC target #${targetId} exists in article`)
+    }
+    await lang.zh.click()
+    await expect(tocNav).toHaveAccessibleName('目录')
+    assert.equal(await tocList.getAttribute('lang'), null)
+    await lang.en.click()
+    pass('blog post renders localized table of contents linked to anchored headings')
 
     await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     await expect(page.locator('article pre[role="region"]')).toHaveCount(0)
@@ -1902,11 +1978,19 @@ async function main() {
     pass('closing navigation is removed from keyboard order immediately')
 
     await menuButton.click()
-    await page.setViewportSize({ width: 1280, height: 900 })
-    await expect(page.locator('button[aria-controls="mobile-navigation"]')).toHaveAttribute('aria-expanded', 'false')
+    const desktopNav = page.locator('header nav[aria-label="Main navigation"]')
+    const mobileNavButton = page.locator('button[aria-controls="mobile-navigation"]')
+    await page.setViewportSize({ width: 768, height: 900 })
+    await expect(desktopNav).toBeHidden()
+    await expect(mobileNavButton).toBeVisible()
+    await expect(mobileNavButton).toHaveAttribute('aria-expanded', 'true')
+    await page.setViewportSize({ width: 1024, height: 900 })
+    await expect(desktopNav).toBeVisible()
+    await expect(mobileNavButton).toBeHidden()
+    await expect(mobileNavButton).toHaveAttribute('aria-expanded', 'false')
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
-    pass('desktop breakpoint resets the mobile menu')
+    pass('768px retains mobile navigation; 1024px exposes desktop navigation and resets the mobile menu')
 
     const readTypographyMetrics = (element) => {
       const style = getComputedStyle(element)
@@ -2087,7 +2171,7 @@ async function main() {
     await touchPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
     const touchLang = languageControls(touchPage)
     for (const [name, locator] of [
-      ['Toggle color theme', touchPage.getByRole('button', { name: 'Toggle color theme', exact: true })],
+      ['Dark theme', touchPage.getByRole('button', { name: 'Dark theme', exact: true })],
       ['EN', touchLang.en],
       ['中文', touchLang.zh],
       ['Open menu', touchPage.getByRole('button', { name: 'Open menu', exact: true })],
@@ -2099,46 +2183,219 @@ async function main() {
     pass('mobile header controls provide at least 44px touch targets')
 
     await touchPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
-    const selectedTouchChip = touchPage.locator('main button[aria-pressed="true"]').first()
-    const selectedTouchChipBounds = await selectedTouchChip.boundingBox()
-    assert.ok(
-      selectedTouchChipBounds && selectedTouchChipBounds.height >= 44,
-      `mobile /blogs selected FilterChip: 44px touch target height ${JSON.stringify(selectedTouchChipBounds)}`,
-    )
-    const selectedTouchChipAfter = await selectedTouchChip.evaluate((el) => {
-      const after = getComputedStyle(el, '::after')
-      return {
-        bottom: after.bottom,
-        borderBottomWidth: after.borderBottomWidth,
-      }
-    })
-    assert.equal(
-      selectedTouchChipAfter.bottom,
-      '0px',
-      `mobile /blogs selected FilterChip ::after bottom should be 0px, got ${selectedTouchChipAfter.bottom}`,
-    )
-    assert.equal(
-      selectedTouchChipAfter.borderBottomWidth,
-      '2px',
-      `mobile /blogs selected FilterChip ::after border-bottom-width should be 2px, got ${selectedTouchChipAfter.borderBottomWidth}`,
-    )
-    await assertNoNewMobileOverflow(touchPage, '/blogs (touch)')
-    pass('mobile /blogs FilterChip active underline aligns flush to bottom baseline with 44px touch target')
+    const touchBlogChips = touchPage.locator('main button[aria-pressed]')
+    if (await touchBlogChips.count() > 0) {
+      const selectedTouchChip = touchPage.locator('main button[aria-pressed="true"]').first()
+      const selectedTouchChipBounds = await selectedTouchChip.boundingBox()
+      assert.ok(
+        selectedTouchChipBounds && selectedTouchChipBounds.height >= 44,
+        `mobile /blogs selected FilterChip: 44px touch target height ${JSON.stringify(selectedTouchChipBounds)}`,
+      )
+      const selectedTouchChipAfter = await selectedTouchChip.evaluate((el) => {
+        const after = getComputedStyle(el, '::after')
+        return {
+          bottom: after.bottom,
+          borderBottomWidth: after.borderBottomWidth,
+        }
+      })
+      assert.equal(
+        selectedTouchChipAfter.bottom,
+        '0px',
+        `mobile /blogs selected FilterChip ::after bottom should be 0px, got ${selectedTouchChipAfter.bottom}`,
+      )
+      assert.equal(
+        selectedTouchChipAfter.borderBottomWidth,
+        '2px',
+        `mobile /blogs selected FilterChip ::after border-bottom-width should be 2px, got ${selectedTouchChipAfter.borderBottomWidth}`,
+      )
+      await assertNoNewMobileOverflow(touchPage, '/blogs (touch)')
+      pass('mobile /blogs FilterChip active underline aligns flush to bottom baseline with 44px touch target')
+    } else {
+      await expect(touchBlogChips).toHaveCount(0)
+      await expect(touchPage.locator('main').getByText('1 post', { exact: true })).toBeVisible()
+      await assertNoNewMobileOverflow(touchPage, '/blogs (touch)')
+      pass('mobile /blogs hides redundant tag filters without horizontal overflow')
+    }
     await touchContext.close()
 
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })
     await initialThemeContext.addInitScript(() => localStorage.setItem('theme', 'dark'))
     const initialThemePage = await newPage(initialThemeContext)
     // Keep the inline theme bootstrap but prevent React from restoring preferences.
-    // This verifies the saved theme applies independently of hydration.
+    // This verifies the saved theme and Moon toggle state apply independently of hydration.
     await initialThemePage.route(/\/_next\/.*\.js(?:\?.*)?$/, (route) => route.abort())
     await initialThemePage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
     await expect(initialThemePage.locator('html')).toHaveClass(/dark/)
     const background = await initialThemePage.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor)
     const channels = background.match(/[\d.]+/g).slice(0, 3).map(Number)
     assert.ok(channels.every((channel) => channel < 40), `saved dark theme before hydration: ${background}`)
-    pass('saved dark theme is applied before the client bundle loads')
+    const preHydrationThemeToggle = await initialThemePage
+      .getByRole('button', { name: /Dark theme|深色主题/ })
+      .evaluate((button) => {
+        const thumb = button.querySelector('[aria-hidden="true"] > span')
+        const svgs = thumb ? Array.from(thumb.querySelectorAll('svg')) : []
+        return {
+          x: thumb ? new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41 : null,
+          transitionProperty: thumb ? getComputedStyle(thumb).transitionProperty : null,
+          iconDisplays: svgs.map((svg) => getComputedStyle(svg).display),
+        }
+      })
+    assert.ok(Math.abs(preHydrationThemeToggle.x) < 0.01, `dark mode ThemeToggle thumb must start at Moon (x=0) before hydration: ${JSON.stringify(preHydrationThemeToggle)}`)
+    assert.deepEqual(preHydrationThemeToggle.iconDisplays, ['block', 'none'], `dark mode ThemeToggle must display Moon and hide Sun before hydration: ${JSON.stringify(preHydrationThemeToggle)}`)
+    pass('saved dark theme and Moon toggle state are applied before the client bundle loads')
     await initialThemeContext.close()
+
+    const initialLangContext = await browser.newContext({ colorScheme: 'light' })
+    await initialLangContext.addInitScript(() => localStorage.setItem('language', 'zh'))
+    const initialLangPage = await newPage(initialLangContext)
+    await initialLangPage.clock.install()
+    await initialLangPage.route(/\/_next\/.*\.js(?:\?.*)?$/, (route) => route.abort())
+    await initialLangPage.goto(`${baseURL}/`, { waitUntil: 'load' })
+    await expect(initialLangPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect(initialLangPage.locator('html')).toHaveAttribute('data-lang-pending', '')
+    const preHydrationLangState = await initialLangPage.evaluate(() => {
+      const rootStyle = getComputedStyle(document.documentElement)
+      const langThumb = document.querySelector('.lang-switch-thumb')
+      const main = document.querySelector('main')
+      return {
+        trackingBody: rootStyle.getPropertyValue('--tracking-body').trim(),
+        leadingBody: rootStyle.getPropertyValue('--leading-body').trim(),
+        thumbX: langThumb ? new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41 : null,
+        mainVisibility: main ? getComputedStyle(main).visibility : null,
+      }
+    })
+    assert.equal(preHydrationLangState.trackingBody, '0em', `zh-CN tracking token before hydration: ${JSON.stringify(preHydrationLangState)}`)
+    assert.equal(preHydrationLangState.leadingBody, '1.84', `zh-CN leading token before hydration: ${JSON.stringify(preHydrationLangState)}`)
+    assert.ok(Math.abs(preHydrationLangState.thumbX - 41) < 0.5, `LanguageSwitcher thumb must start on 中文 (x=41) before hydration: ${JSON.stringify(preHydrationLangState)}`)
+    assert.equal(preHydrationLangState.mainVisibility, 'hidden', `body children must be masked while data-lang-pending is active: ${JSON.stringify(preHydrationLangState)}`)
+    pass('saved Chinese language applies lang, typography tokens, switcher position, and paint mask before hydration')
+    await initialLangContext.close()
+
+    const blockedLangContext = await browser.newContext({ colorScheme: 'light' })
+    await blockedLangContext.addInitScript(() => localStorage.setItem('language', 'zh'))
+    const blockedLangPage = await newPage(blockedLangContext)
+    await blockedLangPage.route(/\/_next\/.*\.js(?:\?.*)?$/, (route) => route.abort())
+    await blockedLangPage.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' })
+    await blockedLangPage.waitForTimeout(450)
+    await expect(blockedLangPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
+    await expect(blockedLangPage.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(blockedLangPage.locator('main')).toContainText('I am currently pursuing')
+    const blockedFallbackState = await blockedLangPage.evaluate(() => {
+      const rootStyle = getComputedStyle(document.documentElement)
+      const langThumb = document.querySelector('.lang-switch-thumb')
+      const main = document.querySelector('main')
+      return {
+        lang: document.documentElement.lang,
+        hasPending: document.documentElement.hasAttribute('data-lang-pending'),
+        trackingBody: rootStyle.getPropertyValue('--tracking-body').trim(),
+        leadingBody: rootStyle.getPropertyValue('--leading-body').trim(),
+        thumbX: langThumb ? new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41 : null,
+        mainVisibility: main ? getComputedStyle(main).visibility : null,
+      }
+    })
+    assert.equal(blockedFallbackState.lang, 'en', `failsafe fallback must restore html[lang='en'] to match visible English SSR text: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.hasPending, false, `failsafe timer must clear data-lang-pending after 350ms: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.mainVisibility, 'visible', `failsafe timer must reveal content when client JS does not hydrate: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.trackingBody, '-0.011em', `failsafe fallback must restore English tracking token: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.leadingBody, '1.72', `failsafe fallback must restore English leading token: ${JSON.stringify(blockedFallbackState)}`)
+    assert.ok(Math.abs(blockedFallbackState.thumbX) < 0.5, `failsafe fallback must restore LanguageSwitcher thumb to EN (x=0): ${JSON.stringify(blockedFallbackState)}`)
+    pass('blocked client bundles beyond 350ms reveal English SSR content with restored html[lang="en"]')
+    await blockedLangContext.close()
+
+    const returningZhDarkContext = await browser.newContext({ colorScheme: 'light' })
+    await returningZhDarkContext.addInitScript(() => {
+      localStorage.setItem('language', 'zh')
+      localStorage.setItem('theme', 'dark')
+      window.__mountTransitionEvents = []
+      document.addEventListener('transitionrun', (event) => {
+        const target = event.target
+        if (target instanceof HTMLElement && event.propertyName === 'transform') {
+          window.__mountTransitionEvents.push(target.className)
+        }
+      }, true)
+    })
+    const returningZhDarkPage = await newPage(returningZhDarkContext)
+    collectBrowserErrors(returningZhDarkPage, errors)
+    const hydrationWarnings = []
+    returningZhDarkPage.on('console', (msg) => {
+      if (msg.type() === 'error' || msg.type() === 'warning') {
+        const text = msg.text()
+        if (/hydrat/i.test(text)) hydrationWarnings.push(text)
+      }
+    })
+    for (const checkRoute of ['/', '/blogs/codex-remote-guide']) {
+      await returningZhDarkPage.goto(`${baseURL}${checkRoute}`, { waitUntil: 'networkidle' })
+      await expect(returningZhDarkPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+      await expect(returningZhDarkPage.locator('html')).toHaveClass(/dark/)
+      await expect(returningZhDarkPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
+      const zhLangControls = languageControls(returningZhDarkPage)
+      await expect(zhLangControls.zh).toHaveAttribute('aria-pressed', 'true')
+      await expect(returningZhDarkPage.getByRole('button', { name: '深色主题', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      if (checkRoute === '/') {
+        assert.equal(await returningZhDarkPage.title(), '周世扬')
+      } else {
+        assert.match(await returningZhDarkPage.title(), /周世扬$/)
+      }
+      const mountState = await returningZhDarkPage.evaluate(() => {
+        const themeThumb = document.querySelector('button[aria-label="深色主题"] [aria-hidden="true"] > span')
+        const langThumb = document.querySelector('.lang-switch-thumb')
+        return {
+          themeX: themeThumb ? new DOMMatrixReadOnly(getComputedStyle(themeThumb).transform).m41 : null,
+          langX: langThumb ? new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41 : null,
+          mountTransitions: window.__mountTransitionEvents,
+        }
+      })
+      assert.ok(Math.abs(mountState.themeX) < 0.01, `${checkRoute}: ThemeToggle thumb stays at Moon on mount: ${JSON.stringify(mountState)}`)
+      assert.ok(Math.abs(mountState.langX - 41) < 0.5, `${checkRoute}: LanguageSwitcher thumb stays on 中文 on mount: ${JSON.stringify(mountState)}`)
+      assert.deepEqual(mountState.mountTransitions, [], `${checkRoute}: toggles must not animate transform on initial mount`)
+    }
+    assert.deepEqual(hydrationWarnings, [], `expected zero hydration warnings for returning zh+dark visitor: ${JSON.stringify(hydrationWarnings)}`)
+    pass('returning Chinese dark-mode visitor hydrates cleanly with zero mount slide transitions or hydration warnings')
+    await returningZhDarkContext.close()
+
+    const osSyncContext = await browser.newContext({ colorScheme: 'light' })
+    const osSyncPage = await newPage(osSyncContext)
+    collectBrowserErrors(osSyncPage, errors)
+    await osSyncPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    const osThemeBtn = osSyncPage.getByRole('button', { name: /Dark theme|深色主题/ })
+    await expect(osSyncPage.locator('html')).not.toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'false')
+
+    await osSyncPage.emulateMedia({ colorScheme: 'dark' })
+    await expect(osSyncPage.locator('html')).toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'true')
+    assert.equal(await osSyncPage.evaluate(() => localStorage.getItem('theme')), null, 'OS sync must not write localStorage.theme')
+
+    await osSyncPage.emulateMedia({ colorScheme: 'light' })
+    await expect(osSyncPage.locator('html')).not.toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'false')
+
+    await osThemeBtn.click()
+    await expect(osSyncPage.locator('html')).toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'true')
+    assert.equal(await osSyncPage.evaluate(() => localStorage.getItem('theme')), 'dark')
+    await osSyncPage.emulateMedia({ colorScheme: 'light' })
+    await expect(osSyncPage.locator('html')).toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'true')
+
+    await osSyncPage.evaluate(() => localStorage.removeItem('theme'))
+    await osSyncPage.emulateMedia({ colorScheme: 'dark' })
+    await osSyncPage.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
+    await osSyncPage.emulateMedia({ colorScheme: 'light' })
+    await expect(osSyncPage.locator('html')).not.toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'false')
+    pass('ThemeProvider follows live OS prefers-color-scheme changes unless overridden in localStorage')
+    await osSyncContext.close()
+
+    const noJsContext = await browser.newContext({ javaScriptEnabled: false })
+    const noJsPage = await newPage(noJsContext)
+    await noJsPage.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' })
+    await expect(noJsPage.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(noJsPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
+    assert.equal(await noJsPage.locator('main').evaluate((el) => getComputedStyle(el).visibility), 'visible')
+    await expect(noJsPage.locator('main')).toContainText('I am currently pursuing')
+    pass('site remains readable with JavaScript disabled')
+    await noJsContext.close()
 
     const pdf = await page.request.get(`${baseURL}/${encodeURIComponent('周世扬_复旦大学_简历.pdf')}`)
     assert.equal(pdf.status(), 200)
@@ -2193,7 +2450,7 @@ async function main() {
     await blockedLang.zh.click()
     await expect(blockedLang.zh).toHaveAttribute('aria-pressed', 'true')
     await expect(blockedLang.en).toHaveAttribute('aria-pressed', 'false')
-    await blockedPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ }).click()
+    await blockedPage.getByRole('button', { name: /Dark theme|深色主题/ }).click()
     await blockedPage.waitForFunction(() => document.documentElement.classList.contains('dark'))
     pass('language and theme work when browser storage is disabled')
     await blockedStorage.close()
@@ -2223,15 +2480,22 @@ async function main() {
     }
     const firstLang = languageControls(firstTab)
     const secondLang = languageControls(secondTab)
+    const secondTheme = secondTab.getByRole('button', { name: /Dark theme|深色主题/ })
     await firstLang.zh.click()
     await expect(secondLang.zh).toHaveAttribute('aria-pressed', 'true')
     await expect(secondLang.en).toHaveAttribute('aria-pressed', 'false')
-    await firstTab.getByRole('button', { name: /Toggle color theme|切换明暗主题/ }).click()
+    await expect(secondTheme).toHaveAttribute('aria-label', '深色主题')
+    await expect(secondTheme).toHaveAttribute('aria-pressed', 'false')
+    await firstTab.getByRole('button', { name: /Dark theme|深色主题/ }).click()
     await secondTab.waitForFunction(() => document.documentElement.classList.contains('dark'))
+    await expect(secondTheme).toHaveAttribute('aria-label', '深色主题')
+    await expect(secondTheme).toHaveAttribute('aria-pressed', 'true')
     await firstTab.evaluate(() => localStorage.clear())
     await expect(secondLang.en).toHaveAttribute('aria-pressed', 'true')
     await expect(secondLang.zh).toHaveAttribute('aria-pressed', 'false')
     await secondTab.waitForFunction(() => !document.documentElement.classList.contains('dark'))
+    await expect(secondTheme).toHaveAttribute('aria-label', 'Dark theme')
+    await expect(secondTheme).toHaveAttribute('aria-pressed', 'false')
     pass('preferences synchronize across tabs, including storage clearing')
     await sharedStorage.close()
 
@@ -2565,7 +2829,7 @@ async function main() {
       const focusPage = await newPage(focusContext)
       collectBrowserErrors(focusPage, errors)
       await focusPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-      const themeBtn = focusPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      const themeBtn = focusPage.getByRole('button', { name: /Dark theme|深色主题/ })
       const focusLang = languageControls(focusPage)
       // Pointer click on an unfocused button should not activate :focus-visible
       await focusLang.zh.click()
@@ -2580,8 +2844,8 @@ async function main() {
       await assertKeyboardFocusOutline(focusPage, focusLang.en, `${colorScheme} LanguageSwitcher EN`)
       await assertKeyboardFocusOutline(focusPage, focusLang.zh, `${colorScheme} LanguageSwitcher ZH`)
 
-      await focusPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
-      await assertKeyboardFocusOutline(focusPage, focusPage.getByRole('button', { name: /^(All|全部)$/ }), `${colorScheme} blog tag filter`)
+      await focusPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      await assertKeyboardFocusOutline(focusPage, focusPage.locator('article nav a[href^="#"]').first(), `${colorScheme} blog TOC link`)
 
       await focusPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
       await assertKeyboardFocusOutline(focusPage, focusPage.locator('main a[download]'), `${colorScheme} Button`)
@@ -2745,7 +3009,7 @@ async function main() {
 
       const pageCanvasBg = await forcedColorsPage.evaluate(() => getComputedStyle(document.body).backgroundColor)
 
-      const forcedThemeBtn = forcedColorsPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      const forcedThemeBtn = forcedColorsPage.getByRole('button', { name: /Dark theme|深色主题/ })
       const forcedThemeThumb = await forcedThemeBtn.locator('> span > span').evaluate((el) => {
         const computed = getComputedStyle(el)
         return {
@@ -2820,31 +3084,7 @@ async function main() {
 
       await forcedColorsPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
       await assertDesktopActiveNavIndicator(forcedColorsPage, '/blogs', colorScheme)
-      const selectedChipAfter = await forcedColorsPage.locator('main button[aria-pressed="true"]').first().evaluate((el) => {
-        const after = getComputedStyle(el, '::after')
-        return {
-          content: after.content,
-          borderBottomWidth: after.borderBottomWidth,
-          borderBottomStyle: after.borderBottomStyle,
-          borderBottomColor: after.borderBottomColor,
-        }
-      })
-      assert.equal(selectedChipAfter.borderBottomWidth, '2px', `forced-colors ${colorScheme} FilterChip: selected chip ::after has 2px border-bottom`)
-      assert.equal(selectedChipAfter.borderBottomStyle, 'solid', `forced-colors ${colorScheme} FilterChip: selected chip ::after has solid border-bottom`)
-      assert.notEqual(selectedChipAfter.borderBottomColor, 'rgba(0, 0, 0, 0)', `forced-colors ${colorScheme} FilterChip: selected chip ::after border-bottom is visible`)
-
-      const unselectedChipAfter = await forcedColorsPage.locator('main button[aria-pressed="false"]').first().evaluate((el) => {
-        const after = getComputedStyle(el, '::after')
-        return {
-          content: after.content,
-          borderBottomWidth: after.borderBottomWidth,
-        }
-      })
-      assert.ok(
-        unselectedChipAfter.content === 'none' || unselectedChipAfter.borderBottomWidth === '0px',
-        `forced-colors ${colorScheme} FilterChip: unselected chip has no indicator bar`,
-      )
-      await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.getByRole('button', { name: /^(All|全部)$/ }), `forced-colors ${colorScheme} blog tag filter`)
+      await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.locator('#blogs-results a').first(), `forced-colors ${colorScheme} blog entry link`)
 
       await forcedColorsPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
       await assertDesktopActiveNavIndicator(forcedColorsPage, '/resume', colorScheme)
@@ -3031,6 +3271,26 @@ async function main() {
       await printContext.close()
     }
     pass('print media stylesheet renders white ink-on-paper surfaces, hides chrome, shows localized resume identity header, and enforces break guards in light and dark modes')
+
+    for (const colorScheme of ['light', 'dark']) {
+      const blogImageContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
+      const blogImagePage = await newPage(blogImageContext)
+      collectBrowserErrors(blogImagePage, errors)
+      await blogImagePage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      await expect(blogImagePage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
+      const articleImg = blogImagePage.locator('article img').first()
+      await expect(articleImg).toBeVisible()
+      const computedFilter = await articleImg.evaluate((el) => getComputedStyle(el).filter)
+      if (colorScheme === 'dark') {
+        assert.notEqual(computedFilter, 'none', '/blogs/codex-remote-guide (dark): article image must apply CSS filter')
+        assert.match(computedFilter, /brightness\(0\.9\)/, `/blogs/codex-remote-guide (dark): expected brightness(0.9) filter, got ${computedFilter}`)
+        assert.match(computedFilter, /contrast\(1\.03\)/, `/blogs/codex-remote-guide (dark): expected contrast(1.03) filter, got ${computedFilter}`)
+      } else {
+        assert.equal(computedFilter, 'none', `/blogs/codex-remote-guide (light): expected filter: none, got ${computedFilter}`)
+      }
+      await blogImageContext.close()
+    }
+    pass('blog article images compute dark-mode brightness/contrast filter and filter: none in light mode')
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')
