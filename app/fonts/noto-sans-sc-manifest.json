@@ -18,9 +18,9 @@
   "outputs": {
     "subsetWoff2": {
       "path": "app/fonts/noto-sans-sc-subset-wght-normal.woff2",
-      "bytes": 155996,
-      "sha256": "64fe7b4df9d9c6502d548477acdb459011e4866e5e4a6c889a78982efb31cf33",
-      "cmapCodepoints": 579,
+      "bytes": 156108,
+      "sha256": "dbb399fc6b3d5f463e7573e0ee5bf08a03e9364dc4dbc0c89a20d67790a11c63",
+      "cmapCodepoints": 581,
       "weightAxis": {
         "isVariable": true,
         "minWeight": 100,
@@ -478,13 +478,28 @@
           "defaultWeight": 100,
           "maxWeight": 900
         }
+      },
+      {
+        "id": "31",
+        "label": "cjk-symbols-supplement",
+        "path": "app/fonts/noto-sans-sc-fallback-31-wght-normal.woff2",
+        "bytes": 71772,
+        "sha256": "dffa401f3ff512125e139a3ea88f669224f73f2467d581bbb7d3401a8b3f7c1c",
+        "cmapCodepoints": 842,
+        "unicodeRange": "U+00AD,U+02D9,U+0307,U+030C,U+2000-2E7F,U+FB00-FB4F,U+1F100-1F1FF",
+        "weightAxis": {
+          "isVariable": true,
+          "minWeight": 100,
+          "defaultWeight": 100,
+          "maxWeight": 900
+        }
       }
     ],
     "css": {
       "path": "app/noto-sans-sc-subset.css",
-      "bytes": 11395,
-      "gzipBytes": 2209,
-      "sha256": "3d3e87fcf8c39b4566fd1b14951d3dbb1a3d8121f97575a31da8d97f4952fb63"
+      "bytes": 11696,
+      "gzipBytes": 2252,
+      "sha256": "54c75d1b763b18c4d59dce83a56b87d21958b8cf3e2fc9f7104b383a2c3f40f5"
     }
   }
 }

@@ -212,7 +212,10 @@ function assertCjkSubsetAndFallbackCmap(rootDir, { subsetPath, fallbackPaths }) 
     }
   }
 
-  for (const cp of [0x2e80, 0x2f08, 0x2f24, 0x2fd5, 0x2ff0, 0x3400, 0x9f8d, 0x9f9c, 0xfe10, 0x1f200, 0x20087]) {
+  for (const cp of [
+    0x2103, 0x2109, 0x2197, 0x2460, 0x2461, 0x2600, 0x2601,
+    0x2e80, 0x2f08, 0x2f24, 0x2fd5, 0x2ff0, 0x3400, 0x9f8d, 0x9f9c, 0xfb00, 0xfe10, 0x1f100, 0x1f200, 0x20087,
+  ]) {
     assert.ok(
       unionFallbackCmap.has(cp),
       `built partitioned fallback WOFF2 cmaps missing U+${formatHex(cp)} (${String.fromCodePoint(cp)})`,
@@ -220,7 +223,7 @@ function assertCjkSubsetAndFallbackCmap(rootDir, { subsetPath, fallbackPaths }) 
   }
 
   console.log(
-    `PASS built Noto subset cmap (${subsetCmap.size} glyphs) covers all ${codepoints.length} unique CJK/fullwidth characters (including escapes/entities) across ${files.length} files, and ${fallbackPaths.length} variable fallback shards cover ${unionFallbackCmap.size} glyphs (including CJK radicals)`,
+    `PASS built Noto subset cmap (${subsetCmap.size} glyphs) covers all ${codepoints.length} unique CJK/symbol characters (including escapes/entities) across ${files.length} files, and ${fallbackPaths.length} variable fallback shards cover ${unionFallbackCmap.size} glyphs (including CJK radicals and supplemental symbols)`,
   )
 }
 

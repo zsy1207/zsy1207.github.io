@@ -132,6 +132,13 @@ test("app/noto-sans-sc-subset.css declares partitioned variable fallback shards 
     `expected union of fallback shard cmaps to exceed 29,000 glyphs, got ${unionFallbackCmap.size}`,
   )
   const broadProbes: Array<[number, string]> = [
+    [0x2103, "℃ (Degree Celsius)"],
+    [0x2109, "℉ (Degree Fahrenheit)"],
+    [0x2197, "↗ (North East Arrow)"],
+    [0x2460, "① (Circled Digit One)"],
+    [0x2461, "② (Circled Digit Two)"],
+    [0x2600, "☀ (Black Sun with Rays)"],
+    [0x2601, "☁ (Cloud)"],
     [0x2e80, "⺀ (CJK Radicals Supplement)"],
     [0x2f08, "⼈ (Kangxi Radical person)"],
     [0x2f24, "⼤ (Kangxi Radical big)"],
@@ -141,9 +148,11 @@ test("app/noto-sans-sc-subset.css declares partitioned variable fallback shards 
     [0x9f9c, "龜 (Traditional/uncommon BMP)"],
     [0x3400, "㐀 (CJK Ext A)"],
     [0x3001, "、 (CJK punctuation)"],
+    [0xfb00, "ﬀ (Latin Small Ligature FF)"],
     [0xfe10, "︐ (Vertical Forms)"],
     [0xfe50, "﹐ (Small Form Variants)"],
     [0xff0c, "， (Fullwidth comma)"],
+    [0x1f100, "🄀 (Digit Zero Full Stop)"],
     [0x1f200, "🈀 (Enclosed Ideographic Supplement)"],
     [0x20087, "𠂇 (CJK Ext B)"],
   ]
@@ -157,22 +166,29 @@ test("app/noto-sans-sc-subset.css declares partitioned variable fallback shards 
       `partitioned fallback WOFF2 real cmaps missing U+${formatHex(cp)} ${desc}`,
     )
   }
+  assert.equal(
+    subsetCmap.has(0x2197),
+    true,
+    "site subset WOFF2 cmap should include U+2197 (↗) used by Projects external links",
+  )
 })
 
-test("extractCjkCodepointsFromText catches TS/JS unicode escapes, surrogate pairs, HTML/Markdown entities, radicals, and CSS escapes", () => {
-  const tsSample = 'const dragon = "\\u9F8D"; const turtle = "\\u{9F9C}"; const radical = "\\u2F08"; const extB = "\\uD840\\uDC00"; const escaped = "\\\\u9F99";'
+test("extractCjkCodepointsFromText catches TS/JS unicode escapes, surrogate pairs, HTML/Markdown entities, radicals, symbols, and CSS escapes", () => {
+  const tsSample = 'const dragon = "\\u9F8D"; const turtle = "\\u{9F9C}"; const radical = "\\u2F08"; const arrow = "\\u2197"; const extB = "\\uD840\\uDC00"; const escaped = "\\\\u9F99";'
   const tsCps = extractCjkCodepointsFromText(tsSample, ".ts")
   assert.equal(tsCps.has(0x9f8d), true, "should extract \\u9F8D (龍)")
   assert.equal(tsCps.has(0x9f9c), true, "should extract \\u{9F9C} (龜)")
   assert.equal(tsCps.has(0x2f08), true, "should extract \\u2F08 (⼈)")
+  assert.equal(tsCps.has(0x2197), true, "should extract \\u2197 (↗)")
   assert.equal(tsCps.has(0x20000), true, "should extract surrogate pair \\uD840\\uDC00 (𠀀)")
   assert.equal(tsCps.has(0x9f99), false, "should ignore double-escaped \\\\u9F99")
 
-  const mdSample = "Entities: &#x9F8D; &#X9f9c; &#x2F24; and decimal &#40845; and &#40860;."
+  const mdSample = "Entities: &#x9F8D; &#X9f9c; &#x2F24; &#x2103; and decimal &#40845; and &#40860;."
   const mdCps = extractCjkCodepointsFromText(mdSample, ".md")
   assert.equal(mdCps.has(0x9f8d), true, "should extract &#x9F8D; / &#40845; (龍)")
   assert.equal(mdCps.has(0x9f9c), true, "should extract &#X9f9c; / &#40860; (龜)")
   assert.equal(mdCps.has(0x2f24), true, "should extract &#x2F24; (⼤)")
+  assert.equal(mdCps.has(0x2103), true, "should extract &#x2103; (℃)")
 
   const cssSample = '.quote::before { content: "\\9F8D \\FF0C"; }'
   const cssCps = extractCjkCodepointsFromText(cssSample, ".css")

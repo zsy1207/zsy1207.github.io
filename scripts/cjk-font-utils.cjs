@@ -50,20 +50,28 @@ const FALLBACK_SHARDS = [
     label: 'cjk-compat-fullwidth-ext-b-plus',
     unicodeRange: 'U+F900-FAFF,U+FE10-FE6F,U+FF00-FFEF,U+1F200-1F2FF,U+20000-3FFFF',
   },
+  {
+    id: '31',
+    label: 'cjk-symbols-supplement',
+    unicodeRange: 'U+00AD,U+02D9,U+0307,U+030C,U+2000-2E7F,U+FB00-FB4F,U+1F100-1F1FF',
+  },
 ].map((shard) => ({
   ...shard,
   fileName: `noto-sans-sc-fallback-${shard.id}-wght-normal.woff2`,
 }))
 
-// Matches CJK radicals, ideographic description, CJK symbols/punctuation,
+// Matches symbol blocks not covered by Inter (letterlike/arrows/math/misc/enclosed
+// symbols), CJK radicals, ideographic description, CJK symbols/punctuation,
 // CJK Unified Ideographs (BMP + Ext A-F), CJK Compatibility Ideographs/Forms,
 // Vertical/Small Forms, Halfwidth/Fullwidth Forms, and Enclosed Ideographic Supp.
 const CJK_FULLWIDTH_RE =
-  /[\u2e80-\u2fdf\u2ff0-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\ufe10-\ufe6f\uff00-\uffef\u{1f200}-\u{1f2ff}\u{20000}-\u{3ffff}]/gu
+  /[\u2100-\u27bf\u2900-\u2bff\u2e80-\u2fdf\u2ff0-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\ufe10-\ufe6f\uff00-\uffef\u{1f200}-\u{1f2ff}\u{20000}-\u{3ffff}]/gu
 
 function isCjkOrFullwidthCodepoint(cp) {
   if (!Number.isInteger(cp)) return false
   return (
+    (cp >= 0x2100 && cp <= 0x27bf) ||
+    (cp >= 0x2900 && cp <= 0x2bff) ||
     (cp >= 0x2e80 && cp <= 0x2fdf) ||
     (cp >= 0x2ff0 && cp <= 0x303f) ||
     (cp >= 0x3400 && cp <= 0x4dbf) ||
