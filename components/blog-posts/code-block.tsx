@@ -224,14 +224,11 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
         aria-labelledby={labelId}
         data-scroll-fade={isWrapped ? "none" : scrollFade}
         data-wrapped={isWrapped ? "true" : "false"}
-        className={cn(
-          "focus-ring focus-ring-inset max-w-full overflow-x-auto overscroll-x-contain px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground/[0.92]",
-          !isWrapped && "whitespace-pre",
-        )}
+        className="focus-ring focus-ring-inset max-w-full overflow-x-auto px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground/[0.92]"
         style={
           isWrapped
-            ? { borderBottomLeftRadius: 11, borderBottomRightRadius: 11, whiteSpace: "pre-wrap", overflowWrap: "break-word" }
-            : { borderBottomLeftRadius: 11, borderBottomRightRadius: 11 }
+            ? { borderBottomLeftRadius: 11, borderBottomRightRadius: 11, overscrollBehaviorX: "contain", whiteSpace: "pre-wrap", overflowWrap: "break-word" }
+            : { borderBottomLeftRadius: 11, borderBottomRightRadius: 11, overscrollBehaviorX: "contain", whiteSpace: "pre" }
         }
       >
         <code className={cn("font-mono", language && `language-${language}`)}>{children ?? code}</code>

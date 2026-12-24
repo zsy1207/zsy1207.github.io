@@ -2,10 +2,11 @@
 module.exports = {
   darkMode: ["class"],
   content: [
-    './components/**/*.{ts,tsx}',
-    './app/**/*.{ts,tsx}',
+    './components/**/*.tsx',
+    './app/**/*.tsx',
     './content/**/*.tsx',
   ],
+  blocklist: ['backdrop-filter', 'filter', 'resize', 'outline'],
   theme: {
     extend: {
       fontFamily: {
