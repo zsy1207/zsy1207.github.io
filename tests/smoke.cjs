@@ -4,7 +4,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const { expect: baseExpect } = require('playwright/test')
-const { blendOver, computeCompositedContrast, contrastRatio, parseRgba } = require('./contrast.cjs')
+const { blendOver, computeCompositedContrast, contrastRatio, parseRgba, relativeLuminance } = require('./contrast.cjs')
 
 // Network idle does not imply React has restored preferences or committed input updates.
 const expect = baseExpect.configure({ timeout: 15000 })
@@ -2968,6 +2968,87 @@ async function main() {
       await mobileForcedContext.close()
     }
     pass('primitives and CodeBlock pre preserve visible unclipped CSS focus outline, active state indicators, and readable contrast in light and dark forced-colors modes')
+
+    {
+      const darkShadowContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+      const darkShadowPage = await newPage(darkShadowContext)
+      collectBrowserErrors(darkShadowPage, errors)
+      await darkShadowPage.addInitScript(() => localStorage.setItem('theme', 'dark'))
+
+      const extractVisibleShadows = () => {
+        const results = []
+        for (const el of document.querySelectorAll('*')) {
+          const style = getComputedStyle(el)
+          if (!style.boxShadow || style.boxShadow === 'none') continue
+          if (style.display === 'none' || style.visibility === 'hidden' || Number.parseFloat(style.opacity) === 0) continue
+          const rect = el.getBoundingClientRect()
+          if (rect.width === 0 || rect.height === 0) continue
+          const colors = style.boxShadow.match(/rgba?\([^)]+\)/g) || []
+          if (colors.length > 0) {
+            results.push({
+              tag: el.tagName,
+              className: typeof el.className === 'string' ? el.className.slice(0, 120) : '',
+              boxShadow: style.boxShadow,
+              colors,
+            })
+          }
+        }
+        return results
+      }
+
+      const darkShadowRoutes = ['/', '/resume', '/blogs/codex-remote-guide', '/404']
+      let totalShadowElementsChecked = 0
+      for (const route of darkShadowRoutes) {
+        const response = await darkShadowPage.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
+        if (route !== '/404') {
+          assert.equal(response.status(), 200, `dark shadows ${route}: response status`)
+        }
+        await expect(darkShadowPage.locator('html')).toHaveClass(/\bdark\b/)
+        if (route === '/blogs/codex-remote-guide') {
+          await darkShadowPage.evaluate(() => window.scrollTo(0, 200))
+          await darkShadowPage.waitForTimeout(100)
+        }
+        const entries = await darkShadowPage.evaluate(extractVisibleShadows)
+        assert.ok(entries.length > 0, `dark shadows ${route}: expected at least one visible element with box-shadow`)
+        totalShadowElementsChecked += entries.length
+        for (const entry of entries) {
+          for (const color of entry.colors) {
+            const parsed = parseRgba(color)
+            assert.ok(parsed, `dark shadows ${route}: failed to parse shadow color ${color} on ${entry.tag}`)
+            const [r, g, b, a] = parsed
+            if (a === 0) continue
+            const lum = relativeLuminance([r, g, b])
+            assert.ok(
+              lum < 0.1,
+              `dark shadows ${route}: ${entry.tag} (${entry.className}) has light shadow ${color} (luminance ${lum.toFixed(3)} >= 0.1) in "${entry.boxShadow}"`,
+            )
+          }
+        }
+      }
+      await darkShadowContext.close()
+
+      const mobileDarkShadowContext = await browser.newContext({ viewport: { width: 390, height: 844 } })
+      const mobileDarkShadowPage = await newPage(mobileDarkShadowContext)
+      collectBrowserErrors(mobileDarkShadowPage, errors)
+      await mobileDarkShadowPage.addInitScript(() => localStorage.setItem('theme', 'dark'))
+      await mobileDarkShadowPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+      await expect(mobileDarkShadowPage.locator('html')).toHaveClass(/\bdark\b/)
+      await mobileDarkShadowPage.getByRole('button', { name: /Open menu|打开菜单/ }).click()
+      await expect(mobileDarkShadowPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
+      const drawerShadow = await mobileDarkShadowPage.locator('#mobile-navigation').evaluate((el) => getComputedStyle(el).boxShadow)
+      const drawerColors = drawerShadow.match(/rgba?\([^)]+\)/g) || []
+      assert.ok(drawerColors.length > 0, `dark mobile drawer expected box-shadow, got: ${drawerShadow}`)
+      for (const color of drawerColors) {
+        const parsed = parseRgba(color)
+        assert.ok(parsed, `dark mobile drawer: failed to parse shadow color ${color}`)
+        const [r, g, b, a] = parsed
+        if (a === 0) continue
+        const lum = relativeLuminance([r, g, b])
+        assert.ok(lum < 0.1, `dark mobile drawer shadow ${color} has luminance ${lum.toFixed(3)} >= 0.1`)
+      }
+      await mobileDarkShadowContext.close()
+      pass(`dark-mode computed box-shadows resolve to dark RGB values (luminance < 0.1) across ${darkShadowRoutes.join(', ')} and mobile drawer (${totalShadowElementsChecked} elements checked)`)
+    }
 
     for (const theme of ['light', 'dark']) {
       const printContext = await browser.newContext({ viewport: { width: 1280, height: 900 } })
