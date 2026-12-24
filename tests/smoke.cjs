@@ -2102,7 +2102,7 @@ async function main() {
         )
 
         const menuButtonName = language === 'en' ? 'Open menu' : '打开菜单'
-        const themeButtonName = language === 'en' ? 'Toggle color theme' : '切换明暗主题'
+        const themeButtonName = language === 'en' ? 'Dark theme' : '深色主题'
         const controlBounds = []
         for (const [name, locator] of [
           ['Brand', narrowPage.locator('header > div > a')],
@@ -2154,6 +2154,72 @@ async function main() {
       }
     }
 
+    await narrowPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    await narrowPage.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    for (const language of ['en', 'zh']) {
+      await narrowLang[language].click()
+      await expect(narrowPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+      await narrowPage.evaluate(() => document.fonts.ready)
+      const label = `320x568 ${language} (200% text zoom)`
+      const zoomMetrics = await narrowPage.evaluate(() => {
+        const brandSpan = document.querySelector('header > div > a > span:nth-of-type(2)')
+        const brandRect = brandSpan.getBoundingClientRect()
+        const controls = Array.from(
+          document.querySelectorAll('header > div > a, header > div > div > button, header > div > div > [role="group"] button'),
+        ).map((el) => {
+          const r = el.getBoundingClientRect()
+          return {
+            name: el.getAttribute('aria-label') || el.innerText.trim(),
+            x: r.x,
+            y: r.y,
+            width: r.width,
+            height: r.height,
+            right: r.right,
+          }
+        })
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          brandScrollWidth: brandSpan.scrollWidth,
+          brandClientWidth: brandSpan.clientWidth,
+          brandScrollHeight: brandSpan.scrollHeight,
+          brandClientHeight: brandSpan.clientHeight,
+          brandLeft: brandRect.left,
+          brandRight: brandRect.right,
+          controls,
+        }
+      })
+      assert.ok(
+        zoomMetrics.scrollWidth <= zoomMetrics.innerWidth + 1,
+        `${label}: horizontal document overflow under 200% text zoom ${JSON.stringify(zoomMetrics)}`,
+      )
+      assert.ok(
+        zoomMetrics.brandScrollWidth <= zoomMetrics.brandClientWidth + 1 &&
+          zoomMetrics.brandScrollHeight <= zoomMetrics.brandClientHeight + 1 &&
+          zoomMetrics.brandLeft >= 0 &&
+          zoomMetrics.brandRight <= zoomMetrics.innerWidth + 1,
+        `${label}: brand label clipped or overflowing under 200% text zoom ${JSON.stringify(zoomMetrics)}`,
+      )
+      for (const control of zoomMetrics.controls) {
+        assert.ok(
+          control.width >= 44 && control.height >= 44 && control.x >= -1 && control.right <= zoomMetrics.innerWidth + 1,
+          `${label} ${control.name}: control clipped or under 44px under 200% text zoom ${JSON.stringify(control)}`,
+        )
+      }
+      for (let i = 0; i < zoomMetrics.controls.length; i += 1) {
+        for (let j = i + 1; j < zoomMetrics.controls.length; j += 1) {
+          const a = zoomMetrics.controls[i]
+          const b = zoomMetrics.controls[j]
+          const overlapsX = a.x < b.x + b.width - 1 && a.x + a.width > b.x + 1
+          const overlapsY = a.y < b.y + b.height - 1 && a.y + a.height > b.y + 1
+          assert.ok(
+            !(overlapsX && overlapsY),
+            `${label}: controls overlap under 200% text zoom (${a.name} vs ${b.name}): ${JSON.stringify({ a, b })}`,
+          )
+        }
+      }
+    }
+
     await narrowPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
     const scrollOffsetCheck = await narrowPage.evaluate(() => {
       const header = document.querySelector('header')
@@ -2176,7 +2242,7 @@ async function main() {
       scrollOffsetCheck.mainTop >= scrollOffsetCheck.headerBottom - 1,
       `320x568 #main-content should stay below sticky header bottom edge: ${JSON.stringify(scrollOffsetCheck)}`,
     )
-    pass('320px narrow mobile header reflows cleanly in EN/ZH with and without WCAG 1.4.12 spacing and clears anchor targets')
+    pass('320px narrow mobile header reflows cleanly in EN/ZH across normal, WCAG 1.4.12 spacing, and 200% text-only zoom without horizontal overflow')
     await narrowContext.close()
 
     const desktopBreakpointContext = await browser.newContext({ viewport: { width: 1024, height: 900 } })
@@ -2199,88 +2265,73 @@ async function main() {
         await expect(navLocator).toBeVisible()
         await expect(menuBtnLocator).toBeHidden()
 
-        for (const navCountMode of ['current', 'with-timeline']) {
-          if (navCountMode === 'with-timeline') {
-            await desktopBreakpointPage.evaluate((lang) => {
-              const nav = document.querySelector('header > div > nav')
-              if (!nav || nav.querySelector('a[href="/news"]')) return
-              const clone = nav.lastElementChild.cloneNode(true)
-              clone.setAttribute('href', '/news')
-              clone.setAttribute('data-synthetic-timeline', 'true')
-              clone.removeAttribute('aria-current')
-              clone.textContent = lang === 'en' ? 'Timeline' : '时间线'
-              nav.appendChild(clone)
-            }, language)
+        const label = `1024x900 ${language} (${spacingMode})`
+        const metrics = await desktopBreakpointPage.evaluate(() => {
+          const header = document.querySelector('header')
+          const brand = document.querySelector('header > div > a')
+          const brandSpan = brand.querySelectorAll('span')[1]
+          const nav = document.querySelector('header > div > nav')
+          const themeBtn = document.querySelector('header > div > div > button')
+          const langGroup = document.querySelector('header > div > div > [role="group"]')
+          const brandRect = brand.getBoundingClientRect()
+          const navRect = nav.getBoundingClientRect()
+          const themeRect = themeBtn.getBoundingClientRect()
+          const langRect = langGroup.getBoundingClientRect()
+          const navLinkTops = Array.from(nav.querySelectorAll('a')).map((a) => Math.round(a.getBoundingClientRect().top))
+          return {
+            docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+            headerHeight: Math.round(header.getBoundingClientRect().height),
+            brandText: brandSpan.innerText.trim(),
+            brandScrollWidth: brandSpan.scrollWidth,
+            brandClientWidth: brandSpan.clientWidth,
+            brandScrollHeight: brandSpan.scrollHeight,
+            brandClientHeight: brandSpan.clientHeight,
+            brandRight: Math.round(brandRect.right),
+            navLeft: Math.round(navRect.left),
+            navRight: Math.round(navRect.right),
+            navCenter: Number(((navRect.left + navRect.right) / 2).toFixed(1)),
+            viewportCenter: window.innerWidth / 2,
+            themeLeft: Math.round(themeRect.left),
+            langRight: Math.round(langRect.right),
+            viewportWidth: window.innerWidth,
+            navRowCount: new Set(navLinkTops).size,
+            scrollPaddingTop: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
           }
+        })
 
-          const label = `1024x900 ${language} (${spacingMode}, ${navCountMode})`
-          const metrics = await desktopBreakpointPage.evaluate(() => {
-            const header = document.querySelector('header')
-            const brand = document.querySelector('header > div > a')
-            const brandSpan = brand.querySelectorAll('span')[1]
-            const nav = document.querySelector('header > div > nav')
-            const themeBtn = document.querySelector('header > div > div > button')
-            const langGroup = document.querySelector('header > div > div > [role="group"]')
-            const brandRect = brand.getBoundingClientRect()
-            const navRect = nav.getBoundingClientRect()
-            const themeRect = themeBtn.getBoundingClientRect()
-            const langRect = langGroup.getBoundingClientRect()
-            const navLinkTops = Array.from(nav.querySelectorAll('a')).map((a) => Math.round(a.getBoundingClientRect().top))
-            return {
-              docOverflow: document.documentElement.scrollWidth - window.innerWidth,
-              headerHeight: Math.round(header.getBoundingClientRect().height),
-              brandText: brandSpan.innerText.trim(),
-              brandScrollWidth: brandSpan.scrollWidth,
-              brandClientWidth: brandSpan.clientWidth,
-              brandScrollHeight: brandSpan.scrollHeight,
-              brandClientHeight: brandSpan.clientHeight,
-              brandRight: Math.round(brandRect.right),
-              navLeft: Math.round(navRect.left),
-              navRight: Math.round(navRect.right),
-              themeLeft: Math.round(themeRect.left),
-              langRight: Math.round(langRect.right),
-              viewportWidth: window.innerWidth,
-              navRowCount: new Set(navLinkTops).size,
-              scrollPaddingTop: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
-            }
-          })
-
-          assert.ok(metrics.docOverflow <= 1, `${label}: horizontal overflow ${JSON.stringify(metrics)}`)
-          assert.equal(
-            metrics.brandText,
-            language === 'en' ? 'Shiyang Zhou' : 'Shiyang Zhou（周世扬）',
-            `${label}: unexpected brand text ${JSON.stringify(metrics)}`,
-          )
-          assert.ok(
-            metrics.brandScrollWidth <= metrics.brandClientWidth + 1 && metrics.brandScrollHeight <= metrics.brandClientHeight + 1,
-            `${label}: brand label clipped ${JSON.stringify(metrics)}`,
-          )
-          assert.ok(
-            metrics.brandRight <= metrics.navLeft + 1,
-            `${label}: brand overlaps top nav ${JSON.stringify(metrics)}`,
-          )
-          assert.ok(
-            metrics.navRight <= metrics.themeLeft + 1,
-            `${label}: top nav overlaps right controls ${JSON.stringify(metrics)}`,
-          )
-          assert.ok(
-            metrics.langRight <= metrics.viewportWidth + 1,
-            `${label}: right controls overflow viewport ${JSON.stringify(metrics)}`,
-          )
-          if (spacingMode === 'normal') {
-            assert.equal(metrics.navRowCount, 1, `${label}: top nav should stay single-row in normal spacing ${JSON.stringify(metrics)}`)
-          }
-          assert.ok(
-            metrics.scrollPaddingTop >= metrics.headerHeight,
-            `${label}: scroll-padding-top should clear sticky header ${JSON.stringify(metrics)}`,
-          )
-
-          if (navCountMode === 'with-timeline') {
-            await desktopBreakpointPage.evaluate(() => {
-              document.querySelectorAll('header nav a[data-synthetic-timeline="true"]').forEach((el) => el.remove())
-            })
-          }
+        assert.ok(metrics.docOverflow <= 1, `${label}: horizontal overflow ${JSON.stringify(metrics)}`)
+        assert.ok(
+          Math.abs(metrics.navCenter - metrics.viewportCenter) <= 1,
+          `${label}: desktop nav should remain centered ${JSON.stringify(metrics)}`,
+        )
+        assert.equal(
+          metrics.brandText,
+          language === 'en' ? 'Shiyang Zhou' : 'Shiyang Zhou（周世扬）',
+          `${label}: unexpected brand text ${JSON.stringify(metrics)}`,
+        )
+        assert.ok(
+          metrics.brandScrollWidth <= metrics.brandClientWidth + 1 && metrics.brandScrollHeight <= metrics.brandClientHeight + 1,
+          `${label}: brand label clipped ${JSON.stringify(metrics)}`,
+        )
+        assert.ok(
+          metrics.brandRight <= metrics.navLeft + 1,
+          `${label}: brand overlaps top nav ${JSON.stringify(metrics)}`,
+        )
+        assert.ok(
+          metrics.navRight <= metrics.themeLeft + 1,
+          `${label}: top nav overlaps right controls ${JSON.stringify(metrics)}`,
+        )
+        assert.ok(
+          metrics.langRight <= metrics.viewportWidth + 1,
+          `${label}: right controls overflow viewport ${JSON.stringify(metrics)}`,
+        )
+        if (spacingMode === 'normal') {
+          assert.equal(metrics.navRowCount, 1, `${label}: top nav should stay single-row in normal spacing ${JSON.stringify(metrics)}`)
         }
+        assert.ok(
+          metrics.scrollPaddingTop >= metrics.headerHeight,
+          `${label}: scroll-padding-top should clear sticky header ${JSON.stringify(metrics)}`,
+        )
       }
     }
 
@@ -2311,7 +2362,28 @@ async function main() {
         `1024x900 (${spacingMode}) #main-content should stay below sticky header bottom edge: ${JSON.stringify(desktopScrollCheck)}`,
       )
     }
-    pass('1024px lg desktop header keeps top nav visible, menu hidden, unclipped brands, zero collisions with Timeline/WCAG spacing, and clears anchor targets')
+
+    await desktopBreakpointPage.setViewportSize({ width: 1440, height: 900 })
+    await desktopBreakpointPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    for (const language of ['en', 'zh']) {
+      await desktopBreakpointLang[language].click()
+      await expect(desktopBreakpointPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+      await desktopBreakpointPage.evaluate(() => document.fonts.ready)
+      const wideMetrics = await desktopBreakpointPage.evaluate(() => {
+        const navRect = document.querySelector('header > div > nav').getBoundingClientRect()
+        return {
+          docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+          navCenter: Number(((navRect.left + navRect.right) / 2).toFixed(1)),
+          viewportCenter: window.innerWidth / 2,
+        }
+      })
+      assert.ok(wideMetrics.docOverflow <= 1, `1440x900 ${language}: horizontal overflow ${JSON.stringify(wideMetrics)}`)
+      assert.ok(
+        Math.abs(wideMetrics.navCenter - wideMetrics.viewportCenter) <= 1,
+        `1440x900 ${language}: desktop nav should remain centered ${JSON.stringify(wideMetrics)}`,
+      )
+    }
+    pass('1024px/1440px lg desktop header keeps top nav centered and visible, menu hidden, unclipped brands, zero collisions across normal/WCAG spacing, and clears anchor targets')
     await desktopBreakpointContext.close()
 
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })

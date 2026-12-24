@@ -90,7 +90,7 @@ export function Navigation() {
             : "border-border/75",
         )}
       >
-        <div className="site-container flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2 lg:grid lg:min-h-16 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-4 lg:gap-y-0 lg:py-0">
+        <div className="site-container flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2 lg:grid lg:min-h-16 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-x-4 lg:gap-y-0 lg:py-0">
           <Link
             href="/"
             prefetch={false}
@@ -127,7 +127,7 @@ export function Navigation() {
               </Link>
             ))}
           </nav>
-          <div className="ml-auto flex shrink-0 items-center justify-end gap-2 sm:gap-2.5 lg:ml-0">
+          <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-1 sm:gap-x-2.5 lg:ml-0 lg:flex-nowrap">
             <ThemeToggle />
             <LanguageSwitcher />
             <button
