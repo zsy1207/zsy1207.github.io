@@ -66,8 +66,8 @@ export const PROJECTS: Project[] = [
       zh: "用图神经网络做天气预报和资料同化的 PyTorch 开源库。",
     },
     contribution: {
-      en: "Submitted a proposed fix for sparse-encoder graph edges linking observations to the wrong batch sample, along with PyTorch and PyG CI checks.",
-      zh: "提交了稀疏编码器批处理图边索引修复提案（避免将稀疏观测连到其他样本），并附带 PyTorch 和 PyG 的 CI 检查。",
+      en: "Submitted a proposed fix for sparse-encoder graph edges linking observations to the wrong batch sample, with targeted regression tests for both encoders.",
+      zh: "提交了稀疏编码器批处理图边索引修复提案（避免将稀疏观测连到其他样本），并补充了对两类编码器的针对性回归测试。",
     },
     contributionLinks: [
       { label: "#260", href: "https://github.com/openclimatefix/graph_weather/pull/260", status: "open" },

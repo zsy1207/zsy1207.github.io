@@ -60,7 +60,11 @@ test("PROJECTS separates authored repositories from open-source contributions wi
   const graphWeather = contributions.find((p) => p.title === "Graph Weather")
   assert.ok(graphWeather)
   assert.match(graphWeather.contribution.en, /submitted|proposed/i)
+  assert.match(graphWeather.contribution.en, /targeted regression tests for both encoders/i)
+  assert.doesNotMatch(graphWeather.contribution.en, /\bCI checks\b/i)
   assert.match(graphWeather.contribution.zh, /提交|提案/)
+  assert.match(graphWeather.contribution.zh, /针对性回归测试/)
+  assert.doesNotMatch(graphWeather.contribution.zh, /CI 检查/)
   assert.deepEqual(
     graphWeather.contributionLinks.map((l) => [l.href, l.status]),
     [["https://github.com/openclimatefix/graph_weather/pull/260", "open"]],
