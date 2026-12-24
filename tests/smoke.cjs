@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const esbuild = require('esbuild')
 const { chromium } = require('playwright')
 const { expect: baseExpect } = require('playwright/test')
 const { blendOver, computeCompositedContrast, contrastRatio, parseRgba, relativeLuminance } = require('./contrast.cjs')
@@ -38,6 +39,99 @@ async function newPage(owner, options) {
     await session.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottle })
   }
   return page
+}
+
+async function buildBlogsMultiPostFixtureBundle() {
+  const repoRoot = path.resolve(__dirname, '..')
+  const result = await esbuild.build({
+    stdin: {
+      contents: `
+        import React from "react"
+        import { createRoot } from "react-dom/client"
+        import { BlogsPage } from "@/components/pages/blogs-page"
+        import { LanguageProvider, useLanguage } from "@/context/language-context"
+
+        const MULTI_POST_FIXTURE = [
+          {
+            id: "codex-remote-guide",
+            slug: "codex-remote-guide",
+            date: "2026-04-17",
+            tags: ["experience"],
+            contentLanguage: "zh",
+            title: { en: "Codex Remote Guide", zh: "Codex 远程指南" },
+            excerpt: { en: "A practical HPC workflow.", zh: "高性能计算的实践工作流。" },
+          },
+          {
+            id: "climate-notes",
+            slug: "climate-notes",
+            date: "2026-01-02",
+            tags: ["expression"],
+            contentLanguage: "en",
+            title: { en: "Climate Notes", zh: "气候笔记" },
+            excerpt: { en: "Interpreting ocean temperature changes.", zh: "理解海洋温度变化。" },
+          },
+        ]
+
+        function FixtureLanguageControls() {
+          const { language, setLanguage } = useLanguage()
+          return (
+            <div role="group" aria-label={language === "en" ? "Language" : "语言"}>
+              <button type="button" aria-pressed={language === "en"} onClick={() => setLanguage("en")}>
+                EN
+              </button>
+              <button type="button" aria-pressed={language === "zh"} onClick={() => setLanguage("zh")}>
+                中文
+              </button>
+            </div>
+          )
+        }
+
+        const root = document.getElementById("root")
+        if (root) {
+          createRoot(root).render(
+            <LanguageProvider>
+              <FixtureLanguageControls />
+              <main>
+                <BlogsPage posts={MULTI_POST_FIXTURE} />
+              </main>
+            </LanguageProvider>,
+          )
+        }
+      `,
+      resolveDir: repoRoot,
+      loader: 'tsx',
+      sourcefile: 'blogs-multi-post-fixture.tsx',
+    },
+    bundle: true,
+    write: false,
+    format: 'iife',
+    jsx: 'automatic',
+    platform: 'browser',
+    tsconfig: path.join(repoRoot, 'tsconfig.json'),
+    define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: [
+      {
+        name: 'stub-next-link',
+        setup(build) {
+          build.onResolve({ filter: /^next\/link$/ }, () => ({
+            path: 'next/link',
+            namespace: 'stub-next-link',
+          }))
+          build.onLoad({ filter: /.*/, namespace: 'stub-next-link' }, () => ({
+            contents: `
+              import React from "react"
+              export default function Link({ href, prefetch: _prefetch, children, ...props }) {
+                return React.createElement("a", { href: typeof href === "string" ? href : String(href), ...props }, children)
+              }
+            `,
+            loader: 'js',
+            resolveDir: repoRoot,
+          }))
+        },
+      },
+    ],
+  })
+  return result.outputFiles[0].text
 }
 
 function languageControls(page) {
@@ -1679,6 +1773,91 @@ async function main() {
           : `${route} hides redundant tag filters and displays localized post count summary`,
       )
     }
+
+    await page.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+    const blogStatusRegion = page.locator('main [role="status"]')
+    await expect(blogStatusRegion).toHaveCount(1)
+    await expect(blogStatusRegion).toHaveAttribute('aria-live', 'polite')
+    await expect(blogStatusRegion).toHaveAttribute('aria-atomic', 'true')
+    await expect(blogStatusRegion).toHaveAttribute('lang', 'en')
+    await expect(blogStatusRegion).toHaveText('')
+    await lang.zh.click()
+    await expect(blogStatusRegion).toHaveAttribute('lang', 'zh-CN')
+    await expect(blogStatusRegion).toHaveText('')
+    await lang.en.click()
+    await expect(blogStatusRegion).toHaveAttribute('lang', 'en')
+    await expect(blogStatusRegion).toHaveText('')
+    pass('/blogs mounts a persistent polite live region and emits no unsolicited status text on the single-post dataset')
+
+    const blogFixturePage = await newPage(browser, { viewport: { width: 1440, height: 1000 } })
+    collectBrowserErrors(blogFixturePage, errors)
+    const fixtureUrl = `${baseURL}/__test-blogs-fixture`
+    await blogFixturePage.route(fixtureUrl, (route) => route.fulfill({
+      status: 200,
+      contentType: 'text/html; charset=utf-8',
+      body: '<!doctype html><html lang="en"><body><div id="root"></div></body></html>',
+    }))
+    await blogFixturePage.goto(fixtureUrl, { waitUntil: 'domcontentloaded' })
+    await blogFixturePage.addScriptTag({ content: await buildBlogsMultiPostFixtureBundle() })
+
+    const fixtureLang = languageControls(blogFixturePage)
+    const fixtureStatus = blogFixturePage.locator('main [role="status"]')
+    const fixtureResults = blogFixturePage.locator('#blogs-results a')
+    const allChipEn = blogFixturePage.getByRole('button', { name: /^All(?:\s*\d+)?$/ })
+    const experienceChipEn = blogFixturePage.getByRole('button', { name: /^Experience(?:\s*\d+)?$/ })
+    const expressionChipEn = blogFixturePage.getByRole('button', { name: /^Expression(?:\s*\d+)?$/ })
+
+    await expect(allChipEn).toBeVisible()
+    await expect(experienceChipEn).toBeVisible()
+    await expect(expressionChipEn).toBeVisible()
+    await expect(allChipEn).toHaveAttribute('aria-pressed', 'true')
+    await expect(fixtureResults).toHaveCount(2)
+    await expect(fixtureStatus).toHaveCount(1)
+    await expect(fixtureStatus).toHaveAttribute('aria-live', 'polite')
+    await expect(fixtureStatus).toHaveAttribute('aria-atomic', 'true')
+    await expect(fixtureStatus).toHaveAttribute('lang', 'en')
+    await expect(fixtureStatus).toHaveText('')
+
+    await fixtureLang.zh.click()
+    await expect(fixtureStatus).toHaveAttribute('lang', 'zh-CN')
+    await expect(fixtureStatus).toHaveText('')
+    await fixtureLang.en.click()
+    await expect(fixtureStatus).toHaveAttribute('lang', 'en')
+    await expect(fixtureStatus).toHaveText('')
+
+    await experienceChipEn.focus()
+    await blogFixturePage.keyboard.press('Enter')
+    await expect(experienceChipEn).toHaveAttribute('aria-pressed', 'true')
+    await expect(experienceChipEn).toBeFocused()
+    await expect(fixtureResults).toHaveCount(1)
+    await expect(fixtureStatus).toHaveText('Showing 1 post for Experience.')
+
+    await expressionChipEn.click()
+    await expect(expressionChipEn).toHaveAttribute('aria-pressed', 'true')
+    await expect(experienceChipEn).toHaveAttribute('aria-pressed', 'false')
+    await expect(fixtureResults).toHaveCount(1)
+    await expect(fixtureStatus).toHaveText('Showing 1 post for Expression.')
+
+    await allChipEn.click()
+    await expect(allChipEn).toHaveAttribute('aria-pressed', 'true')
+    await expect(fixtureResults).toHaveCount(2)
+    await expect(fixtureStatus).toHaveText('Showing 2 posts for All.')
+
+    await fixtureLang.zh.click()
+    await expect(fixtureStatus).toHaveAttribute('lang', 'zh-CN')
+    await expect(fixtureStatus).toHaveText('显示 2 篇文章（全部）。')
+    await blogFixturePage.getByRole('button', { name: /^经验(?:\s*\d+)?$/ }).click()
+    await expect(fixtureResults).toHaveCount(1)
+    await expect(fixtureStatus).toHaveText('显示 1 篇文章（经验）。')
+    await blogFixturePage.getByRole('button', { name: /^表达(?:\s*\d+)?$/ }).click()
+    await expect(fixtureResults).toHaveCount(1)
+    await expect(fixtureStatus).toHaveText('显示 1 篇文章（表达）。')
+
+    await fixtureLang.en.click()
+    await expect(fixtureStatus).toHaveAttribute('lang', 'en')
+    await expect(fixtureStatus).toHaveText('Showing 1 post for Expression.')
+    await blogFixturePage.close()
+    pass('multi-post blog fixture supports visible filters, keyboard selection, and localized live-region announcements')
 
     await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     const tocNav = page.locator('article nav')
