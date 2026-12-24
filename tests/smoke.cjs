@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -3260,7 +3261,7 @@ async function main() {
       await targetPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
       const pre = targetPage.locator('main pre[tabindex="0"]').first()
       await pre.scrollIntoViewIfNeeded()
-      const copyButton = pre.locator('xpath=..').locator('button').first()
+      const copyButton = pre.locator('xpath=..').locator('button').last()
       await copyButton.focus()
       await targetPage.keyboard.press('Tab')
 
@@ -3643,6 +3644,250 @@ async function main() {
       await mobileForcedContext.close()
     }
     pass('primitives and CodeBlock pre preserve visible unclipped CSS focus outline, active state indicators, and readable contrast in light and dark forced-colors modes')
+
+    // Blog reading cues: build-time syntax highlighting contrast, scroll fade + wrap toggle, native dialog lightbox, TOC navigation, and keyboard interactions
+    for (const scenario of [
+      { name: 'desktop light', viewport: { width: 1280, height: 800 }, colorScheme: 'light', forcedColors: 'none' },
+      { name: 'desktop dark', viewport: { width: 1280, height: 800 }, colorScheme: 'dark', forcedColors: 'none' },
+      { name: 'desktop forced-colors', viewport: { width: 1280, height: 800 }, colorScheme: 'dark', forcedColors: 'active' },
+      { name: 'mobile 390px dark', viewport: { width: 390, height: 844 }, colorScheme: 'dark', forcedColors: 'none' },
+    ]) {
+      const { name: scenarioName, viewport, colorScheme, forcedColors } = scenario
+      const blogCueContext = await browser.newContext({ viewport, colorScheme, forcedColors })
+      const blogCuePage = await newPage(blogCueContext)
+      collectBrowserErrors(blogCuePage, errors)
+      await blogCuePage.addInitScript(() => {
+        window.__copiedTexts = []
+        const mockClipboard = {
+          writeText: async (text) => {
+            window.__copiedTexts.push(text)
+          },
+        }
+        try {
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: mockClipboard,
+          })
+        } catch {
+          // Ignore if non-configurable
+        }
+      })
+      await blogCuePage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      await expect(blogCuePage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
+
+      // Verify zero horizontal overflow across desktop, forced-colors, and 390px narrow layouts
+      const overflowCheck = await blogCuePage.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }))
+      assert.ok(
+        overflowCheck.scrollWidth <= overflowCheck.clientWidth,
+        `${scenarioName}: expected no horizontal overflow (${overflowCheck.scrollWidth} <= ${overflowCheck.clientWidth})`,
+      )
+
+      if (forcedColors === 'none' && viewport.width >= 1280) {
+        // Every code block has syntax tokens with distinct colors and >= 4.5:1 contrast
+        const tokenCheck = await blogCuePage.evaluate(() => {
+          const blocks = Array.from(document.querySelectorAll('article pre code'))
+          const plainCodeColor = blocks[0] ? getComputedStyle(blocks[0]).color : null
+          const samples = []
+          for (const cls of ['tok-comment', 'tok-keyword', 'tok-flag', 'tok-string', 'tok-variable', 'tok-number']) {
+            const el = document.querySelector(`article pre code .${cls}`)
+            if (!el) continue
+            const bgColors = []
+            for (let cur = el; cur; cur = cur.parentElement) {
+              bgColors.push(getComputedStyle(cur).backgroundColor)
+            }
+            bgColors.reverse()
+            samples.push({ cls, fgColor: getComputedStyle(el).color, bgColors })
+          }
+          return {
+            blockCount: blocks.length,
+            highlightedBlockCount: blocks.filter((code) => code.querySelector('[class^="tok-"]')).length,
+            plainCodeColor,
+            samples,
+          }
+        })
+        assert.ok(tokenCheck.blockCount >= 10, `${scenarioName}: expected >= 10 code blocks`)
+        assert.equal(tokenCheck.highlightedBlockCount, tokenCheck.blockCount, `${scenarioName}: every fenced code block has syntax tokens`)
+        assert.ok(tokenCheck.samples.length >= 5, `${scenarioName}: expected distinct syntax token classes`)
+        const distinctTokenColors = new Set(tokenCheck.samples.map((s) => s.fgColor))
+        assert.ok(
+          distinctTokenColors.size >= 5,
+          `${scenarioName}: expected >= 5 distinct syntax token colors, got ${JSON.stringify(Array.from(distinctTokenColors))}`,
+        )
+        for (const sample of tokenCheck.samples) {
+          assert.notEqual(
+            sample.fgColor,
+            tokenCheck.plainCodeColor,
+            `${scenarioName}: ${sample.cls} color must differ from plain code text color`,
+          )
+          const contrastInfo = computeCompositedContrast(sample.fgColor, sample.bgColors)
+          assert.ok(
+            contrastInfo.ratio >= 4.5,
+            `${scenarioName}: ${sample.cls} contrast ${contrastInfo.ratio}:1 must be >= 4.5:1 (${JSON.stringify(contrastInfo)})`,
+          )
+        }
+      }
+
+      // Overflowing AGENTS.md block displays scroll fade that updates on scroll, clears on Wrap, and supports keyboard Copy
+      const mdCard = blogCuePage.locator('main div:has(> pre)').last()
+      const mdPre = mdCard.locator('> pre')
+      const wrapButton = mdCard.locator('button[aria-pressed]')
+      const copyButton = mdCard.locator('button').last()
+      await mdPre.scrollIntoViewIfNeeded()
+      await expect(mdPre).toHaveAttribute('data-scroll-fade', 'right')
+      await mdPre.evaluate((el) => { el.scrollLeft = 100 })
+      await expect(mdPre).toHaveAttribute('data-scroll-fade', 'both')
+      await mdPre.evaluate((el) => { el.scrollLeft = el.scrollWidth })
+      await expect(mdPre).toHaveAttribute('data-scroll-fade', 'left')
+      await wrapButton.focus()
+      await blogCuePage.keyboard.press('Enter')
+      await expect(wrapButton).toHaveAttribute('aria-pressed', 'true')
+      await expect(mdPre).toHaveAttribute('data-wrapped', 'true')
+      await expect(mdPre).toHaveAttribute('data-scroll-fade', 'none')
+      await blogCuePage.keyboard.press('Enter')
+      await expect(wrapButton).toHaveAttribute('aria-pressed', 'false')
+      await expect(mdPre).toHaveAttribute('data-wrapped', 'false')
+      await copyButton.focus()
+      await blogCuePage.keyboard.press('Enter')
+      await expect(mdCard.locator('[data-copy-feedback="copied"]')).toBeVisible()
+
+      // Infographic lightbox opens via keyboard, toggles zoom via keyboard, closes on Escape, restores focus, and dims in dark mode
+      await expect(
+        blogCuePage.locator('article p figure, article p dialog, article a figure, article a button, article a dialog'),
+      ).toHaveCount(0)
+      const figureImg = blogCuePage.locator('article figure img[src="/blog/blog1.webp"]').first()
+      if (colorScheme === 'dark' && forcedColors === 'none') {
+        const imgFilter = await figureImg.evaluate((el) => getComputedStyle(el).filter)
+        assert.match(imgFilter, /brightness/, `${scenarioName}: infographic applies brightness filter to prevent white-box glare`)
+      }
+      const lightboxTrigger = blogCuePage.locator('article figure button').first()
+      await lightboxTrigger.scrollIntoViewIfNeeded()
+      await lightboxTrigger.focus()
+      await blogCuePage.keyboard.press('Enter')
+      const dialog = blogCuePage.locator('article figure dialog[open]').first()
+      await expect(dialog).toBeVisible()
+      const dialogZoomBtn = dialog.locator('button[aria-pressed]')
+      await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
+      await dialogZoomBtn.focus()
+      await blogCuePage.keyboard.press('Enter')
+      await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'true')
+      if (colorScheme === 'dark' && forcedColors === 'none') {
+        const expandedImgShadow = await dialog.locator('img').evaluate((el) => getComputedStyle(el).boxShadow)
+        const shadowColors = expandedImgShadow.match(/rgba?\([^)]+\)/g) || []
+        assert.ok(shadowColors.length > 0, `${scenarioName}: expanded lightbox image expected semantic box-shadow`)
+        for (const color of shadowColors) {
+          const parsed = parseRgba(color)
+          assert.ok(parsed, `${scenarioName}: failed to parse expanded image shadow color ${color}`)
+          const [r, g, b, a] = parsed
+          if (a === 0) continue
+          const lum = relativeLuminance([r, g, b])
+          assert.ok(lum < 0.1, `${scenarioName}: expanded lightbox image shadow ${color} has luminance ${lum.toFixed(3)} >= 0.1`)
+        }
+      }
+      await blogCuePage.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await expect(lightboxTrigger).toBeFocused()
+
+      // Headings expose deterministic IDs with both a TOC link and a focusable heading anchor link, and TOC navigation actually scrolls to target
+      const headingIds = await blogCuePage.locator('article h2[id], article h3[id]').evaluateAll((els) =>
+        els.map((el) => el.id),
+      )
+      assert.ok(headingIds.length >= 12, `${scenarioName}: expected h2/h3 headings with deterministic IDs`)
+      assert.equal(new Set(headingIds).size, headingIds.length, `${scenarioName}: heading IDs must be unique`)
+      for (const id of headingIds) {
+        await expect(blogCuePage.locator(`article nav a[href="#${id}"]`)).toHaveCount(1)
+        await expect(blogCuePage.locator(`article div.group > a[href="#${id}"]`)).toHaveCount(1)
+      }
+      const targetId = headingIds[Math.min(5, headingIds.length - 1)]
+      const tocLink = blogCuePage.locator(`article nav a[href="#${targetId}"]`)
+      await tocLink.scrollIntoViewIfNeeded()
+      await tocLink.click()
+      await expect(blogCuePage).toHaveURL(new RegExp(`#${encodeURIComponent(targetId)}$`))
+      const targetTop = await blogCuePage.locator(`[id="${targetId}"]`).evaluate((el) => el.getBoundingClientRect().top)
+      assert.ok(
+        targetTop >= -4 && targetTop < viewport.height,
+        `${scenarioName}: TOC navigation to #${targetId} should scroll heading into view (top=${targetTop})`,
+      )
+      const headingAnchor = blogCuePage.locator(`article div.group > a[href="#${headingIds[0]}"]`)
+      await headingAnchor.scrollIntoViewIfNeeded()
+      await headingAnchor.focus()
+      await blogCuePage.keyboard.press('Enter')
+      await expect(blogCuePage).toHaveURL(new RegExp(`#${encodeURIComponent(headingIds[0])}$`))
+      const copiedAnchor = await blogCuePage.evaluate(() => window.__copiedTexts.at(-1) || '')
+      assert.ok(
+        copiedAnchor.endsWith(`#${headingIds[0]}`),
+        `${scenarioName}: keyboard activation of heading anchor should copy section URL ending in #${headingIds[0]}, got ${copiedAnchor}`,
+      )
+
+      await blogCueContext.close()
+    }
+    pass('blog syntax highlighting contrast, scroll fade + wrap toggle, keyboard copy/lightbox/Escape/focus restoration, TOC navigation, and dark image framing work across light, dark, forced-colors, and 390px narrow layouts')
+
+    // Browser HTML5 parsing regression: inline and linked markdown images stay phrasing-safe without p/figure repair or interactive-in-link nesting
+    {
+      const renderScript = [
+        'import React from "react";',
+        'import { renderToStaticMarkup } from "react-dom/server";',
+        'import { BlogPostBody } from "./components/blog-posts/blog-post-body";',
+        'import { LanguageProvider } from "./context/language-context";',
+        'globalThis.React = React;',
+        'const md = [',
+        '  "Before ![inline example](/blog/blog1.webp) after",',
+        '  "",',
+        '  "[![linked example](/blog/blog1.webp)](https://example.com/docs)",',
+        '  "",',
+        '  "![standalone example](/blog/blog1.webp)",',
+        '].join("\\n");',
+        'process.stdout.write(renderToStaticMarkup(React.createElement(LanguageProvider, null, React.createElement(BlogPostBody, { markdown: md }))));',
+      ].join('\n')
+      const ssrFragment = execFileSync(
+        process.execPath,
+        ['--import', 'tsx', '--input-type=module', '-e', renderScript],
+        { cwd: path.join(__dirname, '..'), encoding: 'utf8' },
+      )
+      const imageNestingContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+      const imageNestingPage = await newPage(imageNestingContext)
+      collectBrowserErrors(imageNestingPage, errors)
+      await imageNestingPage.setContent(
+        `<!doctype html><html><head><base href="${baseURL}/"></head><body><article id="fixture">${ssrFragment}</article></body></html>`,
+        { waitUntil: 'networkidle' },
+      )
+
+      const parsedDom = await imageNestingPage.evaluate(() => {
+        const root = document.getElementById('fixture')
+        const paragraphs = Array.from(root.querySelectorAll('p'))
+        const figures = Array.from(root.querySelectorAll('figure'))
+        return {
+          invalidNestingCount: root.querySelectorAll('p figure, p dialog, a figure, a button, a dialog').length,
+          paragraphSummaries: paragraphs.map((p) => ({
+            text: (p.textContent || '').replace(/\s+/g, ' ').trim(),
+            imgAlts: Array.from(p.querySelectorAll('img')).map((img) => img.getAttribute('alt')),
+            linkHrefs: Array.from(p.querySelectorAll('a')).map((a) => a.getAttribute('href')),
+            linkedImgAlts: Array.from(p.querySelectorAll('a img')).map((img) => img.getAttribute('alt')),
+          })),
+          figureCount: figures.length,
+          figureImgAlts: figures.map((f) => f.querySelector('img')?.getAttribute('alt')),
+          figureButtonCount: figures.filter((f) => f.querySelector('button')).length,
+          figureDialogCount: figures.filter((f) => f.querySelector('dialog')).length,
+        }
+      })
+
+      assert.equal(parsedDom.invalidNestingCount, 0, `expected zero invalid p/a image nesting: ${JSON.stringify(parsedDom)}`)
+      assert.equal(parsedDom.paragraphSummaries.length, 2, `expected 2 phrasing paragraphs (inline + linked): ${JSON.stringify(parsedDom)}`)
+      assert.equal(parsedDom.paragraphSummaries[0].text, 'Before after', `inline image paragraph must not be split by HTML parser: ${JSON.stringify(parsedDom.paragraphSummaries[0])}`)
+      assert.deepEqual(parsedDom.paragraphSummaries[0].imgAlts, ['inline example'])
+      assert.deepEqual(parsedDom.paragraphSummaries[1].linkHrefs, ['https://example.com/docs'])
+      assert.deepEqual(parsedDom.paragraphSummaries[1].linkedImgAlts, ['linked example'])
+      assert.equal(parsedDom.figureCount, 1, `expected only standalone image to render figure lightbox: ${JSON.stringify(parsedDom)}`)
+      assert.deepEqual(parsedDom.figureImgAlts, ['standalone example'])
+      assert.equal(parsedDom.figureButtonCount, 1)
+      assert.equal(parsedDom.figureDialogCount, 1)
+
+      await imageNestingContext.close()
+    }
+    pass('inline and linked markdown images remain phrasing-safe in Chromium without p/figure DOM repair or button/dialog inside links')
 
     // Contact links, inline social SVGs, static list rows, and structured publication actions.
     for (const colorScheme of ['light', 'dark']) {

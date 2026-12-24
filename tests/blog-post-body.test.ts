@@ -3,12 +3,15 @@ import test from "node:test"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import BlogPostRoute from "../app/(routes)/blogs/[slug]/page"
-import { BlogPostBody } from "../components/blog-posts/blog-post-body"
+import { BlogPostBody, renderBlogPostBody } from "../components/blog-posts/blog-post-body"
 import { getCodeBlockLabel } from "../components/blog-posts/code-block"
 import { getScrollableTableLabel } from "../components/blog-posts/scrollable-table"
+import { computeScrollFadeState } from "../components/blog-posts/use-horizontal-scroll-fade"
 import { BLOG_POSTS } from "../content/blog-posts"
+import { codexRemoteHpcGuidePost } from "../content/blog-posts/codex-remote-guide"
 import { LanguageProvider } from "../context/language-context"
-import { createHeadingSlugger, extractBlogHeadings } from "../lib/blog-toc"
+import { createHeadingSlugger, extractBlogHeadings, slugifyHeading } from "../lib/blog-toc"
+import { tokenizeCode } from "../lib/syntax-highlight"
 
 ;(globalThis as typeof globalThis & { React?: typeof React }).React = React
 
@@ -210,6 +213,107 @@ test("BlogPostBody preserves GFM footnote IDs and accessibility attributes for r
   assert.match(backLink[1], /\bclass="[^"]*\bdata-footnote-backref\b[^"]*"/)
 })
 
+test("build-time syntax highlighter tokenizes powershell, bash, ssh-config, and md blocks in codex-remote-guide", () => {
+  const psTokens = tokenizeCode('ssh-keygen -t ed25519 -C "my-pc"', "powershell").flat()
+  assert.ok(psTokens.some((t) => t.type === "keyword" && t.value === "ssh-keygen"))
+  assert.ok(psTokens.some((t) => t.type === "flag" && t.value === "-t"))
+  assert.ok(psTokens.some((t) => t.type === "string" && t.value === '"my-pc"'))
+
+  const bashTokens = tokenizeCode('export HTTP_PROXY="$http_proxy"\nchmod 700 ~/.ssh', "bash").flat()
+  assert.ok(bashTokens.some((t) => t.type === "keyword" && t.value === "export"))
+  assert.ok(bashTokens.some((t) => t.type === "variable" && t.value === "HTTP_PROXY"))
+  assert.ok(bashTokens.some((t) => t.type === "number" && t.value === "700"))
+
+  const sshTokens = tokenizeCode('Host xxx\n  Port 22\n  TCPKeepAlive yes', "ssh-config").flat()
+  assert.ok(sshTokens.some((t) => t.type === "keyword" && t.value === "Host"))
+  assert.ok(sshTokens.some((t) => t.type === "number" && t.value === "22"))
+  assert.ok(sshTokens.some((t) => t.type === "flag" && t.value === "yes"))
+
+  const mdTokens = tokenizeCode("## Slurm workflow\n- Use `srun`\n```bash\n#SBATCH --nodes=1\n```", "md").flat()
+  assert.ok(mdTokens.some((t) => t.type === "keyword" && t.value.includes("Slurm workflow")))
+  assert.ok(mdTokens.some((t) => t.type === "flag" && t.value === "`srun`"))
+  assert.ok(mdTokens.some((t) => t.type === "comment" && t.value.includes("#SBATCH")))
+
+  const html = renderBody(codexRemoteHpcGuidePost.markdown)
+  const codeBlocks = Array.from(html.matchAll(/<pre\b[^>]*><code\b[^>]*>([\s\S]*?)<\/code><\/pre>/g))
+  assert.ok(codeBlocks.length >= 10, "expected all fenced code blocks in codex-remote-guide")
+  for (const [, inner] of codeBlocks) {
+    assert.match(inner, /class="tok-/, `expected highlighted syntax tokens inside code block: ${inner.slice(0, 120)}`)
+  }
+})
+
+test("computeScrollFadeState reports none, right, both, and left states accurately", () => {
+  assert.equal(computeScrollFadeState(0, 500, 500), "none")
+  assert.equal(computeScrollFadeState(0, 500, 501), "none")
+  assert.equal(computeScrollFadeState(0, 500, 900), "right")
+  assert.equal(computeScrollFadeState(120, 500, 900), "both")
+  assert.equal(computeScrollFadeState(400, 500, 900), "left")
+})
+
+test("BlogPostBody generates deterministic heading IDs with anchor links, maps h5 to anchored h2, and formats codex-remote-guide headings and inline code", () => {
+  assert.equal(slugifyHeading("2.1 生成密钥"), "2-1-生成密钥")
+  const slugger = createHeadingSlugger()
+  assert.equal(slugger("Setup"), "setup")
+  assert.equal(slugger("Setup"), "setup-2")
+
+  const collisionSlugger = createHeadingSlugger()
+  assert.deepEqual(
+    ["A", "A", "A-2"].map((heading) => collisionSlugger(heading)),
+    ["a", "a-2", "a-2-2"],
+  )
+
+  const reverseCollisionSlugger = createHeadingSlugger()
+  assert.deepEqual(
+    ["A-2", "A", "A"].map((heading) => reverseCollisionSlugger(heading)),
+    ["a-2", "a", "a-3"],
+  )
+
+  const collisionHtml = renderBody(["## A", "", "## A", "", "## A-2"].join("\n"))
+  const collisionIds = Array.from(collisionHtml.matchAll(/<h2\b[^>]*\bid="([^"]+)"/g), (match) => match[1])
+  assert.deepEqual(collisionIds, ["a", "a-2", "a-2-2"])
+  assert.equal(new Set(collisionIds).size, collisionIds.length)
+  for (const id of collisionIds) {
+    assert.match(collisionHtml, new RegExp(`<a\\b[^>]*\\bhref="#${escapeRegExp(id)}"[^>]*>`))
+  }
+
+  const h5Html = renderBody("##### Deep Heading")
+  assert.match(h5Html, /<h2\b[^>]*\bid="deep-heading"[^>]*>Deep Heading<\/h2>/)
+  assert.match(h5Html, /<a\b[^>]*\bhref="#deep-heading"[^>]*>/)
+
+  const guideHtml = renderBody(codexRemoteHpcGuidePost.markdown)
+  assert.doesNotMatch(codexRemoteHpcGuidePost.markdown, /^#####\s+/m, "codex-remote-guide should not use ##### section headings")
+  const h2Matches = Array.from(guideHtml.matchAll(/<h2\b([^>]*)>/g))
+  assert.ok(h2Matches.length >= 8, "expected normalized h2 section headings")
+  for (const [, attrs] of h2Matches) {
+    const idMatch = attrs.match(/\bid="([^"]+)"/)
+    assert.ok(idMatch, `expected deterministic id on h2: ${attrs}`)
+    assert.match(guideHtml, new RegExp(`<a\\b[^>]*\\bhref="#${escapeRegExp(idMatch[1])}"[^>]*>`))
+  }
+
+  const h3Matches = Array.from(guideHtml.matchAll(/<h3\b([^>]*)>/g))
+  assert.ok(h3Matches.length >= 4, "expected h3 subsection headings")
+  for (const [, attrs] of h3Matches) {
+    const idMatch = attrs.match(/\bid="([^"]+)"/)
+    assert.ok(idMatch, `expected deterministic id on h3: ${attrs}`)
+    assert.match(guideHtml, new RegExp(`<a\\b[^>]*\\bhref="#${escapeRegExp(idMatch[1])}"[^>]*>`))
+  }
+
+  for (const inlineCode of [
+    "~/.codex/config.toml",
+    "[features]",
+    "remote_connections = true",
+    "npm install -g @openai/codex@0.121.0",
+    ".codex/auth.json",
+    "~/.codex/auth.json",
+  ]) {
+    assert.match(
+      guideHtml,
+      new RegExp(`<code\\b[^>]*>${escapeRegExp(inlineCode)}</code>`),
+      `expected ${inlineCode} to render as inline code`,
+    )
+  }
+})
+
 test("extractBlogHeadings skips fenced code blocks, maps h5 to level 2, and deduplicates slugs", () => {
   const markdown = [
     "# Article Title",
@@ -251,7 +355,7 @@ test("BlogPostBody assigns matching anchor IDs and scroll margins for Codex guid
   assert.ok(guide, "expected codex-remote-guide post")
 
   const headings = extractBlogHeadings(guide.markdown)
-  assert.equal(headings.length, 12, "expected 8 h5 sections (summary + 7 numbered) + 4 h3 subsections")
+  assert.equal(headings.length, 12, "expected 8 h2 sections (summary + 7 numbered) + 4 h3 subsections")
   assert.equal(headings.filter((heading) => heading.level === 2).length, 8)
   assert.equal(headings.filter((heading) => heading.level === 3).length, 4)
   assert.ok(
@@ -280,6 +384,74 @@ test("BlogPostBody assigns matching anchor IDs and scroll margins for Codex guid
       new RegExp(`<${tag}\\b[^>]*id="${escapeRegExp(heading.id)}"[^>]*class="[^"]*\\bscroll-mt-24\\b[^"]*"`),
     )
   }
+})
+
+test("BlogPostBody adds target=_blank and rel=noopener noreferrer only for external http/https links", () => {
+  const markdown = [
+    "[External HTTPS](https://example.com/docs)",
+    "[External HTTP](http://example.com/docs)",
+    "[Internal](/blogs)",
+    "[Hash](#section)",
+    "[Mail](mailto:test@example.com)",
+  ].join("\n\n")
+
+  const html = renderBody(markdown)
+  assert.match(html, /<a\b[^>]*href="https:\/\/example\.com\/docs"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
+  assert.match(html, /<a\b[^>]*href="http:\/\/example\.com\/docs"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
+
+  const internalLink = html.match(/<a\b([^>]*href="\/blogs"[^>]*)>/)
+  assert.ok(internalLink)
+  assert.doesNotMatch(internalLink[1], /\btarget=/)
+  assert.doesNotMatch(internalLink[1], /\brel=/)
+
+  const hashLink = html.match(/<a\b([^>]*href="#section"[^>]*)>/)
+  assert.ok(hashLink)
+  assert.doesNotMatch(hashLink[1], /\btarget=/)
+  assert.doesNotMatch(hashLink[1], /\brel=/)
+
+  const mailLink = html.match(/<a\b([^>]*href="mailto:test@example\.com"[^>]*)>/)
+  assert.ok(mailLink)
+  assert.doesNotMatch(mailLink[1], /\btarget=/)
+  assert.doesNotMatch(mailLink[1], /\brel=/)
+})
+
+test("BlogPostBody keeps inline and linked images phrasing-safe while unwrapping standalone images into the lightbox figure", () => {
+  const inlineHtml = renderBody("Before ![inline example](/blog/blog1.webp) after")
+  assert.match(inlineHtml, /^<p\b[^>]*>Before <img\b[^>]*alt="inline example"[^>]*\/> after<\/p>$/)
+  assert.doesNotMatch(inlineHtml, /<figure\b|<button\b|<dialog\b/)
+
+  const linkedHtml = renderBody("[![linked example](/blog/blog1.webp)](https://example.com/docs)")
+  assert.match(
+    linkedHtml,
+    /^<p\b[^>]*><a\b[^>]*href="https:\/\/example\.com\/docs"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*><img\b[^>]*alt="linked example"[^>]*\/><\/a><\/p>$/,
+  )
+  assert.doesNotMatch(linkedHtml, /<figure\b|<button\b|<dialog\b/)
+
+  const inlineLinkedHtml = renderBody("Before [![inline linked](/blog/blog1.webp)](https://example.com/docs) after")
+  assert.match(
+    inlineLinkedHtml,
+    /^<p\b[^>]*>Before <a\b[^>]*href="https:\/\/example\.com\/docs"[^>]*><img\b[^>]*alt="inline linked"[^>]*\/><\/a> after<\/p>$/,
+  )
+  assert.doesNotMatch(inlineLinkedHtml, /<figure\b|<button\b|<dialog\b/)
+
+  const standaloneHtml = renderBody("![standalone example](/blog/blog1.webp)")
+  assert.doesNotMatch(standaloneHtml, /^<p\b/)
+  assert.match(standaloneHtml, /^<figure\b[\s\S]*<button\b[\s\S]*<img\b[^>]*alt="standalone example"[^>]*\/>[\s\S]*<dialog\b[\s\S]*<\/figure>$/i)
+  assert.match(standaloneHtml, /<img\b[^>]*fetchpriority="high"/i)
+
+  const mixedHtml = renderBody(
+    [
+      "![lead image](/blog/blog1.webp)",
+      "",
+      "Before ![inline follow-up](/blog/blog1.webp) after",
+    ].join("\n"),
+  )
+  const imgs = Array.from(mixedHtml.matchAll(/<img\b([^>]*)>/g), (match) => match[1])
+  assert.equal(imgs.length, 2)
+  assert.match(imgs[0], /\bfetchpriority="high"/i)
+  assert.doesNotMatch(imgs[0], /\bloading="lazy"/i)
+  assert.doesNotMatch(imgs[1], /\bfetchpriority=/i)
+  assert.match(imgs[1], /\bloading="lazy"/i)
 })
 
 test("BlogPostRoute omits the table of contents when an article has fewer than three headings", () => {
@@ -495,4 +667,57 @@ test("BlogPostBody applies dark-mode brightness and contrast filter utilities to
   assert.ok(classes.includes("dark:contrast-[1.03]"), `expected dark:contrast-[1.03] class: ${classMatch[1]}`)
   assert.match(imgMatch[1], /\bsrc="\/blog\/blog1\.webp"/)
   assert.match(imgMatch[1], /\balt="Remote workflow diagram"/)
+})
+
+test("rehypeBlogHeadings reserves pre-existing GFM footnote IDs so rendered anchors and TOC extraction stay unique", () => {
+  const markdown = [
+    "## Footnote label",
+    "",
+    "## A &amp; B",
+    "",
+    "### User content fn 1",
+    "",
+    "Body text[^1]",
+    "",
+    "[^1]: Reference note",
+  ].join("\n")
+
+  const extracted = extractBlogHeadings(markdown)
+  assert.deepEqual(extracted, [
+    { id: "footnote-label-2", text: "Footnote label", level: 2 },
+    { id: "a-b", text: "A & B", level: 2 },
+    { id: "user-content-fn-1-2", text: "User content fn 1", level: 3 },
+  ])
+
+  const rendered = renderBlogPostBody(markdown)
+  assert.deepEqual(rendered.headings, extracted)
+
+  const html = renderToStaticMarkup(
+    React.createElement(LanguageProvider, null, rendered.content),
+  )
+
+  // All id attributes across the entire rendered HTML must be unique
+  const allIds = Array.from(html.matchAll(/\bid="([^"]+)"/g), (match) => match[1])
+  assert.equal(
+    new Set(allIds).size,
+    allIds.length,
+    `expected unique IDs across rendered document, got: ${allIds.join(", ")}`,
+  )
+
+  // Normal heading avoids colliding with GFM's sr-only #footnote-label
+  assert.match(html, /<h2\b[^>]*\bid="footnote-label-2"[^>]*>Footnote label<\/h2>/)
+  assert.match(html, /<a\b[^>]*\bhref="#footnote-label-2"[^>]*>/)
+
+  // Character-reference heading matches TOC ID
+  assert.match(html, /<h2\b[^>]*\bid="a-b"[^>]*>A &amp; B<\/h2>/)
+  assert.match(html, /<a\b[^>]*\bhref="#a-b"[^>]*>/)
+
+  // Heading matching footnote <li> ID also avoids collision
+  assert.match(html, /<h3\b[^>]*\bid="user-content-fn-1-2"[^>]*>User content fn 1<\/h3>/)
+  assert.match(html, /<a\b[^>]*\bhref="#user-content-fn-1-2"[^>]*>/)
+
+  // GFM footnote sr-only heading, forward ref, and target item remain intact
+  assert.match(html, /<h2\b[^>]*\bid="footnote-label"[^>]*\bclass="sr-only"[^>]*>Footnotes<\/h2>/)
+  assert.match(html, /<a\b[^>]*\bhref="#user-content-fn-1"[^>]*\baria-describedby="footnote-label"[^>]*>1<\/a>/)
+  assert.match(html, /<li\b[^>]*\bid="user-content-fn-1"[^>]*>/)
 })

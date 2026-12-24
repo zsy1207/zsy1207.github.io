@@ -1,10 +1,13 @@
 import { type ComponentPropsWithoutRef, isValidElement, type ReactElement, type ReactNode } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
+import { BlogImageLightbox } from "@/components/blog-posts/blog-image-lightbox"
 import { CodeBlock } from "@/components/blog-posts/code-block"
+import { HeadingAnchorLink } from "@/components/blog-posts/heading-anchor-link"
 import { ScrollableTable } from "@/components/blog-posts/scrollable-table"
 import { rehypeBlogHeadings, type BlogHeading } from "@/lib/blog-toc"
 import { getPublicImageDimensions, getPublicResponsiveSrcSet } from "@/lib/image-dimensions"
+import { renderHighlightedCode } from "@/lib/syntax-highlight"
 import { cn } from "@/lib/utils"
 
 export const BLOG_POST_IMAGE_SIZES = "(max-width: 768px) calc(100vw - 54px), 690px"
@@ -25,13 +28,22 @@ function extractText(node: ReactNode): string {
   return ""
 }
 
+function isExternalHttpUrl(href?: string): boolean {
+  if (!href) return false
+  try {
+    const parsed = new URL(href)
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+  } catch {
+    return false
+  }
+}
+
 export function renderBlogPostBody(markdown: string): {
   headings: BlogHeading[]
   content: ReactNode
 } {
   let imageIndex = 0
   const headings: BlogHeading[] = []
-
   const content = ReactMarkdown({
     children: markdown,
     remarkPlugins: [remarkGfm],
@@ -44,51 +56,117 @@ export function renderBlogPostBody(markdown: string): {
         ),
         h2: ({ id, className, children }) => {
           const isSrOnly = typeof className === "string" && className.split(/\s+/).includes("sr-only")
+          if (isSrOnly) {
+            return (
+              <h2 id={id} className={className}>
+                {children}
+              </h2>
+            )
+          }
+
+          const headingText = extractText(children).trim()
+
           return (
-            <h2
-              id={id}
-              className={
-                isSrOnly
-                  ? className
-                  : cn(
-                      "mt-10 scroll-mt-24 border-t border-rule pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground",
-                      className,
-                    )
-              }
-            >
-              {children}
-            </h2>
+            <div className="group relative">
+              {id && (
+                <HeadingAnchorLink
+                  id={id}
+                  headingText={headingText}
+                  className="absolute right-0 top-7 md:-left-7 md:right-auto"
+                />
+              )}
+              <h2
+                id={id}
+                className={cn(
+                  "mt-10 scroll-mt-24 border-t border-rule pr-8 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground md:pr-0",
+                  className,
+                )}
+              >
+                {children}
+              </h2>
+            </div>
           )
         },
-        h3: ({ id, children }) => (
-          <h3
-            id={id}
-            className="mt-7 scroll-mt-24 text-base font-semibold tracking-tight text-foreground"
-          >
-            {children}
-          </h3>
-        ),
-        h4: ({ id, children }) => (
-          <h4
-            id={id}
-            className="mt-5 scroll-mt-24 text-base font-medium text-foreground"
-          >
+        h3: ({ id, className, children }) => {
+          const headingText = extractText(children).trim()
+
+          return (
+            <div className="group relative">
+              {id && (
+                <HeadingAnchorLink
+                  id={id}
+                  headingText={headingText}
+                  className="absolute right-0 top-0 md:-left-7 md:right-auto"
+                />
+              )}
+              <h3
+                id={id}
+                className={cn(
+                  "mt-7 scroll-mt-24 pr-8 text-base font-semibold tracking-tight text-foreground md:pr-0",
+                  className,
+                )}
+              >
+                {children}
+              </h3>
+            </div>
+          )
+        },
+        h4: ({ id, className, children }) => (
+          <h4 id={id} className={cn("mt-5 scroll-mt-24 text-base font-medium text-foreground", className)}>
             {children}
           </h4>
         ),
-        h5: ({ id, children }) => (
-          <h2
-            id={id}
-            className="mt-10 scroll-mt-24 border-t border-rule pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground"
-          >
-            {children}
-          </h2>
-        ),
-        p: ({ children }) => (
-          <p className="mt-4 text-base prose-leading text-body-foreground">
-            {children}
-          </p>
-        ),
+        h5: ({ id, className, children }) => {
+          const headingText = extractText(children).trim()
+
+          return (
+            <div className="group relative">
+              {id && (
+                <HeadingAnchorLink
+                  id={id}
+                  headingText={headingText}
+                  className="absolute right-0 top-7 md:-left-7 md:right-auto"
+                />
+              )}
+              <h2
+                id={id}
+                className={cn(
+                  "mt-10 scroll-mt-24 border-t border-rule pr-8 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground md:pr-0",
+                  className,
+                )}
+              >
+                {children}
+              </h2>
+            </div>
+          )
+        },
+        p: ({ node, children }) => {
+          const onlyChild = node?.children?.length === 1 ? node.children[0] : undefined
+          if (onlyChild && onlyChild.type === "element" && onlyChild.tagName === "img") {
+            const props = onlyChild.properties ?? {}
+            const resolvedSrc = typeof props.src === "string" ? props.src : ""
+            const alt = typeof props.alt === "string" ? props.alt : ""
+            const isLeadImage = imageIndex++ === 0
+            const dimensions = getPublicImageDimensions(resolvedSrc)
+            const srcSet = getPublicResponsiveSrcSet(resolvedSrc)
+            return (
+              <BlogImageLightbox
+                src={resolvedSrc}
+                srcSet={srcSet}
+                sizes={srcSet ? BLOG_POST_IMAGE_SIZES : undefined}
+                width={dimensions?.width}
+                height={dimensions?.height}
+                isLeadImage={isLeadImage}
+                alt={alt}
+              />
+            )
+          }
+          return (
+            <p className="mt-4 text-base prose-leading text-body-foreground">
+              {children}
+            </p>
+          )
+        },
         img: ({ src, alt }) => {
           const isLeadImage = imageIndex++ === 0
           const resolvedSrc = typeof src === "string" ? src : ""
@@ -105,7 +183,8 @@ export function renderBlogPostBody(markdown: string): {
               loading={isLeadImage ? undefined : "lazy"}
               decoding="async"
               alt={alt ?? ""}
-              className="mt-6 h-auto w-full rounded-xl border border-rule-strong bg-card object-cover p-1.5 shadow-media dark:brightness-[0.9] dark:contrast-[1.03]"
+              className="inline-block h-auto max-w-full rounded-lg border border-rule-strong bg-card dark:brightness-[0.9] dark:contrast-[1.03]"
+              style={{ verticalAlign: "middle" }}
             />
           )
         },
@@ -156,8 +235,14 @@ export function renderBlogPostBody(markdown: string): {
           const className = codeElement?.props.className ?? ""
           const language = /language-([^\s]+)/.exec(className)?.[1]
           const rawCode = codeElement ? extractText(codeElement.props.children) : extractText(children)
+          const normalizedCode = normalizeCodeBlock(rawCode)
+          const highlighted = renderHighlightedCode(normalizedCode, language)
 
-          return <CodeBlock code={normalizeCodeBlock(rawCode)} language={language} />
+          return (
+            <CodeBlock code={normalizedCode} language={language}>
+              {highlighted}
+            </CodeBlock>
+          )
         },
         code: ({ children }) => (
           <code className="rounded-md border border-rule-subtle bg-secondary/80 px-1.5 py-0.5 font-mono text-[0.875em] text-foreground">
@@ -177,20 +262,25 @@ export function renderBlogPostBody(markdown: string): {
         }: ComponentPropsWithoutRef<"a"> & {
           "data-footnote-ref"?: boolean | string
           "data-footnote-backref"?: boolean | string
-        }) => (
-          <a
-            href={href}
-            title={title}
-            id={id}
-            aria-describedby={ariaDescribedBy}
-            aria-label={ariaLabel}
-            data-footnote-ref={dataFootnoteRef}
-            data-footnote-backref={dataFootnoteBackref}
-            className={cn("interactive-link focus-ring rounded-sm text-foreground", className)}
-          >
-            {children}
-          </a>
-        ),
+        }) => {
+          const external = isExternalHttpUrl(href)
+          return (
+            <a
+              href={href}
+              title={title}
+              id={id}
+              target={external ? "_blank" : undefined}
+              rel={external ? "noopener noreferrer" : undefined}
+              aria-describedby={ariaDescribedBy}
+              aria-label={ariaLabel}
+              data-footnote-ref={dataFootnoteRef}
+              data-footnote-backref={dataFootnoteBackref}
+              className={cn("interactive-link focus-ring rounded-sm text-foreground", className)}
+            >
+              {children}
+            </a>
+          )
+        },
         strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
     },
   })

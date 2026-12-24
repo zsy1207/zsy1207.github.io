@@ -1,0 +1,230 @@
+"use client"
+
+import { useEffect, useRef, useState, type MouseEvent } from "react"
+import { X, ZoomIn, ZoomOut } from "lucide-react"
+import { useLanguage } from "@/context/language-context"
+import { toBcp47LanguageTag } from "@/lib/language"
+import { cn } from "@/lib/utils"
+
+interface BlogImageLightboxProps {
+  src: string
+  srcSet?: string
+  sizes?: string
+  width?: number
+  height?: number
+  isLeadImage?: boolean
+  alt: string
+}
+
+export function BlogImageLightbox({
+  src,
+  srcSet,
+  sizes,
+  width,
+  height,
+  isLeadImage = false,
+  alt,
+}: BlogImageLightboxProps) {
+  const { language: uiLanguage } = useLanguage()
+  const [isOpen, setIsOpen] = useState(false)
+  const [isZoomed, setIsZoomed] = useState(false)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+
+    if (isOpen) {
+      if (!dialog.open && typeof dialog.showModal === "function") {
+        dialog.showModal()
+      }
+    } else if (dialog.open && typeof dialog.close === "function") {
+      dialog.close()
+    }
+  }, [isOpen])
+
+  function openLightbox() {
+    setIsZoomed(false)
+    setIsOpen(true)
+  }
+
+  function closeLightbox() {
+    setIsOpen(false)
+    setIsZoomed(false)
+    if (triggerRef.current && triggerRef.current.isConnected) {
+      triggerRef.current.focus({ preventScroll: true })
+    }
+  }
+
+  function handleBackdropClick(event: MouseEvent<HTMLDialogElement>) {
+    if (event.target === dialogRef.current) {
+      closeLightbox()
+    }
+  }
+
+  const langTag = toBcp47LanguageTag(uiLanguage)
+  const zoomBadgeLabel = uiLanguage === "en" ? "Zoom" : "放大"
+  const triggerAriaLabel =
+    uiLanguage === "en"
+      ? alt
+        ? `Zoom image: ${alt}`
+        : "Zoom image"
+      : alt
+        ? `放大查看图片：${alt}`
+        : "放大查看图片"
+  const captionHint = uiLanguage === "en" ? "Click image to zoom" : "点击图片放大查看"
+  const toggleZoomLabel = isZoomed
+    ? uiLanguage === "en"
+      ? "Reset zoom"
+      : "还原"
+    : uiLanguage === "en"
+      ? "Zoom in"
+      : "放大"
+  const closeLabel = uiLanguage === "en" ? "Close" : "关闭"
+  const dialogLabel =
+    uiLanguage === "en"
+      ? alt
+        ? `Expanded image: ${alt}`
+        : "Expanded image"
+      : alt
+        ? `放大图片：${alt}`
+        : "放大图片"
+
+  return (
+    <figure className="my-6 overflow-hidden rounded-xl border border-rule-strong bg-card shadow-media">
+      <div className="relative bg-secondary">
+        <button
+          ref={triggerRef}
+          type="button"
+          lang={langTag}
+          onClick={openLightbox}
+          aria-label={triggerAriaLabel}
+          className="focus-ring focus-ring-inset group relative block w-full"
+          style={{ textAlign: "left" }}
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-control-subtle"
+            style={{ right: 12, top: 12 }}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{ strokeWidth: 2 }}
+              className="h-3.5 w-3.5 text-muted-foreground"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" x2="16.65" y1="21" y2="16.65" />
+              <line x1="11" x2="11" y1="8" y2="14" />
+              <line x1="8" x2="14" y1="11" y2="11" />
+            </svg>
+            <span>{zoomBadgeLabel}</span>
+          </span>
+          <img
+            src={src}
+            srcSet={srcSet}
+            sizes={sizes}
+            width={width}
+            height={height}
+            fetchPriority={isLeadImage ? "high" : undefined}
+            loading={isLeadImage ? undefined : "lazy"}
+            decoding="async"
+            alt={alt}
+            className="block h-auto w-full object-cover dark:brightness-[0.9] dark:contrast-[1.03]"
+            style={{ padding: 8 }}
+          />
+        </button>
+      </div>
+      <figcaption
+        lang={langTag}
+        className="border-t border-rule bg-secondary px-4 py-2 text-center text-xs text-muted-foreground"
+      >
+        {captionHint}
+      </figcaption>
+
+      <dialog
+        ref={dialogRef}
+        aria-label={dialogLabel}
+        lang={langTag}
+        onCancel={(event) => {
+          event.preventDefault()
+          closeLightbox()
+        }}
+        onClick={handleBackdropClick}
+        className="h-full w-full text-foreground"
+        style={{ margin: 0, padding: 0, maxWidth: "none", maxHeight: "none", background: "transparent" }}
+      >
+        {isOpen && (
+          <div className="flex h-full w-full flex-col">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rule bg-background px-4 py-2">
+              <p className="min-w-0 truncate text-xs font-medium text-muted-foreground">
+                {alt || captionHint}
+              </p>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  aria-pressed={isZoomed}
+                  onClick={() => setIsZoomed((prev) => !prev)}
+                  className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:text-accent-ink"
+                >
+                  {isZoomed ? (
+                    <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>{toggleZoomLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={closeLightbox}
+                  className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:text-accent-ink"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{closeLabel}</span>
+                </button>
+              </div>
+            </div>
+            <div
+              className={cn(
+                "flex flex-1 p-4",
+                !isZoomed && "items-center justify-center",
+              )}
+              style={
+                isZoomed
+                  ? { overflow: "auto", alignItems: "flex-start", justifyContent: "flex-start" }
+                  : { overflow: "auto" }
+              }
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  closeLightbox()
+                }
+              }}
+            >
+              <img
+                src={src}
+                width={width}
+                height={height}
+                alt={alt}
+                onClick={() => setIsZoomed((prev) => !prev)}
+                className={cn(
+                  "rounded-lg border border-rule-strong bg-card shadow-media dark:brightness-[0.9] dark:contrast-[1.03]",
+                  isZoomed ? "h-auto shrink-0" : "max-w-full",
+                )}
+                style={
+                  isZoomed
+                    ? { width: "max(150vw, 1200px)", maxWidth: "none", cursor: "zoom-out" }
+                    : { maxHeight: "100%", width: "auto", objectFit: "contain", cursor: "zoom-in" }
+                }
+              />
+            </div>
+          </div>
+        )}
+      </dialog>
+    </figure>
+  )
+}
