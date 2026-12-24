@@ -1738,12 +1738,75 @@ async function main() {
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
     pass('desktop breakpoint resets the mobile menu')
 
+    const readTypographyMetrics = (element) => {
+      const style = getComputedStyle(element)
+      return {
+        tag: element.tagName.toLowerCase(),
+        fontSize: parseFloat(style.fontSize),
+        letterSpacing: style.letterSpacing,
+        lineHeight: parseFloat(style.lineHeight),
+      }
+    }
+    const isZeroTracking = (letterSpacing) => letterSpacing === 'normal' || Math.abs(parseFloat(letterSpacing)) < 0.01
+
     await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     const articleMeta = page.locator('article > p').first()
     assert.equal(await articleMeta.getAttribute('lang'), null)
     const articleBody = page.locator('article > div').first()
     await expect(articleBody).toHaveAttribute('lang', 'zh-CN')
+    const zhBlogTypography = await articleBody.evaluate((root) => {
+      const read = (el) => {
+        const style = getComputedStyle(el)
+        return {
+          tag: el.tagName.toLowerCase(),
+          fontSize: parseFloat(style.fontSize),
+          letterSpacing: style.letterSpacing,
+          lineHeight: parseFloat(style.lineHeight),
+        }
+      }
+      return {
+        headings: Array.from(root.querySelectorAll('h1, h2:not(.sr-only), h3')).map(read),
+        paragraphs: Array.from(root.querySelectorAll('p:not(.sr-only)')).map(read),
+        codeElements: Array.from(root.querySelectorAll('pre, code, kbd')).map(read),
+      }
+    })
+    assert.ok(zhBlogTypography.headings.length > 0, 'Chinese blog post renders headings')
+    assert.ok(zhBlogTypography.paragraphs.length > 0, 'Chinese blog post renders paragraphs')
+    assert.ok(zhBlogTypography.codeElements.length > 0, 'Chinese blog post renders code elements')
+    for (const metric of zhBlogTypography.headings) {
+      assert.ok(
+        isZeroTracking(metric.letterSpacing),
+        `Chinese blog ${metric.tag} should have 0px/normal tracking in EN UI, got ${metric.letterSpacing}`,
+      )
+    }
+    for (const metric of zhBlogTypography.paragraphs) {
+      assert.ok(
+        isZeroTracking(metric.letterSpacing),
+        `Chinese blog p should have 0px/normal tracking in EN UI, got ${metric.letterSpacing}`,
+      )
+      const expectedLineHeight = metric.fontSize * 1.84
+      assert.ok(
+        Math.abs(metric.lineHeight - expectedLineHeight) < 0.05,
+        `Chinese blog p should have 1.84 line-height (${expectedLineHeight}px), got ${metric.lineHeight}px`,
+      )
+    }
+    for (const metric of zhBlogTypography.codeElements) {
+      assert.ok(
+        isZeroTracking(metric.letterSpacing),
+        `Code element ${metric.tag} should keep 0px/normal tracking in EN UI, got ${metric.letterSpacing}`,
+      )
+    }
+    const enSwitcherMetrics = await languageControls(page).en.evaluate(readTypographyMetrics)
+    const zhSwitcherMetrics = await languageControls(page).zh.evaluate(readTypographyMetrics)
+    assert.ok(
+      isZeroTracking(enSwitcherMetrics.letterSpacing),
+      `EN switcher button should keep 0px/normal tracking, got ${enSwitcherMetrics.letterSpacing}`,
+    )
+    assert.ok(
+      isZeroTracking(zhSwitcherMetrics.letterSpacing),
+      `ZH switcher button should keep 0px/normal tracking, got ${zhSwitcherMetrics.letterSpacing}`,
+    )
     const copyButton = articleBody.locator('button[aria-label^="Copy "]').first()
     await expect(copyButton).toHaveAttribute('lang', 'en')
     const codeStatusRegion = articleBody.locator('[role="status"]').first()
@@ -1751,10 +1814,32 @@ async function main() {
     await languageControls(page).zh.click()
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
     await expect.poll(() => articleBody.getAttribute('lang')).toBe(null)
+    const zhUiCodeMetrics = await articleBody.evaluate((root) =>
+      Array.from(root.querySelectorAll('pre, code, kbd')).map((el) => ({
+        tag: el.tagName.toLowerCase(),
+        letterSpacing: getComputedStyle(el).letterSpacing,
+      })),
+    )
+    for (const metric of zhUiCodeMetrics) {
+      assert.ok(
+        isZeroTracking(metric.letterSpacing),
+        `Code element ${metric.tag} should keep 0px/normal tracking in ZH UI, got ${metric.letterSpacing}`,
+      )
+    }
+    const enSwitcherMetricsZhUi = await languageControls(page).en.evaluate(readTypographyMetrics)
+    const zhSwitcherMetricsZhUi = await languageControls(page).zh.evaluate(readTypographyMetrics)
+    assert.ok(
+      isZeroTracking(enSwitcherMetricsZhUi.letterSpacing),
+      `EN switcher button should keep 0px/normal tracking in ZH UI, got ${enSwitcherMetricsZhUi.letterSpacing}`,
+    )
+    assert.ok(
+      isZeroTracking(zhSwitcherMetricsZhUi.letterSpacing),
+      `ZH switcher button should keep 0px/normal tracking in ZH UI, got ${zhSwitcherMetricsZhUi.letterSpacing}`,
+    )
     const zhCopyButton = articleBody.locator('button[aria-label^="复制 "]').first()
     await expect(zhCopyButton).toHaveAttribute('lang', 'zh-CN')
     await expect(codeStatusRegion).toHaveAttribute('lang', 'zh-CN')
-    pass('blog post content language boundary and code block copy button preserve WCAG 3.1.2 lang attributes')
+    pass('blog post content language boundary and code block copy button preserve WCAG 3.1.2 lang attributes and scoped typography')
 
     await page.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
@@ -1763,13 +1848,24 @@ async function main() {
     assert.ok(citationCount > 0, 'publications page renders citations')
     for (let index = 0; index < citationCount; index += 1) {
       await expect(citations.nth(index)).toHaveAttribute('lang', 'en')
+      const metric = await citations.nth(index).evaluate(readTypographyMetrics)
+      const expectedTracking = metric.fontSize * -0.011
+      const expectedLineHeight = metric.fontSize * 1.72
+      assert.ok(
+        Math.abs(parseFloat(metric.letterSpacing) - expectedTracking) < 0.02,
+        `English citation #${index + 1} should have -0.011em tracking (${expectedTracking}px) in ZH UI, got ${metric.letterSpacing}`,
+      )
+      assert.ok(
+        Math.abs(metric.lineHeight - expectedLineHeight) < 0.05,
+        `English citation #${index + 1} should have 1.72 line-height (${expectedLineHeight}px) in ZH UI, got ${metric.lineHeight}px`,
+      )
     }
     await languageControls(page).en.click()
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     for (let index = 0; index < citationCount; index += 1) {
       await expect.poll(() => citations.nth(index).getAttribute('lang')).toBe(null)
     }
-    pass('publications citations toggle lang="en" only when active language is Chinese')
+    pass('publications citations toggle lang="en" and preserve Latin typography when active language is Chinese')
 
     for (const route of routes) {
       const response = await page.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
@@ -1831,6 +1927,33 @@ async function main() {
     }
     await assertNoNewMobileOverflow(touchPage, '/ (touch)')
     pass('mobile header controls provide at least 44px touch targets')
+
+    await touchPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+    const selectedTouchChip = touchPage.locator('main button[aria-pressed="true"]').first()
+    const selectedTouchChipBounds = await selectedTouchChip.boundingBox()
+    assert.ok(
+      selectedTouchChipBounds && selectedTouchChipBounds.height >= 44,
+      `mobile /blogs selected FilterChip: 44px touch target height ${JSON.stringify(selectedTouchChipBounds)}`,
+    )
+    const selectedTouchChipAfter = await selectedTouchChip.evaluate((el) => {
+      const after = getComputedStyle(el, '::after')
+      return {
+        bottom: after.bottom,
+        borderBottomWidth: after.borderBottomWidth,
+      }
+    })
+    assert.equal(
+      selectedTouchChipAfter.bottom,
+      '0px',
+      `mobile /blogs selected FilterChip ::after bottom should be 0px, got ${selectedTouchChipAfter.bottom}`,
+    )
+    assert.equal(
+      selectedTouchChipAfter.borderBottomWidth,
+      '2px',
+      `mobile /blogs selected FilterChip ::after border-bottom-width should be 2px, got ${selectedTouchChipAfter.borderBottomWidth}`,
+    )
+    await assertNoNewMobileOverflow(touchPage, '/blogs (touch)')
+    pass('mobile /blogs FilterChip active underline aligns flush to bottom baseline with 44px touch target')
     await touchContext.close()
 
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })
@@ -2766,6 +2889,143 @@ async function main() {
       await mobileForcedContext.close()
     }
     pass('primitives and CodeBlock pre preserve visible unclipped CSS focus outline, active state indicators, and readable contrast in light and dark forced-colors modes')
+
+    for (const theme of ['light', 'dark']) {
+      const printContext = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+      await printContext.addInitScript((savedTheme) => {
+        localStorage.setItem('theme', savedTheme)
+      }, theme)
+      const printPage = await newPage(printContext)
+      collectBrowserErrors(printPage, errors)
+
+      for (const language of ['en', 'zh']) {
+        await printPage.addInitScript((savedLang) => {
+          localStorage.setItem('language', savedLang)
+        }, language)
+        await printPage.emulateMedia({ media: 'screen' })
+        await printPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+        await expect(printPage.locator('html')).toHaveAttribute('lang', language === 'zh' ? 'zh-CN' : 'en')
+        if (theme === 'dark') {
+          await expect(printPage.locator('html')).toHaveClass(/\bdark\b/)
+        } else {
+          await expect(printPage.locator('html')).not.toHaveClass(/\bdark\b/)
+        }
+
+        const expectedPeriod = language === 'en' ? 'Sep 2025 - Present' : '2025年09月 - 至今'
+        await expect(printPage.locator('main')).toContainText(expectedPeriod)
+        const screenHeaderDisplay = await printPage.locator('[data-testid="resume-print-header"]').evaluate(
+          (el) => getComputedStyle(el).display,
+        )
+        assert.equal(screenHeaderDisplay, 'none', `screen /resume (${theme}/${language}): print identity header must be hidden`)
+
+        await printPage.emulateMedia({ media: 'print' })
+        const resumePrintMetrics = await printPage.evaluate(() => {
+          const bodyStyle = getComputedStyle(document.body)
+          const skipLink = document.querySelector('.skip-link')
+          const header = document.querySelector('header')
+          const footer = document.querySelector('footer')
+          const downloadBtn = document.querySelector('main a[download]')
+          const printHeader = document.querySelector('[data-testid="resume-print-header"]')
+          const sectionHeadings = Array.from(document.querySelectorAll('main section > h2')).map((h2) => ({
+            text: h2.textContent,
+            position: getComputedStyle(h2).position,
+            breakAfter: getComputedStyle(h2).breakAfter,
+          }))
+          const resumeEntries = Array.from(document.querySelectorAll('main section > div > div.break-inside-avoid')).map(
+            (el) => getComputedStyle(el).breakInside,
+          )
+          const honorRows = Array.from(document.querySelectorAll('main section > div > ul > li')).map(
+            (el) => getComputedStyle(el).breakInside,
+          )
+          const skillRows = Array.from(document.querySelectorAll('main section dl > div')).map(
+            (el) => getComputedStyle(el).breakInside,
+          )
+          return {
+            bodyBg: bodyStyle.backgroundColor,
+            bodyColor: bodyStyle.color,
+            bodyBgImage: bodyStyle.backgroundImage,
+            skipLinkDisplay: skipLink ? getComputedStyle(skipLink).display : null,
+            headerDisplay: header ? getComputedStyle(header).display : null,
+            footerDisplay: footer ? getComputedStyle(footer).display : null,
+            downloadBtnDisplay: downloadBtn ? getComputedStyle(downloadBtn).display : null,
+            printHeaderDisplay: printHeader ? getComputedStyle(printHeader).display : null,
+            printHeaderText: printHeader ? printHeader.innerText : '',
+            sectionHeadings,
+            resumeEntries,
+            honorRows,
+            skillRows,
+          }
+        })
+
+        assert.equal(resumePrintMetrics.bodyBg, 'rgb(255, 255, 255)', `print /resume (${theme}/${language}): body background must be white`)
+        assert.equal(resumePrintMetrics.bodyBgImage, 'none', `print /resume (${theme}/${language}): body must have no radial gradient`)
+        const printInkContrast = contrastRatio(parseRgba(resumePrintMetrics.bodyColor), parseRgba(resumePrintMetrics.bodyBg))
+        assert.ok(printInkContrast >= 10, `print /resume (${theme}/${language}): foreground text must be dark ink on white, got ${printInkContrast.toFixed(2)}:1`)
+        assert.equal(resumePrintMetrics.skipLinkDisplay, 'none', `print /resume (${theme}/${language}): skip link hidden`)
+        assert.equal(resumePrintMetrics.headerDisplay, 'none', `print /resume (${theme}/${language}): header hidden`)
+        assert.equal(resumePrintMetrics.footerDisplay, 'none', `print /resume (${theme}/${language}): footer hidden`)
+        assert.equal(resumePrintMetrics.downloadBtnDisplay, 'none', `print /resume (${theme}/${language}): Download PDF button hidden`)
+        assert.equal(resumePrintMetrics.printHeaderDisplay, 'block', `print /resume (${theme}/${language}): candidate identity header visible`)
+        assert.ok(
+          resumePrintMetrics.printHeaderText.includes(language === 'en' ? 'Shiyang (Zephyr) Zhou' : '周世扬'),
+          `print /resume (${theme}/${language}): identity header includes localized candidate name`,
+        )
+        assert.ok(
+          resumePrintMetrics.printHeaderText.includes(language === 'en' ? 'Fudan University' : '复旦大学'),
+          `print /resume (${theme}/${language}): identity header includes Fudan University affiliation`,
+        )
+        assert.ok(
+          resumePrintMetrics.printHeaderText.includes('zhoushiyang1207@outlook.com'),
+          `print /resume (${theme}/${language}): identity header includes plain-text email`,
+        )
+        assert.ok(
+          resumePrintMetrics.printHeaderText.includes('https://github.com/zsy1207'),
+          `print /resume (${theme}/${language}): identity header includes plain-text GitHub URL`,
+        )
+        assert.ok(resumePrintMetrics.sectionHeadings.length >= 4, `print /resume (${theme}/${language}): expected >= 4 section headings`)
+        for (const heading of resumePrintMetrics.sectionHeadings) {
+          assert.equal(heading.position, 'static', `print /resume (${theme}/${language}): section heading "${heading.text}" must compute to position: static`)
+          assert.equal(heading.breakAfter, 'avoid', `print /resume (${theme}/${language}): section heading "${heading.text}" must compute to break-after: avoid`)
+        }
+        assert.ok(resumePrintMetrics.resumeEntries.length >= 4, `print /resume (${theme}/${language}): expected >= 4 resume entries`)
+        assert.ok(resumePrintMetrics.resumeEntries.every((v) => v === 'avoid'), `print /resume (${theme}/${language}): resume entries must use break-inside: avoid`)
+        assert.ok(resumePrintMetrics.honorRows.length >= 1, `print /resume (${theme}/${language}): expected honor rows`)
+        assert.ok(resumePrintMetrics.honorRows.every((v) => v === 'avoid'), `print /resume (${theme}/${language}): honor rows must use break-inside: avoid`)
+        assert.ok(resumePrintMetrics.skillRows.length >= 1, `print /resume (${theme}/${language}): expected skill rows`)
+        assert.ok(resumePrintMetrics.skillRows.every((v) => v === 'avoid'), `print /resume (${theme}/${language}): skill rows must use break-inside: avoid`)
+      }
+
+      await printPage.emulateMedia({ media: 'print' })
+      await printPage.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
+      const pubPrintMetrics = await printPage.evaluate(() => {
+        const bodyStyle = getComputedStyle(document.body)
+        return {
+          bodyBg: bodyStyle.backgroundColor,
+          bodyColor: bodyStyle.color,
+          bodyBgImage: bodyStyle.backgroundImage,
+          headerDisplay: getComputedStyle(document.querySelector('header')).display,
+          footerDisplay: getComputedStyle(document.querySelector('footer')).display,
+          items: Array.from(document.querySelectorAll('main ol > li')).map((el) => getComputedStyle(el).breakInside),
+        }
+      })
+      assert.equal(pubPrintMetrics.bodyBg, 'rgb(255, 255, 255)', `print /publications (${theme}): white background`)
+      assert.equal(pubPrintMetrics.bodyBgImage, 'none', `print /publications (${theme}): no radial gradient`)
+      assert.ok(contrastRatio(parseRgba(pubPrintMetrics.bodyColor), parseRgba(pubPrintMetrics.bodyBg)) >= 10, `print /publications (${theme}): dark ink on white`)
+      assert.equal(pubPrintMetrics.headerDisplay, 'none', `print /publications (${theme}): header hidden`)
+      assert.equal(pubPrintMetrics.footerDisplay, 'none', `print /publications (${theme}): footer hidden`)
+      assert.ok(pubPrintMetrics.items.length >= 1, `print /publications (${theme}): expected publication items`)
+      assert.ok(pubPrintMetrics.items.every((v) => v === 'avoid'), `print /publications (${theme}): publication items must use break-inside: avoid`)
+
+      await printPage.goto(`${baseURL}/news`, { waitUntil: 'networkidle' })
+      const newsItems = await printPage.evaluate(() =>
+        Array.from(document.querySelectorAll('main ol > li')).map((el) => getComputedStyle(el).breakInside),
+      )
+      assert.ok(newsItems.length >= 1, `print /news (${theme}): expected timeline items`)
+      assert.ok(newsItems.every((v) => v === 'avoid'), `print /news (${theme}): timeline items must use break-inside: avoid`)
+
+      await printContext.close()
+    }
+    pass('print media stylesheet renders white ink-on-paper surfaces, hides chrome, shows localized resume identity header, and enforces break guards in light and dark modes')
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')

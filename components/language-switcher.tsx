@@ -6,7 +6,7 @@ import { SWITCH_THUMB, SWITCH_TRACK } from "@/components/theme-toggle"
 import { cn } from "@/lib/utils"
 
 const LANGUAGE_BUTTON =
-  "focus-ring relative inline-flex h-11 min-w-11 items-center justify-center rounded-full transition-colors duration-150 focus-visible:z-10"
+  "focus-ring relative inline-flex h-11 min-w-11 items-center justify-center rounded-full tracking-normal transition-colors duration-150 focus-visible:z-10"
 
 /** Two-option language toggle group matching the theme toggle pill aesthetic. */
 export function LanguageSwitcher() {
