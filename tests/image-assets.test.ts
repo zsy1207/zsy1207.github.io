@@ -5,12 +5,13 @@ import path from "node:path"
 import test from "node:test"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { BlogPostBody } from "../components/blog-posts/blog-post-body"
+import { BLOG_POST_IMAGE_SIZES, BlogPostBody } from "../components/blog-posts/blog-post-body"
 import { BLOG_POSTS } from "../content/blog-posts"
 import { LanguageProvider } from "../context/language-context"
 import {
   SUPPORTED_DIMENSION_EXTENSIONS,
   getPublicImageDimensions,
+  getPublicResponsiveSrcSet,
   parseImageDimensions,
   resolvePublicImagePath,
 } from "../lib/image-dimensions"
@@ -207,6 +208,8 @@ test("parseImageDimensions parses PNG, JPEG, WebP (VP8, VP8L, VP8X), GIF, and BM
 
 test("getPublicImageDimensions resolves WebP and legacy public assets and rejects external or traversal paths", () => {
   assert.deepEqual(getPublicImageDimensions("/blog/blog1.webp"), { width: 1376, height: 768 })
+  assert.deepEqual(getPublicImageDimensions("/blog/blog1-480w.webp"), { width: 480, height: 268 })
+  assert.deepEqual(getPublicImageDimensions("/blog/blog1-768w.webp"), { width: 768, height: 429 })
   assert.deepEqual(getPublicImageDimensions("/blog/blog1.png"), { width: 1376, height: 768 })
   assert.deepEqual(getPublicImageDimensions("/photo.webp?v=1"), { width: 416, height: 416 })
   assert.deepEqual(getPublicImageDimensions("/photo.jpg"), { width: 416, height: 416 })
@@ -215,6 +218,70 @@ test("getPublicImageDimensions resolves WebP and legacy public assets and reject
   assert.equal(getPublicImageDimensions("/../package.json"), null)
   assert.equal(getPublicImageDimensions("/does-not-exist.webp"), null)
   assert.equal(getPublicImageDimensions(undefined), null)
+})
+
+function createMinimalPng(width: number, height: number): Buffer {
+  const png = Buffer.alloc(24)
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png, 0)
+  png.writeUInt32BE(13, 8)
+  png.write("IHDR", 12, "ascii")
+  png.writeUInt32BE(width, 16)
+  png.writeUInt32BE(height, 20)
+  return png
+}
+
+test("getPublicResponsiveSrcSet discovers sorted verified variants and safely bypasses invalid or missing inputs", () => {
+  assert.equal(
+    getPublicResponsiveSrcSet("/blog/blog1.webp"),
+    "/blog/blog1-480w.webp 480w, /blog/blog1-768w.webp 768w, /blog/blog1.webp 1376w",
+  )
+
+  // Local assets without sibling -<width>w files, SVGs, query strings, external URLs, and traversal return undefined
+  assert.equal(getPublicResponsiveSrcSet("/photo.webp"), undefined)
+  assert.equal(getPublicResponsiveSrcSet("/google-scholar.svg"), undefined)
+  assert.equal(getPublicResponsiveSrcSet("/blog/blog1.webp?v=1"), undefined)
+  assert.equal(getPublicResponsiveSrcSet("/blog/blog1.webp#hero"), undefined)
+  assert.equal(getPublicResponsiveSrcSet("https://example.com/blog/blog1.webp"), undefined)
+  assert.equal(getPublicResponsiveSrcSet("//example.com/blog/blog1.webp"), undefined)
+  assert.equal(getPublicResponsiveSrcSet("/../package.json"), undefined)
+  assert.equal(getPublicResponsiveSrcSet("/does-not-exist.webp"), undefined)
+  assert.equal(getPublicResponsiveSrcSet(undefined), undefined)
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "responsive-srcset-test-"))
+  try {
+    const blogDir = path.join(tmpDir, "blog")
+    fs.mkdirSync(blogDir, { recursive: true })
+
+    // Base image without variants -> undefined
+    fs.writeFileSync(path.join(blogDir, "solo.png"), createMinimalPng(1200, 600))
+    assert.equal(getPublicResponsiveSrcSet("/blog/solo.png", tmpDir), undefined)
+
+    // Base image with valid variants, mismatched-dimension variant, malformed suffix, and directory
+    fs.writeFileSync(path.join(blogDir, "hero.png"), createMinimalPng(1200, 600))
+    fs.writeFileSync(path.join(blogDir, "hero-768w.png"), createMinimalPng(768, 384))
+    fs.writeFileSync(path.join(blogDir, "hero-480w.png"), createMinimalPng(480, 240))
+    // Mismatched actual width (640 instead of 320) must be ignored
+    fs.writeFileSync(path.join(blogDir, "hero-320w.png"), createMinimalPng(640, 320))
+    // Same width as base must not create duplicate descriptor
+    fs.writeFileSync(path.join(blogDir, "hero-1200w.png"), createMinimalPng(1200, 600))
+    // Leading zero or non-numeric suffixes must be ignored
+    fs.writeFileSync(path.join(blogDir, "hero-0480w.png"), createMinimalPng(480, 240))
+    fs.writeFileSync(path.join(blogDir, "hero-small.png"), createMinimalPng(240, 120))
+    // Directory matching pattern must be ignored
+    fs.mkdirSync(path.join(blogDir, "hero-640w.png"))
+
+    assert.equal(
+      getPublicResponsiveSrcSet("/blog/hero.png", tmpDir),
+      "/blog/hero-480w.png 480w, /blog/hero-768w.png 768w, /blog/hero.png 1200w",
+    )
+
+    // Base image with only a mismatched variant -> undefined
+    fs.writeFileSync(path.join(blogDir, "mismatch.png"), createMinimalPng(1000, 500))
+    fs.writeFileSync(path.join(blogDir, "mismatch-480w.png"), createMinimalPng(500, 250))
+    assert.equal(getPublicResponsiveSrcSet("/blog/mismatch.png", tmpDir), undefined)
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
 })
 
 function decodeHtmlEntities(value: string): string {
@@ -250,10 +317,20 @@ function assertMarkdownImagesValid(
 ): void {
   const imgTags = html.match(/<img\b[^>]*>/g) ?? []
 
-  for (const tag of imgTags) {
+  for (let index = 0; index < imgTags.length; index++) {
+    const tag = imgTags[index]
     const srcMatch = /\bsrc="([^"]+)"/.exec(tag)
     assert.ok(srcMatch, `expected src attribute on ${tag}`)
     const src = decodeHtmlEntities(srcMatch[1])
+
+    if (index === 0) {
+      assert.match(tag, /\bfetchpriority="high"/i, `expected lead image to set fetchPriority="high" on ${tag}`)
+      assert.doesNotMatch(tag, /\bloading="lazy"/i, `lead image must not be lazy-loaded on ${tag}`)
+    } else {
+      assert.match(tag, /\bloading="lazy"/i, `expected subsequent image to set loading="lazy" on ${tag}`)
+      assert.doesNotMatch(tag, /\bfetchpriority="high"/i, `subsequent image must not set fetchPriority="high" on ${tag}`)
+    }
+
     if (src.startsWith("/") && !src.startsWith("//")) {
       const resolvedFile = resolvePublicImagePath(src, publicDir)
       assert.ok(
@@ -278,6 +355,20 @@ function assertMarkdownImagesValid(
         assert.match(tag, new RegExp(`\\bwidth="${expected.width}"`), `missing width="${expected.width}" on ${tag}`)
         assert.match(tag, new RegExp(`\\bheight="${expected.height}"`), `missing height="${expected.height}" on ${tag}`)
       }
+
+      const expectedSrcSet = getPublicResponsiveSrcSet(src, publicDir)
+      if (expectedSrcSet) {
+        const srcSetMatch = /\bsrcset="([^"]+)"/i.exec(tag)
+        assert.ok(srcSetMatch, `missing srcSet attribute on ${tag}`)
+        assert.equal(decodeHtmlEntities(srcSetMatch[1]), expectedSrcSet)
+        const sizesMatch = /\bsizes="([^"]+)"/i.exec(tag)
+        assert.ok(sizesMatch, `missing sizes attribute on ${tag}`)
+        assert.equal(decodeHtmlEntities(sizesMatch[1]), BLOG_POST_IMAGE_SIZES)
+      } else {
+        assert.doesNotMatch(tag, /\bsrcset=/i, `unexpected srcSet on ${tag}`)
+        assert.doesNotMatch(tag, /\bsizes=/i, `unexpected sizes on ${tag}`)
+      }
+
       assert.match(tag, /\bh-auto\b/, `missing h-auto class on ${tag}`)
     }
   }
@@ -292,7 +383,28 @@ test("BlogPostBody emits intrinsic width and height for supported local Markdown
   for (const post of BLOG_POSTS) {
     const html = renderMarkdown(post.markdown)
     assertMarkdownImagesValid(html, post.slug)
+    if (post.slug === "codex-remote-guide") {
+      assert.match(
+        html,
+        /\bsrcSet="\/blog\/blog1-480w\.webp 480w, \/blog\/blog1-768w\.webp 768w, \/blog\/blog1\.webp 1376w"/i,
+      )
+      assert.match(html, /\bsizes="\(max-width: 768px\) calc\(100vw - 54px\), 690px"/i)
+      assert.match(html, /\bfetchPriority="high"/i)
+    }
   }
+
+  // Multi-image Markdown prioritizes only the lead image and lazy-loads subsequent images
+  const multiImgHtml = renderMarkdown("![Lead](/blog/blog1.webp)\n\n![Second](/photo.webp)")
+  assertMarkdownImagesValid(multiImgHtml, "multi-image")
+  const multiImgTags = multiImgHtml.match(/<img\b[^>]*>/g) ?? []
+  assert.equal(multiImgTags.length, 2)
+  assert.match(multiImgTags[0], /\bfetchpriority="high"/i)
+  assert.doesNotMatch(multiImgTags[0], /\bloading="lazy"/i)
+  assert.match(multiImgTags[0], /\bsrcset=/i)
+  assert.match(multiImgTags[1], /\bloading="lazy"/i)
+  assert.doesNotMatch(multiImgTags[1], /\bfetchpriority="high"/i)
+  assert.doesNotMatch(multiImgTags[1], /\bsrcset=/i)
+  assert.doesNotMatch(multiImgTags[1], /\bsizes=/i)
 
   // Existing SVG in public/ passes safe-path/existence without requiring raster dimension parsing
   const svgHtml = renderMarkdown("![Google Scholar](/google-scholar.svg)")

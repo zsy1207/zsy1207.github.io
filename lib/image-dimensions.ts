@@ -184,6 +184,15 @@ export function resolvePublicImagePath(
   }
 }
 
+function readImageDimensionsFromFile(filePath: string): ImageDimensions | null {
+  try {
+    const buffer = fs.readFileSync(filePath)
+    return parseImageDimensions(buffer)
+  } catch {
+    return null
+  }
+}
+
 export function getPublicImageDimensions(
   src: string | undefined,
   publicDir: string = path.join(process.cwd(), "public"),
@@ -191,10 +200,71 @@ export function getPublicImageDimensions(
   const resolvedFile = resolvePublicImagePath(src, publicDir)
   if (!resolvedFile) return null
 
-  try {
-    const buffer = fs.readFileSync(resolvedFile)
-    return parseImageDimensions(buffer)
-  } catch {
-    return null
+  return readImageDimensionsFromFile(resolvedFile)
+}
+
+export function getPublicResponsiveSrcSet(
+  src: string | undefined,
+  publicDir: string = path.join(process.cwd(), "public"),
+): string | undefined {
+  if (!src || !src.startsWith("/") || src.startsWith("//") || /[?#\s,]/.test(src)) {
+    return undefined
   }
+
+  const resolvedBaseFile = resolvePublicImagePath(src, publicDir)
+  if (!resolvedBaseFile) return undefined
+
+  const ext = path.extname(resolvedBaseFile)
+  if (!SUPPORTED_DIMENSION_EXTENSIONS.has(ext.toLowerCase())) return undefined
+
+  const baseDimensions = readImageDimensionsFromFile(resolvedBaseFile)
+  if (!baseDimensions) return undefined
+
+  const dir = path.dirname(resolvedBaseFile)
+  const baseName = path.basename(resolvedBaseFile, ext)
+  const urlDir = path.posix.dirname(src)
+
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return undefined
+  }
+
+  const candidates = new Map<number, string>()
+  const prefix = `${baseName}-`
+
+  for (const entry of entries) {
+    if (!entry.isFile()) continue
+    const fileName = entry.name
+    if (!fileName.startsWith(prefix) || !fileName.endsWith(ext)) continue
+
+    const widthPart = fileName.slice(prefix.length, fileName.length - ext.length)
+    const widthMatch = /^([1-9]\d*)w$/.exec(widthPart)
+    if (!widthMatch) continue
+
+    const declaredWidth = Number.parseInt(widthMatch[1], 10)
+    if (declaredWidth === baseDimensions.width) continue
+
+    const candidateSrc =
+      urlDir === "/"
+        ? `/${encodeURIComponent(fileName)}`
+        : `${urlDir}/${encodeURIComponent(fileName)}`
+    const resolvedVariantFile = resolvePublicImagePath(candidateSrc, publicDir)
+    if (!resolvedVariantFile) continue
+
+    const variantDimensions = readImageDimensionsFromFile(resolvedVariantFile)
+    if (!variantDimensions || variantDimensions.width !== declaredWidth) continue
+
+    candidates.set(declaredWidth, candidateSrc)
+  }
+
+  if (candidates.size === 0) return undefined
+
+  candidates.set(baseDimensions.width, src)
+
+  return Array.from(candidates.entries())
+    .sort(([widthA], [widthB]) => widthA - widthB)
+    .map(([width, candidateSrc]) => `${candidateSrc} ${width}w`)
+    .join(", ")
 }
