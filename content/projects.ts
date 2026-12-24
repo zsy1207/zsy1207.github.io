@@ -9,6 +9,19 @@ export interface Project {
 
 export const PROJECTS: Project[] = [
   {
+    title: "OpenLBM",
+    href: "https://github.com/zsy1207/OpenLBM",
+    tags: [
+      { en: "Atmospheric Model", zh: "大气模式" },
+      { en: "C++20 / OpenMP", zh: "C++20 / OpenMP" },
+      { en: "Python", zh: "Python" },
+    ],
+    description: {
+      en: "A dry linear baroclinic model for atmospheric research, with a C++20/OpenMP spectral core, matrix-free steady solves and time integration, and a Python API supporting NetCDF4, xarray and GRIB2.",
+      zh: "面向大气科学研究的干线性斜压模式，采用 C++20 和 OpenMP 谱方法内核，提供无矩阵稳态求解、时间积分，以及支持 NetCDF4、xarray 和 GRIB2 的 Python API。",
+    },
+  },
+  {
     title: "SpeedyWeather.jl",
     href: "https://github.com/SpeedyWeather/SpeedyWeather.jl",
     tags: [

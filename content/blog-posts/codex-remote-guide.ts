@@ -224,5 +224,6 @@ export const codexRemoteHpcGuidePost: BlogPost = {
     zh: "从密钥登录、端口转发到 Codex 远程连接，将原始使用笔记整理成一篇更清晰的 HPC 远程工作流指南。",
   },
   contentLanguage: "zh",
+  socialImage: "/blog/blog1.png",
   markdown: CODEX_REMOTE_HPC_GUIDE_MARKDOWN,
 }
