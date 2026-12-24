@@ -92,7 +92,7 @@ export function BlogImageLightbox({
         : "放大图片"
 
   return (
-    <figure className="my-6 overflow-hidden rounded-xl border border-border/75 bg-card shadow-sm">
+    <figure className="my-6 overflow-hidden rounded-xl border border-border/75 bg-card shadow-[0_2px_10px_-6px_hsl(var(--foreground)/0.08)]">
       <div className="relative bg-secondary">
         <button
           ref={triggerRef}
@@ -104,7 +104,8 @@ export function BlogImageLightbox({
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-sm"
+            className="pointer-events-none absolute z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-[0_1px_2px_hsl(var(--foreground)/0.08)]"
+            style={{ right: 12, top: 12 }}
           >
             <svg
               viewBox="0 0 24 24"
@@ -187,9 +188,10 @@ export function BlogImageLightbox({
             </div>
             <div
               className={cn(
-                "flex-1 overflow-auto p-4 sm:p-6",
-                isZoomed ? "flex items-start justify-start" : "flex items-center justify-center",
+                "flex flex-1 overflow-auto p-4",
+                !isZoomed && "items-center justify-center",
               )}
+              style={isZoomed ? { alignItems: "flex-start", justifyContent: "flex-start" } : undefined}
               onClick={(event) => {
                 if (event.target === event.currentTarget) {
                   closeLightbox()
@@ -203,12 +205,14 @@ export function BlogImageLightbox({
                 alt={alt}
                 onClick={() => setIsZoomed((prev) => !prev)}
                 className={cn(
-                  "rounded-lg border border-border/75 bg-card shadow-sm dark:brightness-[0.9] dark:contrast-[1.03]",
-                  isZoomed
-                    ? "h-auto shrink-0 cursor-pointer"
-                    : "max-h-full w-auto max-w-full cursor-pointer object-contain",
+                  "cursor-pointer rounded-lg border border-border/75 bg-card shadow-[0_2px_10px_-6px_hsl(var(--foreground)/0.08)] dark:brightness-[0.9] dark:contrast-[1.03]",
+                  isZoomed ? "h-auto shrink-0" : "max-w-full",
                 )}
-                style={isZoomed ? { width: "max(150vw, 1200px)", maxWidth: "none" } : undefined}
+                style={
+                  isZoomed
+                    ? { width: "max(150vw, 1200px)", maxWidth: "none" }
+                    : { maxHeight: "100%", width: "auto", objectFit: "contain" }
+                }
               />
             </div>
           </div>

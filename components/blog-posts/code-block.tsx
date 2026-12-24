@@ -225,7 +225,7 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
         data-scroll-fade={isWrapped ? "none" : scrollFade}
         data-wrapped={isWrapped ? "true" : "false"}
         className={cn(
-          "focus-ring focus-ring-inset scroll-fade-x max-w-full overflow-x-auto overscroll-x-contain rounded-b-[11px] px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground/[0.92]",
+          "focus-ring focus-ring-inset max-w-full overflow-x-auto overscroll-x-contain rounded-b-[11px] px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground/[0.92]",
           isWrapped ? "whitespace-pre-wrap break-words" : "whitespace-pre",
         )}
       >

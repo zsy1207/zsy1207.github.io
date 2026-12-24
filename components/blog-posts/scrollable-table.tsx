@@ -26,7 +26,7 @@ export function ScrollableTable({ children }: { children: ReactNode }) {
         role="region"
         aria-labelledby={labelId}
         data-scroll-fade={scrollFade}
-        className="focus-ring scroll-fade-x my-6 max-w-full overflow-x-auto overscroll-x-contain"
+        className="focus-ring my-6 max-w-full overflow-x-auto overscroll-x-contain"
       >
         <table className="w-full border-collapse text-left text-sm leading-relaxed">
           {children}
