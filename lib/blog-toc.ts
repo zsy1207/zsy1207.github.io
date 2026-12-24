@@ -16,19 +16,29 @@ interface HastNode {
 }
 
 export function slugifyHeading(text: string): string {
-  return text
+  const normalized = text
     .normalize("NFKC")
     .trim()
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "")
+
+  return normalized || "section"
 }
 
-export function createHeadingSlugger() {
+export function createHeadingSlugger(reservedIds?: Iterable<string>) {
   const used = new Set<string>()
+  if (reservedIds) {
+    for (const id of reservedIds) {
+      const trimmed = id.trim()
+      if (trimmed) {
+        used.add(trimmed)
+      }
+    }
+  }
 
   return (text: string): string => {
-    const base = slugifyHeading(text) || "section"
+    const base = slugifyHeading(text)
     if (!used.has(base)) {
       used.add(base)
       return base
@@ -48,6 +58,18 @@ function mapHeadingTagLevel(tagName: string | undefined): 2 | 3 | 4 | null {
   if (tagName === "h2" || tagName === "h5") return 2
   if (tagName === "h3") return 3
   if (tagName === "h4") return 4
+  return null
+}
+
+function getExistingId(properties: Record<string, unknown> | undefined): string | null {
+  const rawId = properties?.id
+  if (typeof rawId === "string") {
+    const trimmed = rawId.trim()
+    return trimmed || null
+  }
+  if (typeof rawId === "number") {
+    return String(rawId)
+  }
   return null
 }
 
@@ -73,16 +95,34 @@ function extractHastText(node: HastNode): string {
 
 export function rehypeBlogHeadings(headings?: BlogHeading[]) {
   return function transform(tree: HastNode) {
-    const slugger = createHeadingSlugger()
+    const reservedIds = new Set<string>()
 
-    function walk(node: HastNode) {
+    function collectExistingIds(node: HastNode) {
+      if (node.type === "element") {
+        const existingId = getExistingId(node.properties)
+        if (existingId) {
+          reservedIds.add(existingId)
+        }
+      }
+
+      if (Array.isArray(node.children)) {
+        for (const child of node.children) {
+          collectExistingIds(child)
+        }
+      }
+    }
+
+    collectExistingIds(tree)
+
+    const slugger = createHeadingSlugger(reservedIds)
+
+    function assignHeadingIds(node: HastNode) {
       if (node.type === "element") {
         const level = mapHeadingTagLevel(node.tagName)
         if (level !== null) {
           const properties = node.properties ?? {}
-          const existingId = properties.id
-          const hasId = existingId !== undefined && existingId !== null && String(existingId) !== ""
-          if (!hasId && !hasSrOnlyClass(properties.className)) {
+          const existingId = getExistingId(properties)
+          if (!existingId && !hasSrOnlyClass(properties.className)) {
             const text = extractHastText(node).trim()
             if (text) {
               const id = slugger(text)
@@ -96,12 +136,12 @@ export function rehypeBlogHeadings(headings?: BlogHeading[]) {
 
       if (Array.isArray(node.children)) {
         for (const child of node.children) {
-          walk(child)
+          assignHeadingIds(child)
         }
       }
     }
 
-    walk(tree)
+    assignHeadingIds(tree)
   }
 }
 

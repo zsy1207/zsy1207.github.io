@@ -8,7 +8,7 @@ import { getCodeBlockLabel } from "../components/blog-posts/code-block"
 import { getScrollableTableLabel } from "../components/blog-posts/scrollable-table"
 import { BLOG_POSTS } from "../content/blog-posts"
 import { LanguageProvider } from "../context/language-context"
-import { extractBlogHeadings } from "../lib/blog-toc"
+import { createHeadingSlugger, extractBlogHeadings } from "../lib/blog-toc"
 
 ;(globalThis as typeof globalThis & { React?: typeof React }).React = React
 
@@ -378,6 +378,105 @@ test("BlogPostRoute and extractBlogHeadings match TOC and rendered heading IDs f
       )
     }
     assert.doesNotMatch(html, /id="a-amp-b"|href="#a-amp-b"/)
+  } finally {
+    const index = BLOG_POSTS.findIndex((post) => post.slug === slug)
+    if (index !== -1) BLOG_POSTS.splice(index, 1)
+  }
+})
+
+test("createHeadingSlugger avoids suffix collisions and respects reserved IDs", () => {
+  const forward = createHeadingSlugger()
+  assert.deepEqual([forward("A"), forward("A"), forward("A-2")], ["a", "a-2", "a-2-2"])
+
+  const reverse = createHeadingSlugger()
+  assert.deepEqual([reverse("A-2"), reverse("A"), reverse("A")], ["a-2", "a", "a-3"])
+
+  const withReserved = createHeadingSlugger(["footnote-label", "user-content-fn-1"])
+  assert.deepEqual(
+    [withReserved("Footnote label"), withReserved("User content fn 1")],
+    ["footnote-label-2", "user-content-fn-1-2"],
+  )
+})
+
+test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote IDs so TOC links and footnote anchors stay unique", () => {
+  const slug = "__test-footnote-id-collision__"
+  const markdown = [
+    "# Footnote Collision Regression",
+    "",
+    "## Footnote label",
+    "",
+    "Body referencing a GFM footnote[^1].",
+    "",
+    "## User content fn 1",
+    "",
+    "Section whose raw slug collides with the GFM footnote item ID.",
+    "",
+    "## Summary",
+    "",
+    "Closing remarks.",
+    "",
+    "[^1]: Footnote explanation text.",
+  ].join("\n")
+
+  const expectedHeadings = [
+    { id: "footnote-label-2", text: "Footnote label", level: 2 as const },
+    { id: "user-content-fn-1-2", text: "User content fn 1", level: 2 as const },
+    { id: "summary", text: "Summary", level: 2 as const },
+  ]
+
+  assert.deepEqual(extractBlogHeadings(markdown), expectedHeadings)
+
+  BLOG_POSTS.push({
+    id: slug,
+    slug,
+    title: { en: "Footnote Collision Regression", zh: "脚注冲突回归测试" },
+    date: "2026-04-19",
+    tags: ["experience"],
+    excerpt: { en: "Footnote collision test", zh: "脚注冲突测试" },
+    contentLanguage: "en",
+    markdown,
+  })
+
+  try {
+    const html = renderToStaticMarkup(
+      React.createElement(
+        LanguageProvider,
+        null,
+        React.createElement(BlogPostRoute, { params: { slug } }),
+      ),
+    )
+
+    // Every id attribute in the rendered document must be unique
+    const ids = Array.from(html.matchAll(/\bid="([^"]+)"/g), (match) => match[1])
+    assert.equal(new Set(ids).size, ids.length, `expected all rendered IDs to be unique, found: ${ids.join(", ")}`)
+
+    // TOC links point to the deduplicated visible heading IDs
+    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?>On this page<\/p>/)
+    for (const heading of expectedHeadings) {
+      assert.match(
+        html,
+        new RegExp(`<a\\b[^>]*href="#${escapeRegExp(heading.id)}"[^>]*>`),
+        `expected TOC link for #${heading.id}`,
+      )
+      assert.match(
+        html,
+        new RegExp(`<h2\\b[^>]*id="${escapeRegExp(heading.id)}"[^>]*class="[^"]*\\bscroll-mt-24\\b[^"]*"[^>]*>${escapeRegExp(heading.text)}</h2>`),
+        `expected visible heading #${heading.id}`,
+      )
+    }
+
+    // GFM sr-only footnote heading keeps id="footnote-label" and is excluded from the TOC
+    assert.match(html, /<h2\b[^>]*id="footnote-label"[^>]*class="sr-only"[^>]*>Footnotes<\/h2>/)
+    assert.doesNotMatch(html, /<a\b[^>]*href="#footnote-label"/)
+
+    // GFM footnote forward reference, target item, and back-reference remain intact
+    const refLink = html.match(/<a\b([^>]*\bhref="#user-content-fn-1"[^>]*)>1<\/a>/)
+    assert.ok(refLink, `expected footnote forward reference link: ${html}`)
+    assert.match(refLink[1], /\bid="user-content-fnref-1"/)
+    assert.match(refLink[1], /\baria-describedby="footnote-label"/)
+    assert.match(refLink[1], /\bdata-footnote-ref="true"/)
+    assert.match(html, /<li\b[^>]*id="user-content-fn-1"[^>]*>/)
+    assert.match(html, /<a\b[^>]*href="#user-content-fnref-1"[^>]*data-footnote-backref=""[^>]*>↩<\/a>/)
   } finally {
     const index = BLOG_POSTS.findIndex((post) => post.slug === slug)
     if (index !== -1) BLOG_POSTS.splice(index, 1)
