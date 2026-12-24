@@ -1604,7 +1604,7 @@ async function main() {
     await page.waitForFunction((expected) => document.documentElement.classList.contains('dark') === expected, !wasDark)
     pass('theme supports Enter and Space')
 
-    const countLabel = /^(?:\d+\s+(?:projects?|posts?)(?:\s+found)?|(?:找到\s*)?\d+\s*(?:个项目|篇文章))$/i
+    const blogCountLabel = /^(?:\d+\s+posts?(?:\s+found)?|(?:找到\s*)?\d+\s*篇文章)$/i
     for (const route of ['/blogs', '/projects']) {
       await page.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
       const main = page.locator('main')
@@ -1616,17 +1616,42 @@ async function main() {
         await lang[language].click()
         await expect(page.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
         await expect(main.locator('input[type="search"], [role="searchbox"]')).toHaveCount(0)
-        await expect(main.getByText(countLabel)).toHaveCount(0)
         assert.deepEqual(await linkOrder(), originalOrder, `${route}: list order in ${language}`)
-        if (route === '/projects') {
+        if (route === '/blogs') {
+          await expect(main.getByText(blogCountLabel)).toHaveCount(0)
+        } else {
           await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
-          await expect(links.filter({ has: page.getByRole('heading', { name: 'Graph Weather' }) }))
-            .toContainText(language === 'en' ? 'Contributor' : '贡献者')
+          const sections = main.locator('#projects-results > section')
+          await expect(sections).toHaveCount(2)
+          const authoredSection = sections.nth(0)
+          const contributionsSection = sections.nth(1)
+          await expect(authoredSection.getByRole('heading', { level: 2 }))
+            .toHaveText(language === 'en' ? 'Authored Projects' : '自主项目')
+          await expect(authoredSection).toContainText(language === 'en' ? '3 projects' : '3 个项目')
+          await expect(authoredSection.getByRole('heading', { level: 3 })).toHaveText([
+            'atmospheric-science-research',
+            't3code-tray-patch',
+            'FudanGraduateTeachingEvaluation',
+          ])
+          await expect(contributionsSection.getByRole('heading', { level: 2 }))
+            .toHaveText(language === 'en' ? 'Open-Source Contributions' : '开源贡献')
+          await expect(contributionsSection).toContainText(language === 'en' ? '6 projects' : '6 个项目')
+          const contributionLinks = contributionsSection.locator('a')
+          await expect(contributionLinks).toHaveCount(6)
+          for (let i = 0; i < 6; i += 1) {
+            const entry = contributionLinks.nth(i)
+            await expect(entry).toContainText(language === 'en' ? 'Contribution:' : '贡献：')
+            await expect(entry).not.toContainText(language === 'en' ? 'Contributor' : '贡献者')
+          }
         }
       }
       await lang.en.click()
       await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-      pass(`${route} keeps its bilingual entries without search or result counts`)
+      pass(
+        route === '/projects'
+          ? '/projects groups authored projects above open-source contributions with bilingual counts and contribution notes'
+          : `${route} keeps its bilingual entries without search or result counts`,
+      )
     }
 
     await page.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
