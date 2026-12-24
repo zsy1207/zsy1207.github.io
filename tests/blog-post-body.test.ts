@@ -250,7 +250,7 @@ test("computeScrollFadeState reports none, right, both, and left states accurate
   assert.equal(computeScrollFadeState(400, 500, 900), "left")
 })
 
-test("BlogPostBody generates deterministic heading IDs with anchor links, removes h5 remap, and formats codex-remote-guide headings and inline code", () => {
+test("BlogPostBody generates deterministic heading IDs with anchor links, maps h5 to anchored h2, and formats codex-remote-guide headings and inline code", () => {
   assert.equal(slugifyHeading("2.1 生成密钥"), "2-1-生成密钥")
   const slugger = createHeadingSlugger()
   assert.equal(slugger("Setup"), "setup")
@@ -277,8 +277,8 @@ test("BlogPostBody generates deterministic heading IDs with anchor links, remove
   }
 
   const h5Html = renderBody("##### Deep Heading")
-  assert.match(h5Html, /<h5>Deep Heading<\/h5>/)
-  assert.doesNotMatch(h5Html, /<h2\b/)
+  assert.match(h5Html, /<h2\b[^>]*\bid="deep-heading"[^>]*>Deep Heading<\/h2>/)
+  assert.match(h5Html, /<a\b[^>]*\bhref="#deep-heading"[^>]*>/)
 
   const guideHtml = renderBody(codexRemoteHpcGuidePost.markdown)
   assert.doesNotMatch(codexRemoteHpcGuidePost.markdown, /^#####\s+/m, "codex-remote-guide should not use ##### section headings")
@@ -310,6 +310,78 @@ test("BlogPostBody generates deterministic heading IDs with anchor links, remove
       guideHtml,
       new RegExp(`<code\\b[^>]*>${escapeRegExp(inlineCode)}</code>`),
       `expected ${inlineCode} to render as inline code`,
+    )
+  }
+})
+
+test("extractBlogHeadings skips fenced code blocks, maps h5 to level 2, and deduplicates slugs", () => {
+  const markdown = [
+    "# Article Title",
+    "",
+    "##### Overview",
+    "",
+    "~~~bash",
+    "# comment",
+    "## Not a heading in tilde fence",
+    "~~~",
+    "",
+    "### Setup",
+    "",
+    "````md",
+    "```bash",
+    "#SBATCH --nodes=1",
+    "```",
+    "## Not a heading in four-backtick fence",
+    "````",
+    "",
+    "#### Details",
+    "",
+    "## Setup",
+    "",
+    "##### Setup",
+  ].join("\n")
+
+  assert.deepEqual(extractBlogHeadings(markdown), [
+    { id: "overview", text: "Overview", level: 2 },
+    { id: "setup", text: "Setup", level: 3 },
+    { id: "details", text: "Details", level: 4 },
+    { id: "setup-2", text: "Setup", level: 2 },
+    { id: "setup-3", text: "Setup", level: 2 },
+  ])
+})
+
+test("BlogPostBody assigns matching anchor IDs and scroll margins for Codex guide headings", () => {
+  const guide = BLOG_POSTS.find((post) => post.slug === "codex-remote-guide")
+  assert.ok(guide, "expected codex-remote-guide post")
+
+  const headings = extractBlogHeadings(guide.markdown)
+  assert.equal(headings.length, 12, "expected 8 h2 sections (summary + 7 numbered) + 4 h3 subsections")
+  assert.equal(headings.filter((heading) => heading.level === 2).length, 8)
+  assert.equal(headings.filter((heading) => heading.level === 3).length, 4)
+  assert.ok(
+    headings.every((heading) => !heading.text.includes("Slurm workflow") && !heading.text.includes("SBATCH")),
+    "fenced code headings and comments must be excluded",
+  )
+
+  const html = renderToStaticMarkup(
+    React.createElement(
+      LanguageProvider,
+      null,
+      React.createElement(BlogPostRoute, { params: { slug: guide.slug } }),
+    ),
+  )
+
+  // Compact TOC nav appears with localized heading and contentLanguage on the list
+  assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?>On this page<\/p>/)
+  assert.match(html, /<ol\b[^>]*lang="zh-CN"[^>]*>/)
+
+  // Every extracted heading has a matching TOC link and an anchored heading element with scroll-mt-24
+  for (const heading of headings) {
+    assert.match(html, new RegExp(`<a\\b[^>]*href="#${escapeRegExp(heading.id)}"[^>]*>`))
+    const tag = `h${heading.level}`
+    assert.match(
+      html,
+      new RegExp(`<${tag}\\b[^>]*id="${escapeRegExp(heading.id)}"[^>]*class="[^"]*\\bscroll-mt-24\\b[^"]*"`),
     )
   }
 })
@@ -380,6 +452,207 @@ test("BlogPostBody keeps inline and linked images phrasing-safe while unwrapping
   assert.doesNotMatch(imgs[0], /\bloading="lazy"/i)
   assert.doesNotMatch(imgs[1], /\bfetchpriority=/i)
   assert.match(imgs[1], /\bloading="lazy"/i)
+})
+
+test("BlogPostRoute omits the table of contents when an article has fewer than three headings", () => {
+  const slug = "__test-short-post__"
+  BLOG_POSTS.push({
+    id: slug,
+    slug,
+    title: { en: "Short Post", zh: "短文" },
+    date: "2026-04-19",
+    tags: ["experience"],
+    excerpt: { en: "Short excerpt", zh: "短文摘要" },
+    contentLanguage: "en",
+    markdown: ["# Short Post", "", "## First", "", "Body", "", "## Second", "", "Body"].join("\n"),
+  })
+
+  try {
+    const html = renderToStaticMarkup(
+      React.createElement(
+        LanguageProvider,
+        null,
+        React.createElement(BlogPostRoute, { params: { slug } }),
+      ),
+    )
+    assert.doesNotMatch(html, /<article\b[\s\S]*?<nav\b/)
+    assert.match(html, /<h2\b[^>]*id="first"/)
+    assert.match(html, /<h2\b[^>]*id="second"/)
+  } finally {
+    const index = BLOG_POSTS.findIndex((post) => post.slug === slug)
+    if (index !== -1) BLOG_POSTS.splice(index, 1)
+  }
+})
+
+test("BlogPostRoute and extractBlogHeadings match TOC and rendered heading IDs for character references", () => {
+  const slug = "__test-character-references__"
+  const markdown = [
+    "# Character Reference Headings",
+    "",
+    "## A &amp; B",
+    "",
+    "Body 1",
+    "",
+    "### Setup &mdash; Part 1",
+    "",
+    "Body 2",
+    "",
+    "#### Notes &#39;Alpha&#39; &amp; &#x26; Beta",
+    "",
+    "Body 3",
+    "",
+    "##### C&lt;T&gt; &copy; 2026",
+    "",
+    "Body 4",
+  ].join("\n")
+
+  const expectedHeadings = [
+    { id: "a-b", text: "A & B", level: 2 as const },
+    { id: "setup-part-1", text: "Setup \u2014 Part 1", level: 3 as const },
+    { id: "notes-alpha-beta", text: "Notes 'Alpha' & & Beta", level: 4 as const },
+    { id: "c-t-2026", text: "C<T> \u00a9 2026", level: 2 as const },
+  ]
+
+  assert.deepEqual(extractBlogHeadings(markdown), expectedHeadings)
+
+  BLOG_POSTS.push({
+    id: slug,
+    slug,
+    title: { en: "Character Reference Headings", zh: "字符引用标题" },
+    date: "2026-04-19",
+    tags: ["experience"],
+    excerpt: { en: "Character reference test", zh: "字符引用测试" },
+    contentLanguage: "en",
+    markdown,
+  })
+
+  try {
+    const html = renderToStaticMarkup(
+      React.createElement(
+        LanguageProvider,
+        null,
+        React.createElement(BlogPostRoute, { params: { slug } }),
+      ),
+    )
+
+    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?>On this page<\/p>/)
+    for (const heading of expectedHeadings) {
+      assert.match(
+        html,
+        new RegExp(`<a\\b[^>]*href="#${escapeRegExp(heading.id)}"[^>]*>`),
+        `expected TOC link for #${heading.id}`,
+      )
+      const tag = `h${heading.level}`
+      assert.match(
+        html,
+        new RegExp(`<${tag}\\b[^>]*id="${escapeRegExp(heading.id)}"[^>]*class="[^"]*\\bscroll-mt-24\\b[^"]*"`),
+        `expected rendered <${tag} id="${heading.id}">`,
+      )
+    }
+    assert.doesNotMatch(html, /id="a-amp-b"|href="#a-amp-b"/)
+  } finally {
+    const index = BLOG_POSTS.findIndex((post) => post.slug === slug)
+    if (index !== -1) BLOG_POSTS.splice(index, 1)
+  }
+})
+
+test("createHeadingSlugger avoids suffix collisions and respects reserved IDs", () => {
+  const forward = createHeadingSlugger()
+  assert.deepEqual([forward("A"), forward("A"), forward("A-2")], ["a", "a-2", "a-2-2"])
+
+  const reverse = createHeadingSlugger()
+  assert.deepEqual([reverse("A-2"), reverse("A"), reverse("A")], ["a-2", "a", "a-3"])
+
+  const withReserved = createHeadingSlugger(["footnote-label", "user-content-fn-1"])
+  assert.deepEqual(
+    [withReserved("Footnote label"), withReserved("User content fn 1")],
+    ["footnote-label-2", "user-content-fn-1-2"],
+  )
+})
+
+test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote IDs so TOC links and footnote anchors stay unique", () => {
+  const slug = "__test-footnote-id-collision__"
+  const markdown = [
+    "# Footnote Collision Regression",
+    "",
+    "## Footnote label",
+    "",
+    "Body referencing a GFM footnote[^1].",
+    "",
+    "## User content fn 1",
+    "",
+    "Section whose raw slug collides with the GFM footnote item ID.",
+    "",
+    "## Summary",
+    "",
+    "Closing remarks.",
+    "",
+    "[^1]: Footnote explanation text.",
+  ].join("\n")
+
+  const expectedHeadings = [
+    { id: "footnote-label-2", text: "Footnote label", level: 2 as const },
+    { id: "user-content-fn-1-2", text: "User content fn 1", level: 2 as const },
+    { id: "summary", text: "Summary", level: 2 as const },
+  ]
+
+  assert.deepEqual(extractBlogHeadings(markdown), expectedHeadings)
+
+  BLOG_POSTS.push({
+    id: slug,
+    slug,
+    title: { en: "Footnote Collision Regression", zh: "脚注冲突回归测试" },
+    date: "2026-04-19",
+    tags: ["experience"],
+    excerpt: { en: "Footnote collision test", zh: "脚注冲突测试" },
+    contentLanguage: "en",
+    markdown,
+  })
+
+  try {
+    const html = renderToStaticMarkup(
+      React.createElement(
+        LanguageProvider,
+        null,
+        React.createElement(BlogPostRoute, { params: { slug } }),
+      ),
+    )
+
+    // Every id attribute in the rendered document must be unique
+    const ids = Array.from(html.matchAll(/\bid="([^"]+)"/g), (match) => match[1])
+    assert.equal(new Set(ids).size, ids.length, `expected all rendered IDs to be unique, found: ${ids.join(", ")}`)
+
+    // TOC links point to the deduplicated visible heading IDs
+    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?>On this page<\/p>/)
+    for (const heading of expectedHeadings) {
+      assert.match(
+        html,
+        new RegExp(`<a\\b[^>]*href="#${escapeRegExp(heading.id)}"[^>]*>`),
+        `expected TOC link for #${heading.id}`,
+      )
+      assert.match(
+        html,
+        new RegExp(`<h2\\b[^>]*id="${escapeRegExp(heading.id)}"[^>]*class="[^"]*\\bscroll-mt-24\\b[^"]*"[^>]*>${escapeRegExp(heading.text)}</h2>`),
+        `expected visible heading #${heading.id}`,
+      )
+    }
+
+    // GFM sr-only footnote heading keeps id="footnote-label" and is excluded from the TOC
+    assert.match(html, /<h2\b[^>]*id="footnote-label"[^>]*class="sr-only"[^>]*>Footnotes<\/h2>/)
+    assert.doesNotMatch(html, /<a\b[^>]*href="#footnote-label"/)
+
+    // GFM footnote forward reference, target item, and back-reference remain intact
+    const refLink = html.match(/<a\b([^>]*\bhref="#user-content-fn-1"[^>]*)>1<\/a>/)
+    assert.ok(refLink, `expected footnote forward reference link: ${html}`)
+    assert.match(refLink[1], /\bid="user-content-fnref-1"/)
+    assert.match(refLink[1], /\baria-describedby="footnote-label"/)
+    assert.match(refLink[1], /\bdata-footnote-ref="true"/)
+    assert.match(html, /<li\b[^>]*id="user-content-fn-1"[^>]*>/)
+    assert.match(html, /<a\b[^>]*href="#user-content-fnref-1"[^>]*data-footnote-backref=""[^>]*>↩<\/a>/)
+  } finally {
+    const index = BLOG_POSTS.findIndex((post) => post.slug === slug)
+    if (index !== -1) BLOG_POSTS.splice(index, 1)
+  }
 })
 
 test("BlogPostBody applies dark-mode brightness and contrast filter utilities to Markdown images", () => {

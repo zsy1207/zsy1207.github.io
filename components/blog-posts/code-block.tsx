@@ -226,8 +226,9 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
         data-wrapped={isWrapped ? "true" : "false"}
         className={cn(
           "focus-ring focus-ring-inset max-w-full overflow-x-auto overscroll-x-contain rounded-b-[11px] px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground/[0.92]",
-          isWrapped ? "whitespace-pre-wrap break-words" : "whitespace-pre",
+          !isWrapped && "whitespace-pre",
         )}
+        style={isWrapped ? { whiteSpace: "pre-wrap", overflowWrap: "break-word" } : undefined}
       >
         <code className={cn("font-mono", language && `language-${language}`)}>{children ?? code}</code>
       </pre>

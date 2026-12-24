@@ -100,12 +100,13 @@ export function BlogImageLightbox({
           lang={langTag}
           onClick={openLightbox}
           aria-label={triggerAriaLabel}
-          className="focus-ring focus-ring-inset group relative block w-full cursor-pointer text-left"
+          className="focus-ring focus-ring-inset group relative block w-full"
+          style={{ textAlign: "left" }}
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-[0_1px_2px_hsl(var(--foreground)/0.08)]"
-            style={{ right: 12, top: 12 }}
+            className="pointer-events-none absolute z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground"
+            style={{ right: 12, top: 12, boxShadow: "0 1px 2px hsl(var(--foreground)/0.08)" }}
           >
             <svg
               viewBox="0 0 24 24"
@@ -113,7 +114,8 @@ export function BlogImageLightbox({
               stroke="currentColor"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="h-3.5 w-3.5 stroke-2 text-muted-foreground"
+              style={{ strokeWidth: 2 }}
+              className="h-3.5 w-3.5 text-muted-foreground"
               aria-hidden="true"
             >
               <circle cx="11" cy="11" r="8" />
@@ -133,7 +135,8 @@ export function BlogImageLightbox({
             loading={isLeadImage ? undefined : "lazy"}
             decoding="async"
             alt={alt}
-            className="block h-auto w-full object-cover p-2 dark:brightness-[0.9] dark:contrast-[1.03]"
+            className="block h-auto w-full object-cover dark:brightness-[0.9] dark:contrast-[1.03]"
+            style={{ padding: 8 }}
           />
         </button>
       </div>
@@ -153,8 +156,8 @@ export function BlogImageLightbox({
           closeLightbox()
         }}
         onClick={handleBackdropClick}
-        className="blog-lightbox-dialog h-full w-full bg-transparent text-foreground"
-        style={{ margin: 0, padding: 0, maxWidth: "none", maxHeight: "none" }}
+        className="h-full w-full text-foreground"
+        style={{ margin: 0, padding: 0, maxWidth: "none", maxHeight: "none", background: "transparent" }}
       >
         {isOpen && (
           <div className="flex h-full w-full flex-col">
@@ -167,7 +170,7 @@ export function BlogImageLightbox({
                   type="button"
                   aria-pressed={isZoomed}
                   onClick={() => setIsZoomed((prev) => !prev)}
-                  className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                  className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:text-accent-ink"
                 >
                   {isZoomed ? (
                     <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
@@ -179,7 +182,7 @@ export function BlogImageLightbox({
                 <button
                   type="button"
                   onClick={closeLightbox}
-                  className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                  className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:text-accent-ink"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{closeLabel}</span>
@@ -205,13 +208,13 @@ export function BlogImageLightbox({
                 alt={alt}
                 onClick={() => setIsZoomed((prev) => !prev)}
                 className={cn(
-                  "cursor-pointer rounded-lg border border-border/75 bg-card shadow-[0_2px_10px_-6px_hsl(var(--foreground)/0.08)] dark:brightness-[0.9] dark:contrast-[1.03]",
+                  "rounded-lg border border-border/75 bg-card shadow-[0_2px_10px_-6px_hsl(var(--foreground)/0.08)] dark:brightness-[0.9] dark:contrast-[1.03]",
                   isZoomed ? "h-auto shrink-0" : "max-w-full",
                 )}
                 style={
                   isZoomed
-                    ? { width: "max(150vw, 1200px)", maxWidth: "none" }
-                    : { maxHeight: "100%", width: "auto", objectFit: "contain" }
+                    ? { width: "max(150vw, 1200px)", maxWidth: "none", cursor: "zoom-out" }
+                    : { maxHeight: "100%", width: "auto", objectFit: "contain", cursor: "zoom-in" }
                 }
               />
             </div>

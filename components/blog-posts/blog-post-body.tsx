@@ -44,7 +44,6 @@ export function renderBlogPostBody(markdown: string): {
 } {
   let imageIndex = 0
   const headings: BlogHeading[] = []
-
   const content = ReactMarkdown({
     children: markdown,
     remarkPlugins: [remarkGfm],
@@ -117,6 +116,30 @@ export function renderBlogPostBody(markdown: string): {
             {children}
           </h4>
         ),
+        h5: ({ id, className, children }) => {
+          const headingText = extractText(children).trim()
+
+          return (
+            <div className="group relative">
+              {id && (
+                <HeadingAnchorLink
+                  id={id}
+                  headingText={headingText}
+                  className="absolute right-0 top-7 md:-left-7 md:right-auto"
+                />
+              )}
+              <h2
+                id={id}
+                className={cn(
+                  "mt-10 scroll-mt-24 border-t border-border/75 pr-8 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground md:pr-0",
+                  className,
+                )}
+              >
+                {children}
+              </h2>
+            </div>
+          )
+        },
         p: ({ node, children }) => {
           const onlyChild = node?.children?.length === 1 ? node.children[0] : undefined
           if (onlyChild && onlyChild.type === "element" && onlyChild.tagName === "img") {
@@ -160,7 +183,8 @@ export function renderBlogPostBody(markdown: string): {
               loading={isLeadImage ? undefined : "lazy"}
               decoding="async"
               alt={alt ?? ""}
-              className="inline-block h-auto max-w-full rounded-lg border border-border/75 bg-card align-middle dark:brightness-[0.9] dark:contrast-[1.03]"
+              className="inline-block h-auto max-w-full rounded-lg border border-border/75 bg-card dark:brightness-[0.9] dark:contrast-[1.03]"
+              style={{ verticalAlign: "middle" }}
             />
           )
         },

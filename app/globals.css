@@ -181,8 +181,8 @@
   }
   [data-scroll-fade="right"], [data-scroll-fade="both"] { --sf-r: #0000; }
   [data-scroll-fade="left"], [data-scroll-fade="both"] { --sf-l: #0000; }
-  .blog-lightbox-dialog::backdrop {
-    background: hsl(222 22% 6% / 0.82);
+  dialog::backdrop {
+    background: #0c0e13d1;
   }
 }
 
@@ -190,18 +190,18 @@
   .prose-leading { line-height: var(--leading-body); }
 }
 
-.tok-comment { color: hsl(215 16% 42%); font-style: italic; }
-.tok-keyword { color: hsl(221 72% 44%); font-weight: 500; }
-.tok-flag { color: hsl(175 72% 28%); }
-.tok-string { color: hsl(28 80% 34%); }
-.tok-variable { color: hsl(268 58% 45%); }
-.tok-number { color: hsl(335 68% 42%); }
-.dark .tok-comment { color: hsl(215 18% 62%); }
-.dark .tok-keyword { color: hsl(213 90% 72%); }
-.dark .tok-flag { color: hsl(172 64% 60%); }
-.dark .tok-string { color: hsl(36 86% 68%); }
-.dark .tok-variable { color: hsl(270 80% 76%); }
-.dark .tok-number { color: hsl(342 82% 74%); }
+.tok-comment { color: #5a687c; font-style: italic; }
+.tok-keyword { color: #1f53c1; font-weight: 500; }
+.tok-flag { color: #147b72; }
+.tok-string { color: #9c5211; }
+.tok-variable { color: #6e30b5; }
+.tok-number { color: #b4225f; }
+.dark .tok-comment { color: #8d9bb0; }
+.dark .tok-keyword { color: #77b1f8; }
+.dark .tok-flag { color: #58dac9; }
+.dark .tok-string { color: #f4bb67; }
+.dark .tok-variable { color: #c291f3; }
+.dark .tok-number { color: #f386a7; }
 
 @keyframes page-enter {
   from { opacity: 0.7; }

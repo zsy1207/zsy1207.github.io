@@ -59,9 +59,10 @@ export function HeadingAnchorLink({ id, headingText, className }: HeadingAnchorL
       aria-label={label}
       onClick={handleClick}
       className={cn(
-        "focus-ring inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground opacity-60 transition-colors duration-150 hover:text-accent-ink hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100",
+        "focus-ring inline-flex items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:text-accent-ink",
         className,
       )}
+      style={{ width: 24, height: 24 }}
     >
       {copied ? (
         <Check className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
