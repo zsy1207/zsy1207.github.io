@@ -1590,6 +1590,84 @@ async function main() {
       return style
     }
 
+    async function assertCodeBlockFocusOutline(targetPage, label) {
+      await targetPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      const pre = targetPage.locator('main pre[tabindex="0"]').first()
+      await pre.scrollIntoViewIfNeeded()
+      const copyButton = pre.locator('xpath=..').locator('button').first()
+      await copyButton.focus()
+      await targetPage.keyboard.press('Tab')
+
+      const metrics = await pre.evaluate((element) => {
+        const wrapper = element.parentElement
+        const header = wrapper ? wrapper.firstElementChild : null
+        const computed = getComputedStyle(element)
+        const wrapperComputed = wrapper ? getComputedStyle(wrapper) : null
+        const preRect = element.getBoundingClientRect()
+        const wrapperRect = wrapper ? wrapper.getBoundingClientRect() : null
+        const headerRect = header ? header.getBoundingClientRect() : null
+        const outlineWidth = parseFloat(computed.outlineWidth) || 0
+        const outlineOffset = parseFloat(computed.outlineOffset) || 0
+        const outerExpand = outlineOffset + outlineWidth
+        const borderTop = wrapperComputed ? parseFloat(wrapperComputed.borderTopWidth) || 0 : 0
+        const borderRight = wrapperComputed ? parseFloat(wrapperComputed.borderRightWidth) || 0 : 0
+        const borderBottom = wrapperComputed ? parseFloat(wrapperComputed.borderBottomWidth) || 0 : 0
+        const borderLeft = wrapperComputed ? parseFloat(wrapperComputed.borderLeftWidth) || 0 : 0
+        return {
+          isActive: document.activeElement === element,
+          focusVisible: element.matches(':focus-visible'),
+          outlineStyle: computed.outlineStyle,
+          outlineWidth: computed.outlineWidth,
+          outlineOffset: computed.outlineOffset,
+          outlineBox: {
+            top: preRect.top - outerExpand,
+            right: preRect.right + outerExpand,
+            bottom: preRect.bottom + outerExpand,
+            left: preRect.left - outerExpand,
+          },
+          clipBox: wrapperRect
+            ? {
+                top: wrapperRect.top + borderTop,
+                right: wrapperRect.right - borderRight,
+                bottom: wrapperRect.bottom - borderBottom,
+                left: wrapperRect.left + borderLeft,
+              }
+            : null,
+          headerBottom: headerRect ? headerRect.bottom : null,
+        }
+      })
+
+      assert.equal(metrics.isActive, true, `${label}: Tab from copy button focuses code block pre`)
+      assert.equal(metrics.focusVisible, true, `${label}: matches :focus-visible on keyboard Tab`)
+      assert.equal(metrics.outlineStyle, 'solid', `${label}: solid focus outline`)
+      assert.equal(metrics.outlineWidth, '2px', `${label}: 2px focus outline`)
+      assert.equal(metrics.outlineOffset, '-2px', `${label}: -2px inset outline offset`)
+      assert.ok(metrics.clipBox, `${label}: parent wrapper clip box exists`)
+      assert.ok(metrics.headerBottom !== null, `${label}: header bar exists`)
+      const tolerance = 0.5
+      assert.ok(
+        metrics.outlineBox.top >= metrics.clipBox.top - tolerance,
+        `${label}: top outline edge (${metrics.outlineBox.top}) stays inside wrapper clip top (${metrics.clipBox.top})`,
+      )
+      assert.ok(
+        metrics.outlineBox.right <= metrics.clipBox.right + tolerance,
+        `${label}: right outline edge (${metrics.outlineBox.right}) stays inside wrapper clip right (${metrics.clipBox.right})`,
+      )
+      assert.ok(
+        metrics.outlineBox.bottom <= metrics.clipBox.bottom + tolerance,
+        `${label}: bottom outline edge (${metrics.outlineBox.bottom}) stays inside wrapper clip bottom (${metrics.clipBox.bottom})`,
+      )
+      assert.ok(
+        metrics.outlineBox.left >= metrics.clipBox.left - tolerance,
+        `${label}: left outline edge (${metrics.outlineBox.left}) stays inside wrapper clip left (${metrics.clipBox.left})`,
+      )
+      assert.ok(
+        metrics.outlineBox.top >= metrics.headerBottom - tolerance,
+        `${label}: top outline edge (${metrics.outlineBox.top}) does not overlap header bar bottom (${metrics.headerBottom})`,
+      )
+      return metrics
+    }
+
     for (const colorScheme of ['light', 'dark']) {
       const focusContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
       const focusPage = await newPage(focusContext)
@@ -1615,9 +1693,11 @@ async function main() {
 
       await focusPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
       await assertKeyboardFocusOutline(focusPage, focusPage.locator('main a[download]'), `${colorScheme} Button`)
+
+      await assertCodeBlockFocusOutline(focusPage, `${colorScheme} CodeBlock pre`)
       await focusContext.close()
     }
-    pass('Buttons, blog tag filters, and language and theme controls use 2px solid 3px-offset .focus-ring in light and dark modes')
+    pass('Buttons, blog tag filters, and language and theme controls use 2px solid 3px-offset .focus-ring and CodeBlock pre uses unclipped 2px inset outline in light and dark modes')
 
     const forcedColorsContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, forcedColors: 'active' })
     const forcedColorsPage = await newPage(forcedColorsContext)
@@ -1631,8 +1711,9 @@ async function main() {
     await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.getByRole('button', { name: /^(All|全部)$/ }), 'forced-colors blog tag filter')
     await forcedColorsPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
     await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.locator('main a[download]'), 'forced-colors Button')
+    await assertCodeBlockFocusOutline(forcedColorsPage, 'forced-colors CodeBlock pre')
     await forcedColorsContext.close()
-    pass('primitives preserve visible CSS focus outline in forced-colors mode')
+    pass('primitives and CodeBlock pre preserve visible unclipped CSS focus outline in forced-colors mode')
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')

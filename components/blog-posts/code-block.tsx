@@ -184,7 +184,7 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
         tabIndex={0}
         role="group"
         aria-labelledby={labelId}
-        className="focus-ring max-w-full overflow-x-auto overscroll-x-contain whitespace-pre px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground/[0.92] [overflow-wrap:normal]"
+        className="focus-ring focus-ring-inset max-w-full overflow-x-auto overscroll-x-contain whitespace-pre rounded-b-[11px] px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground/[0.92] [overflow-wrap:normal]"
       >
         <code className={cn("font-mono", language && `language-${language}`)}>{code}</code>
       </pre>
