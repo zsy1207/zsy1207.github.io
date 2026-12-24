@@ -32,6 +32,17 @@ test("PROJECTS separates authored repositories from open-source contributions wi
       project.contribution.zh.trim().length > 0,
       `${project.title}: missing Chinese contribution summary`,
     )
+    assert.ok(
+      project.contributionLinks.length > 0,
+      `${project.title}: missing upstream PR/commit links`,
+    )
+    for (const link of project.contributionLinks) {
+      assert.match(
+        link.href,
+        /^https:\/\/github\.com\/[^/]+\/[^/]+\/(?:pull\/\d+|commit\/[0-9a-f]+)$/,
+        `${project.title}: invalid upstream link ${link.href}`,
+      )
+    }
     for (const tag of project.tags) {
       assert.notEqual(
         tag.en,
@@ -45,9 +56,35 @@ test("PROJECTS separates authored repositories from open-source contributions wi
       )
     }
   }
+
+  const graphWeather = contributions.find((p) => p.title === "Graph Weather")
+  assert.ok(graphWeather)
+  assert.match(graphWeather.contribution.en, /submitted|proposed/i)
+  assert.match(graphWeather.contribution.zh, /提交|提案/)
+  assert.deepEqual(
+    graphWeather.contributionLinks.map((l) => [l.href, l.status]),
+    [["https://github.com/openclimatefix/graph_weather/pull/260", "open"]],
+  )
+
+  const plasic = contributions.find((p) => p.title === "PlaSiC")
+  assert.ok(plasic)
+  assert.match(plasic.contribution.en, /proposed|submitted/i)
+  assert.match(plasic.contribution.en, /closed without merging/i)
+  assert.match(plasic.contribution.zh, /提交|提案/)
+  assert.match(plasic.contribution.zh, /未直接合并/)
+  assert.ok(
+    plasic.contributionLinks.some(
+      (l) => l.href === "https://github.com/sunmoumou1/PlaSiC/pull/11" && l.status === "open",
+    ),
+  )
+  assert.ok(
+    plasic.contributionLinks.some(
+      (l) => l.href === "https://github.com/sunmoumou1/PlaSiC/pull/6" && l.status === "closed",
+    ),
+  )
 })
 
-test("ProjectsPage renders Authored Projects above Open-Source Contributions with counts and contribution lines", () => {
+test("ProjectsPage renders Authored Projects above Open-Source Contributions with counts, contribution lines, and upstream PR links", () => {
   const html = renderToStaticMarkup(
     React.createElement(
       LanguageProvider,
@@ -72,5 +109,10 @@ test("ProjectsPage renders Authored Projects above Open-Source Contributions wit
 
   const contributionLabels = html.match(/Contribution:/g) ?? []
   assert.equal(contributionLabels.length, 6, "renders Contribution: label on all 6 contributed entries")
+  const upstreamLabels = html.match(/Upstream PRs:/g) ?? []
+  assert.equal(upstreamLabels.length, 6, "renders Upstream PRs: label on all 6 contributed entries")
+  assert.ok(html.includes("https://github.com/openclimatefix/graph_weather/pull/260"))
+  assert.ok(html.includes("https://github.com/sunmoumou1/PlaSiC/pull/11"))
+  assert.ok(html.includes("https://github.com/sunmoumou1/PlaSiC/pull/6"))
   assert.equal(html.includes("Contributor"), false, "omits redundant Contributor tag")
 })

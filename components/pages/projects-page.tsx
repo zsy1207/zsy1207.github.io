@@ -1,10 +1,22 @@
 "use client"
 
-import { PROJECTS, type Project, type ProjectOwnership } from "@/content/projects"
+import {
+  PROJECTS,
+  type ContributionLinkStatus,
+  type Project,
+  type ProjectOwnership,
+} from "@/content/projects"
 import type { LocalizedText } from "@/content/types"
 import { ListEntry } from "@/components/list-entry"
 import { PageHeader } from "@/components/page-header"
 import { useLanguage } from "@/context/language-context"
+
+const CONTRIBUTION_STATUS_LABELS: Record<ContributionLinkStatus, LocalizedText> = {
+  merged: { en: "merged", zh: "已合并" },
+  open: { en: "open", zh: "审核中" },
+  closed: { en: "closed", zh: "未合并" },
+  integrated: { en: "integrated", zh: "已合入" },
+}
 
 interface ProjectSection {
   id: string
@@ -80,6 +92,29 @@ export function ProjectsPage() {
                         </strong>
                         {language === "en" ? " " : ""}
                         {project.contribution[language]}
+                      </>
+                    ) : undefined
+                  }
+                  footer={
+                    project.ownership === "contribution" ? (
+                      <>
+                        <span className="font-medium text-muted-foreground">
+                          {language === "en" ? "Upstream PRs:" : "上游 PR："}
+                        </span>
+                        {project.contributionLinks.map((link) => (
+                          <a
+                            key={link.href}
+                            href={link.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="focus-ring inline-flex items-center gap-1 rounded-md border border-border/80 bg-background/70 px-2 py-0.5 text-xs font-medium text-foreground/85 transition-colors duration-150 hover:border-accent-ink/50 hover:text-accent-ink"
+                          >
+                            <span className="tabular-nums">{link.label}</span>
+                            <span className="text-muted-foreground">
+                              ({CONTRIBUTION_STATUS_LABELS[link.status][language]})
+                            </span>
+                          </a>
+                        ))}
                       </>
                     ) : undefined
                   }

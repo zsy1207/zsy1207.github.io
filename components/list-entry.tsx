@@ -9,6 +9,7 @@ interface ListEntryProps {
   meta: ReactNode
   summary: string
   detail?: ReactNode
+  footer?: ReactNode
   action: string
 }
 
@@ -21,6 +22,7 @@ export function ListEntry({
   meta,
   summary,
   detail,
+  footer,
   action,
 }: ListEntryProps) {
   const Heading = titleAs
@@ -48,8 +50,31 @@ export function ListEntry({
       </div>
     </>
   )
-  const className =
-    "focus-ring group -mx-3 block rounded-xl px-3 py-6 transition-colors duration-200 hover:bg-secondary/50 sm:py-7"
+  const rowClassName =
+    "-mx-3 rounded-xl px-3 py-6 transition-colors duration-200 hover:bg-secondary/50 sm:py-7"
+
+  if (footer) {
+    return (
+      <li className="border-b border-border/75">
+        <div className={rowClassName}>
+          {external ? (
+            <a href={href} target="_blank" rel="noopener noreferrer" className="focus-ring group block rounded-lg">
+              {content}
+            </a>
+          ) : (
+            <Link href={href} prefetch={false} className="focus-ring group block rounded-lg">
+              {content}
+            </Link>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm">
+            {footer}
+          </div>
+        </div>
+      </li>
+    )
+  }
+
+  const className = `focus-ring group block ${rowClassName}`
 
   return (
     <li className="border-b border-border/75">

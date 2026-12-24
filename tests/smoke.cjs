@@ -1636,13 +1636,25 @@ async function main() {
           await expect(contributionsSection.getByRole('heading', { level: 2 }))
             .toHaveText(language === 'en' ? 'Open-Source Contributions' : '开源贡献')
           await expect(contributionsSection).toContainText(language === 'en' ? '6 projects' : '6 个项目')
-          const contributionLinks = contributionsSection.locator('a')
-          await expect(contributionLinks).toHaveCount(6)
+          const contributionItems = contributionsSection.locator('ul > li')
+          await expect(contributionItems).toHaveCount(6)
           for (let i = 0; i < 6; i += 1) {
-            const entry = contributionLinks.nth(i)
+            const entry = contributionItems.nth(i)
             await expect(entry).toContainText(language === 'en' ? 'Contribution:' : '贡献：')
+            await expect(entry).toContainText(language === 'en' ? 'Upstream PRs:' : '上游 PR：')
             await expect(entry).not.toContainText(language === 'en' ? 'Contributor' : '贡献者')
+            const entryLinks = entry.locator('a')
+            assert.ok((await entryLinks.count()) >= 2, `contribution item ${i} should link both repo and upstream PR(s)`)
           }
+          await expect(
+            contributionsSection.locator('a[href="https://github.com/openclimatefix/graph_weather/pull/260"]'),
+          ).toContainText(language === 'en' ? '(open)' : '(审核中)')
+          await expect(
+            contributionsSection.locator('a[href="https://github.com/sunmoumou1/PlaSiC/pull/11"]'),
+          ).toContainText(language === 'en' ? '(open)' : '(审核中)')
+          await expect(
+            contributionsSection.locator('a[href="https://github.com/sunmoumou1/PlaSiC/pull/6"]'),
+          ).toContainText(language === 'en' ? '(closed)' : '(未合并)')
         }
       }
       await lang.en.click()
