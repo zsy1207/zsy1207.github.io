@@ -1895,7 +1895,20 @@ async function main() {
     await blogFixturePage.close()
     pass('multi-post blog fixture supports visible filters, keyboard selection, and localized live-region announcements')
 
-    await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    const codexListEntry = page.locator('#blogs-results a[href="/blogs/codex-remote-guide"]')
+    await expect(codexListEntry).toHaveCount(1)
+    await expect(codexListEntry).toContainText('Chinese only')
+    await expect(codexListEntry).toContainText('Read in Chinese')
+    await codexListEntry.click()
+    await page.waitForURL('**/blogs/codex-remote-guide')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+
+    const languageNotice = page.locator('article aside[role="note"]')
+    await expect(languageNotice).toBeVisible()
+    await expect(languageNotice).toContainText('This article is currently available in Chinese only.')
+    const switchToChineseBtn = languageNotice.getByRole('button', { name: 'Switch site to Chinese' })
+    await expect(switchToChineseBtn).toBeVisible()
     const tocNav = page.locator('article nav')
     await expect(tocNav).toHaveCount(1)
     await expect(tocNav).toHaveAccessibleName('On this page')
@@ -1904,21 +1917,41 @@ async function main() {
     const tocLinks = tocNav.locator('a[href^="#"]')
     const tocCount = await tocLinks.count()
     assert.ok(tocCount >= 11, `/blogs/codex-remote-guide: expected at least 11 TOC links, got ${tocCount}`)
-    const tocHrefs = await tocLinks.evaluateAll((items) => items.map((item) => item.getAttribute('href')))
-    for (const href of tocHrefs) {
-      assert.ok(href && href.startsWith('#'), `TOC link has fragment href: ${href}`)
-      const targetId = href.slice(1)
-      const targetExists = await page.evaluate((id) => {
-        const el = document.getElementById(id)
-        return Boolean(el && el.closest('article') && /^H[2-4]$/.test(el.tagName))
-      }, targetId)
-      assert.equal(targetExists, true, `/blogs/codex-remote-guide: TOC target #${targetId} exists in article`)
+
+    const assertTocTargetsLinked = async (phase) => {
+      const tocHrefs = await tocLinks.evaluateAll((items) => items.map((item) => item.getAttribute('href')))
+      assert.equal(tocHrefs.length, tocCount, `/blogs/codex-remote-guide (${phase}): TOC link count preserved`)
+      for (const href of tocHrefs) {
+        assert.ok(href && href.startsWith('#'), `TOC link has fragment href (${phase}): ${href}`)
+        const targetId = href.slice(1)
+        const targetExists = await page.evaluate((id) => {
+          const el = document.getElementById(id)
+          return Boolean(el && el.closest('article') && /^H[2-4]$/.test(el.tagName))
+        }, targetId)
+        assert.equal(targetExists, true, `/blogs/codex-remote-guide (${phase}): TOC target #${targetId} exists in article`)
+      }
     }
-    await lang.zh.click()
+
+    await assertTocTargetsLinked('EN initial')
+
+    await switchToChineseBtn.click()
+    assert.equal(new URL(page.url()).pathname, '/blogs/codex-remote-guide', 'Switch site to Chinese stays on the same article')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect(lang.zh).toHaveAttribute('aria-pressed', 'true')
+    await expect(languageNotice).toHaveCount(0)
     await expect(tocNav).toHaveAccessibleName('目录')
     assert.equal(await tocList.getAttribute('lang'), null)
+    await assertTocTargetsLinked('ZH after notice switch')
+
     await lang.en.click()
-    pass('blog post renders localized table of contents linked to anchored headings')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(lang.en).toHaveAttribute('aria-pressed', 'true')
+    await expect(languageNotice).toBeVisible()
+    await expect(switchToChineseBtn).toBeVisible()
+    await expect(tocNav).toHaveAccessibleName('On this page')
+    await expect(tocList).toHaveAttribute('lang', 'zh-CN')
+    await assertTocTargetsLinked('EN after switching back')
+    pass('blog list badge, inline Chinese-only notice switch button, and linked TOC work end-to-end across EN/ZH')
 
     await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     await expect(page.locator('article pre[role="region"]')).toHaveCount(0)
@@ -2742,6 +2775,82 @@ async function main() {
     assert.deepEqual(hydrationWarnings, [], `expected zero hydration warnings for returning zh+dark visitor: ${JSON.stringify(hydrationWarnings)}`)
     pass('returning Chinese dark-mode visitor hydrates cleanly with zero mount slide transitions or hydration warnings')
     await returningZhDarkContext.close()
+
+    // Hold the client bundles until the English SSR failsafe has actually
+    // painted. Once hydration resumes, neither thumb may slide on mount.
+    for (const routePath of ['/', '/blogs/codex-remote-guide']) {
+      const delayedContext = await browser.newContext({ colorScheme: 'light' })
+      await delayedContext.addInitScript(() => {
+        localStorage.setItem('language', 'zh')
+        localStorage.setItem('theme', 'dark')
+        window.__sawPendingLanguage = false
+        window.__mountTransitionEvents = []
+        const observer = new MutationObserver(() => {
+          const root = document.documentElement
+          if (root?.lang === 'zh-CN' && root.hasAttribute('data-lang-pending')) {
+            window.__sawPendingLanguage = true
+          }
+        })
+        observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['lang', 'data-lang-pending'] })
+        document.addEventListener('transitionrun', (event) => {
+          if (event.target instanceof HTMLElement && event.propertyName === 'transform') {
+            window.__mountTransitionEvents.push(event.target.className)
+          }
+        }, true)
+      })
+      const delayedPage = await newPage(delayedContext)
+      collectBrowserErrors(delayedPage, errors)
+      const delayedWarnings = []
+      delayedPage.on('console', (msg) => {
+        if ((msg.type() === 'error' || msg.type() === 'warning') && /hydrat/i.test(msg.text())) {
+          delayedWarnings.push(msg.text())
+        }
+      })
+      let releaseBundles
+      const bundlesReady = new Promise((resolve) => { releaseBundles = resolve })
+      await delayedPage.route(/\/_next\/.*\.js(?:\?.*)?$/, async (route) => {
+        await bundlesReady
+        await route.continue()
+      })
+      try {
+        await delayedPage.goto(`${baseURL}${routePath}`, { waitUntil: 'commit' })
+        await delayedPage.waitForFunction(() =>
+          window.__sawPendingLanguage === true &&
+          document.documentElement.lang === 'en' &&
+          !document.documentElement.hasAttribute('data-lang-pending') &&
+          !!document.querySelector('main') &&
+          getComputedStyle(document.querySelector('main')).visibility === 'visible'
+        )
+        const fallbackThumb = delayedPage.locator('.lang-switch-thumb')
+        assert.ok(Math.abs(await fallbackThumb.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m41)) < 0.5)
+        await expect(languageControls(delayedPage).en).toHaveAttribute('aria-pressed', 'true')
+      } finally {
+        releaseBundles()
+      }
+      await delayedPage.waitForLoadState('networkidle')
+      const delayedLang = languageControls(delayedPage)
+      await expect(delayedPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+      await expect(delayedPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
+      await expect(delayedLang.zh).toHaveAttribute('aria-pressed', 'true')
+      await expect(delayedPage.getByRole('button', { name: '深色主题', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await expect(delayedPage.locator('.lang-switch-thumb')).toHaveCSS('transition-property', 'transform')
+      const restoredState = await delayedPage.evaluate(() => {
+        const thumb = document.querySelector('.lang-switch-thumb')
+        return {
+          x: new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41,
+          width: thumb.getBoundingClientRect().width,
+          events: window.__mountTransitionEvents,
+        }
+      })
+      assert.ok(restoredState.width > 0 && Math.abs(restoredState.x - restoredState.width) < 0.5, `${routePath}: delayed hydration must restore Chinese thumb position`)
+      assert.deepEqual(restoredState.events, [], `${routePath}: delayed hydration must not animate either toggle`)
+      assert.deepEqual(delayedWarnings, [], `${routePath}: delayed hydration must not produce hydration warnings`)
+      await delayedLang.en.click()
+      await delayedPage.waitForFunction(() => window.__mountTransitionEvents.some((classes) => classes.includes('lang-switch-thumb')))
+      await expect(delayedLang.en).toHaveAttribute('aria-pressed', 'true')
+      await delayedContext.close()
+    }
+    pass('delayed client bundles restore saved Chinese and dark preferences without mount slide, then allow deliberate language motion')
 
     const osSyncContext = await browser.newContext({ colorScheme: 'light' })
     const osSyncPage = await newPage(osSyncContext)
@@ -3702,8 +3811,8 @@ async function main() {
           `print /resume (${theme}/${language}): identity header includes Fudan University affiliation`,
         )
         assert.ok(
-          resumePrintMetrics.printHeaderText.includes('zhoushiyang1207@outlook.com'),
-          `print /resume (${theme}/${language}): identity header includes plain-text email`,
+          resumePrintMetrics.printHeaderText.includes(language === 'en' ? 'Email: zhoushiyang1207@outlook.com' : '邮箱: zhoushiyang1207@outlook.com'),
+          `print /resume (${theme}/${language}): identity header includes localized Email label and plain-text email`,
         )
         assert.ok(
           resumePrintMetrics.printHeaderText.includes('https://github.com/zsy1207'),

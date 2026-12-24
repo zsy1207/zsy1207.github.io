@@ -37,7 +37,7 @@ export const PUBLICATION_GROUPS: PublicationYearGroup[] = [
           citation: (
             <>
               Wang, X., <strong>Zhou, S.</strong>, &amp; Zhou, W. (2026). Sequential tropical cyclones and intraseasonal waves drive the
-              record-breaking circulation-convection decoupling of the 2023 south China sea summer monsoon onset. Atmospheric
+              record-breaking circulation-convection decoupling of the 2023 South China Sea summer monsoon onset. Atmospheric
               Research, 108949.{" "}
               <a
                 href="https://doi.org/10.1016/j.atmosres.2026.108949"
