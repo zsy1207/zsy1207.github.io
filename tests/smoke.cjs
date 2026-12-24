@@ -2166,7 +2166,7 @@ async function main() {
 
     await page.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
-    const citations = page.locator('main ol > li > span:nth-child(2)')
+    const citations = page.locator('main ol > li p')
     const citationCount = await citations.count()
     assert.ok(citationCount > 0, 'publications page renders citations')
     for (let index = 0; index < citationCount; index += 1) {
@@ -3422,7 +3422,6 @@ async function main() {
 
       for (const { route, minLinks } of [
         { route: '/', minLinks: 2 },
-        { route: '/publications', minLinks: 3 },
       ]) {
         await linkContrastPage.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
         await expect(linkContrastPage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
@@ -3644,6 +3643,183 @@ async function main() {
       await mobileForcedContext.close()
     }
     pass('primitives and CodeBlock pre preserve visible unclipped CSS focus outline, active state indicators, and readable contrast in light and dark forced-colors modes')
+
+    // Contact links, inline social SVGs, static list rows, and structured publication actions.
+    for (const colorScheme of ['light', 'dark']) {
+      const harmonyContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
+      await harmonyContext.addInitScript(() => {
+        window.__copiedValues = []
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: async (text) => {
+              window.__copiedValues.push(text)
+            },
+          },
+        })
+      })
+      const harmonyPage = await newPage(harmonyContext)
+      collectBrowserErrors(harmonyPage, errors)
+
+      // 1. Home page: mailto omits target/rel, external links keep target="_blank" rel="noopener noreferrer",
+      //    and all 5 social icons render inline SVGs inheriting hover accent color.
+      await harmonyPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+      const homeSocialList = harmonyPage.locator('main ul')
+      const homeMailLink = homeSocialList.locator('a[href^="mailto:"]')
+      await expect(homeMailLink).toHaveCount(1)
+      await expect(homeMailLink).toContainText('Email')
+      assert.equal(await homeMailLink.getAttribute('target'), null, `${colorScheme} home mailto omits target`)
+      assert.equal(await homeMailLink.getAttribute('rel'), null, `${colorScheme} home mailto omits rel`)
+
+      await languageControls(harmonyPage).zh.click()
+      await expect(homeMailLink).toContainText('邮箱')
+      assert.equal(await homeMailLink.getAttribute('target'), null, `${colorScheme} home zh mailto omits target`)
+      assert.equal(await homeMailLink.getAttribute('rel'), null, `${colorScheme} home zh mailto omits rel`)
+      await languageControls(harmonyPage).en.click()
+      await expect(homeMailLink).toContainText('Email')
+
+      const homeExternalSocials = homeSocialList.locator('a[href^="http"]')
+      assert.equal(await homeExternalSocials.count(), 4, `${colorScheme} home has 4 external social links`)
+      for (let i = 0; i < 4; i += 1) {
+        await expect(homeExternalSocials.nth(i)).toHaveAttribute('target', '_blank')
+        await expect(homeExternalSocials.nth(i)).toHaveAttribute('rel', 'noopener noreferrer')
+      }
+
+      assert.equal(await homeSocialList.locator('img').count(), 0, `${colorScheme} home social icons render no img tags`)
+      assert.equal(await homeSocialList.locator('svg').count(), 5, `${colorScheme} home social icons render 5 inline SVGs`)
+
+      const scholarLink = homeSocialList.locator('a', { hasText: 'Google Scholar' })
+      const githubLink = homeSocialList.locator('a', { hasText: 'GitHub' })
+      const scholarSvg = scholarLink.locator('svg')
+      const githubSvg = githubLink.locator('svg')
+      const restingScholarColor = await scholarSvg.evaluate((el) => getComputedStyle(el).color)
+      await scholarLink.hover()
+      await scholarLink.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)))
+      const hoveredScholarColor = await scholarSvg.evaluate((el) => getComputedStyle(el).color)
+      await githubLink.hover()
+      await githubLink.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)))
+      const hoveredGithubColor = await githubSvg.evaluate((el) => getComputedStyle(el).color)
+      assert.notEqual(hoveredScholarColor, restingScholarColor, `${colorScheme} Google Scholar SVG changes color on hover`)
+      assert.equal(hoveredScholarColor, hoveredGithubColor, `${colorScheme} Google Scholar SVG matches GitHub SVG hover accent color`)
+
+      // 2. Footer on non-home route: mailto omits target/rel, external links keep target="_blank".
+      await harmonyPage.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
+      const footerMailLink = harmonyPage.locator('footer a[href^="mailto:"]')
+      await expect(footerMailLink).toHaveCount(1)
+      assert.equal(await footerMailLink.getAttribute('target'), null, `${colorScheme} footer mailto omits target`)
+      assert.equal(await footerMailLink.getAttribute('rel'), null, `${colorScheme} footer mailto omits rel`)
+      const footerExternalSocials = harmonyPage.locator('footer a[href^="http"]')
+      assert.equal(await footerExternalSocials.count(), 4, `${colorScheme} footer has 4 external social links`)
+      for (let i = 0; i < 4; i += 1) {
+        await expect(footerExternalSocials.nth(i)).toHaveAttribute('target', '_blank')
+        await expect(footerExternalSocials.nth(i)).toHaveAttribute('rel', 'noopener noreferrer')
+      }
+
+      // 3. Publications rows omit hover fill and provide structured DOI, Copy citation, and Copy BibTeX actions.
+      const firstPubRow = harmonyPage.locator('main ol > li').first()
+      const pubRowBgBefore = await firstPubRow.evaluate((el) => getComputedStyle(el).backgroundColor)
+      await firstPubRow.hover()
+      const pubRowBgAfter = await firstPubRow.evaluate((el) => getComputedStyle(el).backgroundColor)
+      assert.equal(pubRowBgAfter, pubRowBgBefore, `${colorScheme} publication row does not gain hover background fill`)
+
+      const firstCitationText = await firstPubRow.locator('p').innerText()
+      assert.ok(!firstCitationText.includes('https://doi.org/'), `${colorScheme} publication citation omits raw inline DOI URL`)
+
+      const firstDoiLink = firstPubRow.locator('[data-publication-actions] a[href^="https://doi.org/"]')
+      await expect(firstDoiLink).toHaveCount(1)
+      await expect(firstDoiLink).toHaveAttribute('target', '_blank')
+      await expect(firstDoiLink).toHaveAttribute('rel', 'noopener noreferrer')
+      assert.equal(
+        await firstDoiLink.locator('[data-publication-print-doi]').evaluate((el) => getComputedStyle(el).display),
+        'none',
+        `${colorScheme} screen /publications hides print-only full DOI text`,
+      )
+
+      const copyCitationBtn = firstPubRow.locator('button[data-publication-copy="citation"]')
+      const copyBibtexBtn = firstPubRow.locator('button[data-publication-copy="bibtex"]')
+      const pubStatus = firstPubRow.locator('[role="status"]')
+
+      await copyCitationBtn.click()
+      await expect(copyCitationBtn).toContainText('Copied')
+      await expect(pubStatus).toHaveText('Citation copied to clipboard')
+      const copiedCitation = await harmonyPage.evaluate(() => window.__copiedValues.at(-1))
+      assert.ok(copiedCitation.includes('43(11), 2484–2499'), `${colorScheme} Copy citation includes official volume/issue/pages`)
+      assert.ok(copiedCitation.includes('https://doi.org/10.1007/s00376-026-6125-2'), `${colorScheme} Copy citation copies full citation with DOI`)
+
+      await copyBibtexBtn.click()
+      await expect(copyBibtexBtn).toContainText('Copied')
+      await expect(pubStatus).toHaveText('BibTeX copied to clipboard')
+      const copiedBibtex = await harmonyPage.evaluate(() => window.__copiedValues.at(-1))
+      assert.match(copiedBibtex, /^@article\{/, `${colorScheme} Copy BibTeX copies valid BibTeX entry`)
+      assert.ok(copiedBibtex.includes('volume = {43}'), `${colorScheme} Copy BibTeX includes official volume`)
+      assert.ok(copiedBibtex.includes('number = {11}'), `${colorScheme} Copy BibTeX includes official issue number`)
+      assert.ok(copiedBibtex.includes('pages = {2484--2499}'), `${colorScheme} Copy BibTeX includes official page range`)
+      assert.ok(copiedBibtex.includes('{China}') && copiedBibtex.includes('{India}'), `${colorScheme} Copy BibTeX preserves proper-noun capitalization`)
+
+      // Switch to Chinese and verify localized publication action labels, copied feedback, and footer email label.
+      await languageControls(harmonyPage).zh.click()
+      await expect(harmonyPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+      await expect(footerMailLink).toContainText('邮箱')
+      const secondPubRow = harmonyPage.locator('main ol > li').nth(1)
+      const zhCopyCitationBtn = secondPubRow.locator('button[data-publication-copy="citation"]')
+      const zhCopyBibtexBtn = secondPubRow.locator('button[data-publication-copy="bibtex"]')
+      await expect(zhCopyCitationBtn).toContainText('复制引用')
+      await expect(zhCopyBibtexBtn).toContainText('复制 BibTeX')
+      await zhCopyCitationBtn.click()
+      await expect(zhCopyCitationBtn).toContainText('已复制')
+      await expect(secondPubRow.locator('[role="status"]')).toHaveText('引用已复制到剪贴板')
+
+      // 4. Resume Honors rows omit hover fill.
+      await harmonyPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+      const honorsSection = harmonyPage.locator('main section').filter({ has: harmonyPage.locator('h2', { hasText: /^(Honors & Awards|荣誉获奖)$/ }) })
+      const firstHonorRow = honorsSection.locator('ul > li').first()
+      const honorBgBefore = await firstHonorRow.evaluate((el) => getComputedStyle(el).backgroundColor)
+      await firstHonorRow.hover()
+      const honorBgAfter = await firstHonorRow.evaluate((el) => getComputedStyle(el).backgroundColor)
+      assert.equal(honorBgAfter, honorBgBefore, `${colorScheme} Honors row does not gain hover background fill`)
+
+      // 5. Clickable ListEntry rows on /blogs still preserve hover fill.
+      await harmonyPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+      const firstBlogEntry = harmonyPage.locator('main ul > li > a').first()
+      const blogBgBefore = await firstBlogEntry.evaluate((el) => getComputedStyle(el).backgroundColor)
+      await firstBlogEntry.hover()
+      await firstBlogEntry.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)))
+      const blogBgAfter = await firstBlogEntry.evaluate((el) => getComputedStyle(el).backgroundColor)
+      assert.notEqual(blogBgAfter, blogBgBefore, `${colorScheme} clickable ListEntry on /blogs preserves hover background fill`)
+
+      await harmonyContext.close()
+
+      // 6. Publication copy failure fallback shows inline error with >= 4.5:1 contrast.
+      const pubFailContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
+      await pubFailContext.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: () => Promise.reject(new DOMException('Clipboard denied', 'NotAllowedError')),
+          },
+        })
+        document.execCommand = () => false
+      })
+      const pubFailPage = await newPage(pubFailContext)
+      collectBrowserErrors(pubFailPage, errors)
+      await pubFailPage.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
+      const failPubRow = pubFailPage.locator('main ol > li').first()
+      const failCopyBtn = failPubRow.locator('button[data-publication-copy="citation"]')
+      await failCopyBtn.click()
+      await expect(failCopyBtn).toContainText('Copy failed')
+      await expect(failPubRow.locator('[role="status"]')).toHaveText('Failed to copy citation to clipboard')
+      const failContrast = await failCopyBtn.evaluate((el) => {
+        const bgChain = []
+        for (let cur = el; cur; cur = cur.parentElement) bgChain.push(cur)
+        bgChain.reverse()
+        const colors = bgChain.map((node) => getComputedStyle(node).backgroundColor)
+        return { fg: getComputedStyle(el).color, bgs: colors }
+      })
+      const failResult = computeCompositedContrast(failContrast.fg, failContrast.bgs)
+      assert.ok(failResult.ratio >= 4.5, `${colorScheme} publication copy error contrast ${failResult.ratio}:1 must be >= 4.5:1`)
+      await pubFailContext.close()
+    }
+    pass('mailto links omit target="_blank", social icons render inline SVGs with accent hover, static rows omit hover fill, and publication copy actions work with accessible feedback')
 
     {
       const darkShadowContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
@@ -3881,6 +4057,24 @@ async function main() {
       await printPage.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
       const pubPrintMetrics = await printPage.evaluate(() => {
         const bodyStyle = getComputedStyle(document.body)
+        const copyButtonDisplays = Array.from(document.querySelectorAll('main button[data-publication-copy]')).map(
+          (el) => getComputedStyle(el).display,
+        )
+        const doiEntries = Array.from(document.querySelectorAll('main [data-publication-actions] a[href^="https://doi.org/"]')).map(
+          (anchor) => {
+            const screenLabel = anchor.querySelector('[data-publication-screen-doi]')
+            const icon = anchor.querySelector('svg')
+            const printDoi = anchor.querySelector('[data-publication-print-doi]')
+            return {
+              href: anchor.getAttribute('href'),
+              screenLabelDisplay: screenLabel ? getComputedStyle(screenLabel).display : null,
+              iconDisplay: icon ? getComputedStyle(icon).display : null,
+              printDoiDisplay: printDoi ? getComputedStyle(printDoi).display : null,
+              printDoiText: printDoi ? printDoi.textContent.trim() : '',
+              visibleText: anchor.innerText.trim(),
+            }
+          },
+        )
         return {
           bodyBg: bodyStyle.backgroundColor,
           bodyColor: bodyStyle.color,
@@ -3891,6 +4085,8 @@ async function main() {
             breakInside: getComputedStyle(el).breakInside,
             color: getComputedStyle(el).color,
           })),
+          copyButtonDisplays,
+          doiEntries,
         }
       })
       assert.equal(pubPrintMetrics.bodyBg, 'rgb(255, 255, 255)', `print /publications (${theme}): white background`)
@@ -3906,6 +4102,19 @@ async function main() {
           ratio >= 10,
           `print /publications (${theme}): citation .text-body-foreground (${item.color}) must contrast >= 10:1 on white, got ${ratio.toFixed(2)}:1`,
         )
+      }
+      assert.ok(pubPrintMetrics.copyButtonDisplays.length >= 2, `print /publications (${theme}): expected copy buttons`)
+      assert.ok(
+        pubPrintMetrics.copyButtonDisplays.every((display) => display === 'none'),
+        `print /publications (${theme}): copy buttons must be hidden in print`,
+      )
+      assert.equal(pubPrintMetrics.doiEntries.length, 3, `print /publications (${theme}): expected 3 DOI links`)
+      for (const entry of pubPrintMetrics.doiEntries) {
+        assert.equal(entry.screenLabelDisplay, 'none', `print /publications (${theme}): screen-only "DOI" label hidden`)
+        assert.equal(entry.iconDisplay, 'none', `print /publications (${theme}): external arrow icon hidden in print`)
+        assert.notEqual(entry.printDoiDisplay, 'none', `print /publications (${theme}): readable DOI URL visible in print`)
+        assert.equal(entry.printDoiText, entry.href, `print /publications (${theme}): printed DOI text matches href`)
+        assert.equal(entry.visibleText, entry.href, `print /publications (${theme}): visible printed anchor text is full DOI URL`)
       }
 
       await printPage.goto(`${baseURL}/news`, { waitUntil: 'networkidle' })
