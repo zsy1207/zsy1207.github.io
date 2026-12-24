@@ -57,7 +57,20 @@ function hasAriaHiddenTrue(
 
 const ALPHANUMERIC_RE = /[\p{L}\p{N}]/u
 
-function expressionHasVisibleAlphanumericText(expr: ts.Expression): boolean {
+function decodeJsxText(raw: string): string {
+  return raw
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => {
+      const cp = Number.parseInt(hex, 16)
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : ""
+    })
+    .replace(/&#(\d+);/g, (_, dec: string) => {
+      const cp = Number.parseInt(dec, 10)
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : ""
+    })
+    .replace(/&[a-zA-Z][a-zA-Z0-9]*;/g, "")
+}
+
+function expressionHasProvableAlphanumericText(expr: ts.Expression): boolean {
   if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
     return ALPHANUMERIC_RE.test(expr.text)
   }
@@ -65,33 +78,63 @@ function expressionHasVisibleAlphanumericText(expr: ts.Expression): boolean {
     if (ALPHANUMERIC_RE.test(expr.head.text)) return true
     return expr.templateSpans.some(
       (span) =>
-        expressionHasVisibleAlphanumericText(span.expression) ||
+        expressionHasProvableAlphanumericText(span.expression) ||
         ALPHANUMERIC_RE.test(span.literal.text)
     )
   }
-  if (ts.isNumericLiteral(expr)) {
+  if (ts.isNumericLiteral(expr) || ts.isBigIntLiteral(expr)) {
     return true
   }
-  if (ts.isParenthesizedExpression(expr)) {
-    return expressionHasVisibleAlphanumericText(expr.expression)
+  if (
+    ts.isParenthesizedExpression(expr) ||
+    ts.isAsExpression(expr) ||
+    ts.isSatisfiesExpression(expr) ||
+    ts.isNonNullExpression(expr)
+  ) {
+    return expressionHasProvableAlphanumericText(expr.expression)
   }
-  return true
+  if (ts.isConditionalExpression(expr)) {
+    return (
+      expressionHasProvableAlphanumericText(expr.whenTrue) ||
+      expressionHasProvableAlphanumericText(expr.whenFalse)
+    )
+  }
+  if (ts.isBinaryExpression(expr)) {
+    const op = expr.operatorToken.kind
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return expressionHasProvableAlphanumericText(expr.right)
+    }
+    if (
+      op === ts.SyntaxKind.BarBarToken ||
+      op === ts.SyntaxKind.QuestionQuestionToken
+    ) {
+      return (
+        expressionHasProvableAlphanumericText(expr.left) ||
+        expressionHasProvableAlphanumericText(expr.right)
+      )
+    }
+  }
+  if (ts.isJsxElement(expr) || ts.isJsxFragment(expr)) {
+    return jsxChildrenHaveProvableAlphanumericText(expr.children)
+  }
+  return false
 }
 
-function jsxChildrenHaveAlphanumericText(
+function jsxChildrenHaveProvableAlphanumericText(
   children: ts.NodeArray<ts.JsxChild>
 ): boolean {
   for (const child of children) {
     if (ts.isJsxText(child)) {
-      if (ALPHANUMERIC_RE.test(child.text)) return true
+      if (ALPHANUMERIC_RE.test(decodeJsxText(child.text))) return true
     } else if (ts.isJsxExpression(child)) {
-      if (child.expression && expressionHasVisibleAlphanumericText(child.expression)) {
+      if (
+        child.expression &&
+        expressionHasProvableAlphanumericText(child.expression)
+      ) {
         return true
       }
-    } else if (ts.isJsxElement(child)) {
-      if (jsxChildrenHaveAlphanumericText(child.children)) return true
-    } else if (ts.isJsxFragment(child)) {
-      if (jsxChildrenHaveAlphanumericText(child.children)) return true
+    } else if (ts.isJsxElement(child) || ts.isJsxFragment(child)) {
+      if (jsxChildrenHaveProvableAlphanumericText(child.children)) return true
     }
   }
   return false
@@ -108,12 +151,12 @@ function isInsideDecorativeAriaHiddenElement(node: ts.Node): boolean {
       if (hasAriaHiddenTrue(current.attributes)) {
         return (
           !ts.isJsxElement(current.parent) ||
-          !jsxChildrenHaveAlphanumericText(current.parent.children)
+          !jsxChildrenHaveProvableAlphanumericText(current.parent.children)
         )
       }
     } else if (ts.isJsxElement(current)) {
       if (hasAriaHiddenTrue(current.openingElement.attributes)) {
-        return !jsxChildrenHaveAlphanumericText(current.children)
+        return !jsxChildrenHaveProvableAlphanumericText(current.children)
       }
     }
     current = current.parent
@@ -246,10 +289,14 @@ test("guard rejects sub-100% opacity modifiers on readable text, placeholders, a
 
 test("guard allows aria-hidden decorative elements, list markers, and 100% opacity", () => {
   const sample = `
-    export function Decorative() {
+    export function Decorative({ active }: { active: boolean }) {
       return (
         <div>
           <span aria-hidden="true" className="text-muted-foreground/50">·</span>
+          <span aria-hidden="true" className="text-muted-foreground/50">&middot;</span>
+          <span aria-hidden="true" className="text-muted-foreground/50">&#183;</span>
+          <span aria-hidden="true" className="text-muted-foreground/50">{active ? <Moon /> : <Sun />}</span>
+          <span aria-hidden="true" className="text-muted-foreground/50">{false}</span>
           <svg aria-hidden="true" className="text-muted-foreground/50"><path d="M0 0" /></svg>
           <ul className="list-disc marker:text-muted-foreground/60">
             <li className="text-muted-foreground/100">Opaque</li>
