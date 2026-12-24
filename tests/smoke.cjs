@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const esbuild = require('esbuild')
 const { chromium } = require('playwright')
 const { expect: baseExpect } = require('playwright/test')
 const { blendOver, computeCompositedContrast, contrastRatio, parseRgba, relativeLuminance } = require('./contrast.cjs')
@@ -38,6 +39,99 @@ async function newPage(owner, options) {
     await session.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottle })
   }
   return page
+}
+
+async function buildBlogsMultiPostFixtureBundle() {
+  const repoRoot = path.resolve(__dirname, '..')
+  const result = await esbuild.build({
+    stdin: {
+      contents: `
+        import React from "react"
+        import { createRoot } from "react-dom/client"
+        import { BlogsPage } from "@/components/pages/blogs-page"
+        import { LanguageProvider, useLanguage } from "@/context/language-context"
+
+        const MULTI_POST_FIXTURE = [
+          {
+            id: "codex-remote-guide",
+            slug: "codex-remote-guide",
+            date: "2026-04-17",
+            tags: ["experience"],
+            contentLanguage: "zh",
+            title: { en: "Codex Remote Guide", zh: "Codex 远程指南" },
+            excerpt: { en: "A practical HPC workflow.", zh: "高性能计算的实践工作流。" },
+          },
+          {
+            id: "climate-notes",
+            slug: "climate-notes",
+            date: "2026-01-02",
+            tags: ["expression"],
+            contentLanguage: "en",
+            title: { en: "Climate Notes", zh: "气候笔记" },
+            excerpt: { en: "Interpreting ocean temperature changes.", zh: "理解海洋温度变化。" },
+          },
+        ]
+
+        function FixtureLanguageControls() {
+          const { language, setLanguage } = useLanguage()
+          return (
+            <div role="group" aria-label={language === "en" ? "Language" : "语言"}>
+              <button type="button" aria-pressed={language === "en"} onClick={() => setLanguage("en")}>
+                EN
+              </button>
+              <button type="button" aria-pressed={language === "zh"} onClick={() => setLanguage("zh")}>
+                中文
+              </button>
+            </div>
+          )
+        }
+
+        const root = document.getElementById("root")
+        if (root) {
+          createRoot(root).render(
+            <LanguageProvider>
+              <FixtureLanguageControls />
+              <main>
+                <BlogsPage posts={MULTI_POST_FIXTURE} />
+              </main>
+            </LanguageProvider>,
+          )
+        }
+      `,
+      resolveDir: repoRoot,
+      loader: 'tsx',
+      sourcefile: 'blogs-multi-post-fixture.tsx',
+    },
+    bundle: true,
+    write: false,
+    format: 'iife',
+    jsx: 'automatic',
+    platform: 'browser',
+    tsconfig: path.join(repoRoot, 'tsconfig.json'),
+    define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: [
+      {
+        name: 'stub-next-link',
+        setup(build) {
+          build.onResolve({ filter: /^next\/link$/ }, () => ({
+            path: 'next/link',
+            namespace: 'stub-next-link',
+          }))
+          build.onLoad({ filter: /.*/, namespace: 'stub-next-link' }, () => ({
+            contents: `
+              import React from "react"
+              export default function Link({ href, prefetch: _prefetch, children, ...props }) {
+                return React.createElement("a", { href: typeof href === "string" ? href : String(href), ...props }, children)
+              }
+            `,
+            loader: 'js',
+            resolveDir: repoRoot,
+          }))
+        },
+      },
+    ],
+  })
+  return result.outputFiles[0].text
 }
 
 function languageControls(page) {
@@ -1638,7 +1732,6 @@ async function main() {
     await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     pass('theme toggle exposes static localized dark theme label with aria-pressed state')
 
-    const countLabel = /^(?:\d+\s+(?:projects?|posts?)(?:\s+found)?|(?:找到\s*)?\d+\s*(?:个项目|篇文章))$/i
     for (const route of ['/blogs', '/projects']) {
       await page.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
       const main = page.locator('main')
@@ -1652,8 +1745,20 @@ async function main() {
         await expect(main.locator('input[type="search"], [role="searchbox"]')).toHaveCount(0)
         assert.deepEqual(await linkOrder(), originalOrder, `${route}: list order in ${language}`)
         if (route === '/projects') {
-          await expect(main.getByText(countLabel)).toHaveCount(0)
           await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
+          const sections = main.locator('#projects-results > section')
+          await expect(sections).toHaveCount(2)
+          const authoredSection = sections.nth(0)
+          const contributionsSection = sections.nth(1)
+          await expect(authoredSection.getByRole('heading', { level: 2 }))
+            .toHaveText(language === 'en' ? 'Authored Projects' : '自主项目')
+          await expect(authoredSection).toContainText(language === 'en' ? '4 projects' : '4 个项目')
+          await expect(authoredSection.getByRole('heading', { level: 3 })).toHaveText([
+            'OpenLBM',
+            'atmospheric-science-research',
+            't3code-tray-patch',
+            'FudanGraduateTeachingEvaluation',
+          ])
           const openLBM = links.first()
           await expect(openLBM.getByRole('heading', { name: 'OpenLBM', exact: true })).toBeVisible()
           await expect(openLBM).toHaveAttribute('href', 'https://github.com/zsy1207/OpenLBM')
@@ -1664,8 +1769,28 @@ async function main() {
           await expect(openLBM).toContainText(language === 'en' ? 'dry linear baroclinic model' : '干线性斜压模式')
           await expect(openLBM).toContainText(language === 'en' ? 'Atmospheric Model' : '大气模式')
           await expect(openLBM).toContainText(language === 'en' ? 'View on GitHub' : '查看 GitHub')
-          await expect(links.filter({ has: page.getByRole('heading', { name: 'Graph Weather' }) }))
-            .toContainText(language === 'en' ? 'Contributor' : '贡献者')
+          await expect(contributionsSection.getByRole('heading', { level: 2 }))
+            .toHaveText(language === 'en' ? 'Open-Source Contributions' : '开源贡献')
+          await expect(contributionsSection).toContainText(language === 'en' ? '6 projects' : '6 个项目')
+          const contributionItems = contributionsSection.locator('ul > li')
+          await expect(contributionItems).toHaveCount(6)
+          for (let i = 0; i < 6; i += 1) {
+            const entry = contributionItems.nth(i)
+            await expect(entry).toContainText(language === 'en' ? 'Contribution:' : '贡献：')
+            await expect(entry).toContainText(language === 'en' ? 'Upstream PRs:' : '上游 PR：')
+            await expect(entry).not.toContainText(language === 'en' ? 'Contributor' : '贡献者')
+            const entryLinks = entry.locator('a')
+            assert.ok((await entryLinks.count()) >= 2, `contribution item ${i} should link both repo and upstream PR(s)`)
+          }
+          await expect(
+            contributionsSection.locator('a[href="https://github.com/openclimatefix/graph_weather/pull/260"]'),
+          ).toContainText(language === 'en' ? '(open)' : '(审核中)')
+          await expect(
+            contributionsSection.locator('a[href="https://github.com/sunmoumou1/PlaSiC/pull/11"]'),
+          ).toContainText(language === 'en' ? '(open)' : '(审核中)')
+          await expect(
+            contributionsSection.locator('a[href="https://github.com/sunmoumou1/PlaSiC/pull/6"]'),
+          ).toContainText(language === 'en' ? '(closed)' : '(未合并)')
         } else {
           await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
           await expect(main.getByText(language === 'en' ? '1 post' : '1 篇文章', { exact: true })).toBeVisible()
@@ -1675,12 +1800,110 @@ async function main() {
       await expect(page.locator('html')).toHaveAttribute('lang', 'en')
       pass(
         route === '/projects'
-          ? `${route} keeps its bilingual entries without search or result counts`
+          ? '/projects groups authored projects above open-source contributions with bilingual counts and contribution notes'
           : `${route} hides redundant tag filters and displays localized post count summary`,
       )
     }
 
-    await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    await page.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+    const blogStatusRegion = page.locator('main [role="status"]')
+    await expect(blogStatusRegion).toHaveCount(1)
+    await expect(blogStatusRegion).toHaveAttribute('aria-live', 'polite')
+    await expect(blogStatusRegion).toHaveAttribute('aria-atomic', 'true')
+    await expect(blogStatusRegion).toHaveAttribute('lang', 'en')
+    await expect(blogStatusRegion).toHaveText('')
+    await lang.zh.click()
+    await expect(blogStatusRegion).toHaveAttribute('lang', 'zh-CN')
+    await expect(blogStatusRegion).toHaveText('')
+    await lang.en.click()
+    await expect(blogStatusRegion).toHaveAttribute('lang', 'en')
+    await expect(blogStatusRegion).toHaveText('')
+    pass('/blogs mounts a persistent polite live region and emits no unsolicited status text on the single-post dataset')
+
+    const blogFixturePage = await newPage(browser, { viewport: { width: 1440, height: 1000 } })
+    collectBrowserErrors(blogFixturePage, errors)
+    const fixtureUrl = `${baseURL}/__test-blogs-fixture`
+    await blogFixturePage.route(fixtureUrl, (route) => route.fulfill({
+      status: 200,
+      contentType: 'text/html; charset=utf-8',
+      body: '<!doctype html><html lang="en"><body><div id="root"></div></body></html>',
+    }))
+    await blogFixturePage.goto(fixtureUrl, { waitUntil: 'domcontentloaded' })
+    await blogFixturePage.addScriptTag({ content: await buildBlogsMultiPostFixtureBundle() })
+
+    const fixtureLang = languageControls(blogFixturePage)
+    const fixtureStatus = blogFixturePage.locator('main [role="status"]')
+    const fixtureResults = blogFixturePage.locator('#blogs-results a')
+    const allChipEn = blogFixturePage.getByRole('button', { name: /^All(?:\s*\d+)?$/ })
+    const experienceChipEn = blogFixturePage.getByRole('button', { name: /^Experience(?:\s*\d+)?$/ })
+    const expressionChipEn = blogFixturePage.getByRole('button', { name: /^Expression(?:\s*\d+)?$/ })
+
+    await expect(allChipEn).toBeVisible()
+    await expect(experienceChipEn).toBeVisible()
+    await expect(expressionChipEn).toBeVisible()
+    await expect(allChipEn).toHaveAttribute('aria-pressed', 'true')
+    await expect(fixtureResults).toHaveCount(2)
+    await expect(fixtureStatus).toHaveCount(1)
+    await expect(fixtureStatus).toHaveAttribute('aria-live', 'polite')
+    await expect(fixtureStatus).toHaveAttribute('aria-atomic', 'true')
+    await expect(fixtureStatus).toHaveAttribute('lang', 'en')
+    await expect(fixtureStatus).toHaveText('')
+
+    await fixtureLang.zh.click()
+    await expect(fixtureStatus).toHaveAttribute('lang', 'zh-CN')
+    await expect(fixtureStatus).toHaveText('')
+    await fixtureLang.en.click()
+    await expect(fixtureStatus).toHaveAttribute('lang', 'en')
+    await expect(fixtureStatus).toHaveText('')
+
+    await experienceChipEn.focus()
+    await blogFixturePage.keyboard.press('Enter')
+    await expect(experienceChipEn).toHaveAttribute('aria-pressed', 'true')
+    await expect(experienceChipEn).toBeFocused()
+    await expect(fixtureResults).toHaveCount(1)
+    await expect(fixtureStatus).toHaveText('Showing 1 post for Experience.')
+
+    await expressionChipEn.click()
+    await expect(expressionChipEn).toHaveAttribute('aria-pressed', 'true')
+    await expect(experienceChipEn).toHaveAttribute('aria-pressed', 'false')
+    await expect(fixtureResults).toHaveCount(1)
+    await expect(fixtureStatus).toHaveText('Showing 1 post for Expression.')
+
+    await allChipEn.click()
+    await expect(allChipEn).toHaveAttribute('aria-pressed', 'true')
+    await expect(fixtureResults).toHaveCount(2)
+    await expect(fixtureStatus).toHaveText('Showing 2 posts for All.')
+
+    await fixtureLang.zh.click()
+    await expect(fixtureStatus).toHaveAttribute('lang', 'zh-CN')
+    await expect(fixtureStatus).toHaveText('显示 2 篇文章（全部）。')
+    await blogFixturePage.getByRole('button', { name: /^经验(?:\s*\d+)?$/ }).click()
+    await expect(fixtureResults).toHaveCount(1)
+    await expect(fixtureStatus).toHaveText('显示 1 篇文章（经验）。')
+    await blogFixturePage.getByRole('button', { name: /^表达(?:\s*\d+)?$/ }).click()
+    await expect(fixtureResults).toHaveCount(1)
+    await expect(fixtureStatus).toHaveText('显示 1 篇文章（表达）。')
+
+    await fixtureLang.en.click()
+    await expect(fixtureStatus).toHaveAttribute('lang', 'en')
+    await expect(fixtureStatus).toHaveText('Showing 1 post for Expression.')
+    await blogFixturePage.close()
+    pass('multi-post blog fixture supports visible filters, keyboard selection, and localized live-region announcements')
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    const codexListEntry = page.locator('#blogs-results a[href="/blogs/codex-remote-guide"]')
+    await expect(codexListEntry).toHaveCount(1)
+    await expect(codexListEntry).toContainText('Chinese only')
+    await expect(codexListEntry).toContainText('Read in Chinese')
+    await codexListEntry.click()
+    await page.waitForURL('**/blogs/codex-remote-guide')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+
+    const languageNotice = page.locator('article aside[role="note"]')
+    await expect(languageNotice).toBeVisible()
+    await expect(languageNotice).toContainText('This article is currently available in Chinese only.')
+    const switchToChineseBtn = languageNotice.getByRole('button', { name: 'Switch site to Chinese' })
+    await expect(switchToChineseBtn).toBeVisible()
     const tocNav = page.locator('article nav')
     await expect(tocNav).toHaveCount(1)
     await expect(tocNav).toHaveAccessibleName('On this page')
@@ -1689,21 +1912,41 @@ async function main() {
     const tocLinks = tocNav.locator('a[href^="#"]')
     const tocCount = await tocLinks.count()
     assert.ok(tocCount >= 11, `/blogs/codex-remote-guide: expected at least 11 TOC links, got ${tocCount}`)
-    const tocHrefs = await tocLinks.evaluateAll((items) => items.map((item) => item.getAttribute('href')))
-    for (const href of tocHrefs) {
-      assert.ok(href && href.startsWith('#'), `TOC link has fragment href: ${href}`)
-      const targetId = href.slice(1)
-      const targetExists = await page.evaluate((id) => {
-        const el = document.getElementById(id)
-        return Boolean(el && el.closest('article') && /^H[2-4]$/.test(el.tagName))
-      }, targetId)
-      assert.equal(targetExists, true, `/blogs/codex-remote-guide: TOC target #${targetId} exists in article`)
+
+    const assertTocTargetsLinked = async (phase) => {
+      const tocHrefs = await tocLinks.evaluateAll((items) => items.map((item) => item.getAttribute('href')))
+      assert.equal(tocHrefs.length, tocCount, `/blogs/codex-remote-guide (${phase}): TOC link count preserved`)
+      for (const href of tocHrefs) {
+        assert.ok(href && href.startsWith('#'), `TOC link has fragment href (${phase}): ${href}`)
+        const targetId = href.slice(1)
+        const targetExists = await page.evaluate((id) => {
+          const el = document.getElementById(id)
+          return Boolean(el && el.closest('article') && /^H[2-4]$/.test(el.tagName))
+        }, targetId)
+        assert.equal(targetExists, true, `/blogs/codex-remote-guide (${phase}): TOC target #${targetId} exists in article`)
+      }
     }
-    await lang.zh.click()
+
+    await assertTocTargetsLinked('EN initial')
+
+    await switchToChineseBtn.click()
+    assert.equal(new URL(page.url()).pathname, '/blogs/codex-remote-guide', 'Switch site to Chinese stays on the same article')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect(lang.zh).toHaveAttribute('aria-pressed', 'true')
+    await expect(languageNotice).toHaveCount(0)
     await expect(tocNav).toHaveAccessibleName('目录')
     assert.equal(await tocList.getAttribute('lang'), null)
+    await assertTocTargetsLinked('ZH after notice switch')
+
     await lang.en.click()
-    pass('blog post renders localized table of contents linked to anchored headings')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(lang.en).toHaveAttribute('aria-pressed', 'true')
+    await expect(languageNotice).toBeVisible()
+    await expect(switchToChineseBtn).toBeVisible()
+    await expect(tocNav).toHaveAccessibleName('On this page')
+    await expect(tocList).toHaveAttribute('lang', 'zh-CN')
+    await assertTocTargetsLinked('EN after switching back')
+    pass('blog list badge, inline Chinese-only notice switch button, and linked TOC work end-to-end across EN/ZH')
 
     await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     await expect(page.locator('article pre[role="region"]')).toHaveCount(0)
@@ -2039,6 +2282,353 @@ async function main() {
     }
     await touchContext.close()
 
+    const narrowContext = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true })
+    const narrowPage = await newPage(narrowContext)
+    collectBrowserErrors(narrowPage, errors)
+    await narrowPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    const narrowLang = languageControls(narrowPage)
+    const wcagTextSpacingCss = `
+      * {
+        line-height: 1.5 !important;
+        letter-spacing: 0.12em !important;
+        word-spacing: 0.16em !important;
+      }
+      p {
+        margin-bottom: 2em !important;
+      }
+    `
+    for (const spacingMode of ['normal', 'wcag-1.4.12']) {
+      if (spacingMode === 'wcag-1.4.12') {
+        await narrowPage.addStyleTag({ content: wcagTextSpacingCss })
+      }
+      for (const language of ['en', 'zh']) {
+        await narrowLang[language].click()
+        await expect(narrowPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+        await narrowPage.evaluate(() => document.fonts.ready)
+        const label = `320x568 ${language} (${spacingMode})`
+        await assertNoNewMobileOverflow(narrowPage, `/ (${label})`)
+
+        const brandSpan = narrowPage.locator('header > div > a > span').nth(1)
+        const brandMetrics = await brandSpan.evaluate((el) => {
+          const rect = el.getBoundingClientRect()
+          const headerRect = el.closest('header').getBoundingClientRect()
+          return {
+            text: el.innerText.trim(),
+            clientWidth: el.clientWidth,
+            scrollWidth: el.scrollWidth,
+            clientHeight: el.clientHeight,
+            scrollHeight: el.scrollHeight,
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom,
+            headerBottom: headerRect.bottom,
+            viewportWidth: window.innerWidth,
+          }
+        })
+        assert.equal(
+          brandMetrics.text,
+          language === 'en' ? 'Shiyang Zhou' : '周世扬',
+          `${label}: unexpected brand text ${JSON.stringify(brandMetrics)}`,
+        )
+        assert.ok(
+          brandMetrics.scrollWidth <= brandMetrics.clientWidth + 1,
+          `${label}: brand label horizontally clipped ${JSON.stringify(brandMetrics)}`,
+        )
+        assert.ok(
+          brandMetrics.scrollHeight <= brandMetrics.clientHeight + 1,
+          `${label}: brand label vertically clipped ${JSON.stringify(brandMetrics)}`,
+        )
+        assert.ok(
+          brandMetrics.left >= 0 && brandMetrics.right <= brandMetrics.viewportWidth + 1,
+          `${label}: brand label overflows viewport ${JSON.stringify(brandMetrics)}`,
+        )
+
+        const menuButtonName = language === 'en' ? 'Open menu' : '打开菜单'
+        const themeButtonName = language === 'en' ? 'Dark theme' : '深色主题'
+        const controlBounds = []
+        for (const [name, locator] of [
+          ['Brand', narrowPage.locator('header > div > a')],
+          [themeButtonName, narrowPage.getByRole('button', { name: themeButtonName, exact: true })],
+          ['EN', narrowLang.en],
+          ['中文', narrowLang.zh],
+          [menuButtonName, narrowPage.getByRole('button', { name: menuButtonName, exact: true })],
+        ]) {
+          const bounds = await locator.boundingBox()
+          assert.ok(
+            bounds && bounds.width >= 44 && bounds.height >= 44,
+            `${label} ${name}: 44px touch target ${JSON.stringify(bounds)}`,
+          )
+          controlBounds.push({ name, bounds })
+        }
+        for (let i = 0; i < controlBounds.length; i += 1) {
+          for (let j = i + 1; j < controlBounds.length; j += 1) {
+            const a = controlBounds[i].bounds
+            const b = controlBounds[j].bounds
+            const overlapsX = a.x < b.x + b.width - 1 && a.x + a.width > b.x + 1
+            const overlapsY = a.y < b.y + b.height - 1 && a.y + a.height > b.y + 1
+            assert.ok(
+              !(overlapsX && overlapsY),
+              `${label}: header controls overlap (${controlBounds[i].name} vs ${controlBounds[j].name}): ${JSON.stringify({ a, b })}`,
+            )
+          }
+        }
+
+        const openMenuBtn = narrowPage.getByRole('button', { name: menuButtonName, exact: true })
+        await openMenuBtn.click()
+        await expect(narrowPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
+        await expect.poll(() => narrowPage.evaluate(() => document.getElementById('mobile-navigation').getBoundingClientRect().height)).toBeGreaterThan(0)
+        const drawerLayout = await narrowPage.evaluate(() => {
+          const headerBar = document.querySelector('header > div')
+          const drawer = document.getElementById('mobile-navigation')
+          return {
+            headerBarBottom: headerBar.getBoundingClientRect().bottom,
+            drawerTop: drawer.getBoundingClientRect().top,
+            drawerHeight: drawer.getBoundingClientRect().height,
+          }
+        })
+        assert.ok(
+          drawerLayout.drawerTop >= drawerLayout.headerBarBottom - 1 && drawerLayout.drawerHeight > 0,
+          `${label}: mobile drawer overlaps header bar ${JSON.stringify(drawerLayout)}`,
+        )
+        const closeMenuName = language === 'en' ? 'Close menu' : '关闭菜单'
+        await narrowPage.getByRole('button', { name: closeMenuName, exact: true }).click()
+        await expect(narrowPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
+      }
+    }
+
+    await narrowPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    await narrowPage.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    for (const language of ['en', 'zh']) {
+      await narrowLang[language].click()
+      await expect(narrowPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+      await narrowPage.evaluate(() => document.fonts.ready)
+      const label = `320x568 ${language} (200% text zoom)`
+      const zoomMetrics = await narrowPage.evaluate(() => {
+        const brandSpan = document.querySelector('header > div > a > span:nth-of-type(2)')
+        const brandRect = brandSpan.getBoundingClientRect()
+        const controls = Array.from(
+          document.querySelectorAll('header > div > a, header > div > div > button, header > div > div > [role="group"] button'),
+        ).map((el) => {
+          const r = el.getBoundingClientRect()
+          return {
+            name: el.getAttribute('aria-label') || el.innerText.trim(),
+            x: r.x,
+            y: r.y,
+            width: r.width,
+            height: r.height,
+            right: r.right,
+          }
+        })
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          brandScrollWidth: brandSpan.scrollWidth,
+          brandClientWidth: brandSpan.clientWidth,
+          brandScrollHeight: brandSpan.scrollHeight,
+          brandClientHeight: brandSpan.clientHeight,
+          brandLeft: brandRect.left,
+          brandRight: brandRect.right,
+          controls,
+        }
+      })
+      assert.ok(
+        zoomMetrics.scrollWidth <= zoomMetrics.innerWidth + 1,
+        `${label}: horizontal document overflow under 200% text zoom ${JSON.stringify(zoomMetrics)}`,
+      )
+      assert.ok(
+        zoomMetrics.brandScrollWidth <= zoomMetrics.brandClientWidth + 1 &&
+          zoomMetrics.brandScrollHeight <= zoomMetrics.brandClientHeight + 1 &&
+          zoomMetrics.brandLeft >= 0 &&
+          zoomMetrics.brandRight <= zoomMetrics.innerWidth + 1,
+        `${label}: brand label clipped or overflowing under 200% text zoom ${JSON.stringify(zoomMetrics)}`,
+      )
+      for (const control of zoomMetrics.controls) {
+        assert.ok(
+          control.width >= 44 && control.height >= 44 && control.x >= -1 && control.right <= zoomMetrics.innerWidth + 1,
+          `${label} ${control.name}: control clipped or under 44px under 200% text zoom ${JSON.stringify(control)}`,
+        )
+      }
+      for (let i = 0; i < zoomMetrics.controls.length; i += 1) {
+        for (let j = i + 1; j < zoomMetrics.controls.length; j += 1) {
+          const a = zoomMetrics.controls[i]
+          const b = zoomMetrics.controls[j]
+          const overlapsX = a.x < b.x + b.width - 1 && a.x + a.width > b.x + 1
+          const overlapsY = a.y < b.y + b.height - 1 && a.y + a.height > b.y + 1
+          assert.ok(
+            !(overlapsX && overlapsY),
+            `${label}: controls overlap under 200% text zoom (${a.name} vs ${b.name}): ${JSON.stringify({ a, b })}`,
+          )
+        }
+      }
+    }
+
+    await narrowPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+    const scrollOffsetCheck = await narrowPage.evaluate(() => {
+      const header = document.querySelector('header')
+      const main = document.getElementById('main-content')
+      const scrollPaddingTop = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+      window.scrollTo(0, 600)
+      main.scrollIntoView()
+      return {
+        headerHeight: header.getBoundingClientRect().height,
+        headerBottom: header.getBoundingClientRect().bottom,
+        mainTop: main.getBoundingClientRect().top,
+        scrollPaddingTop,
+      }
+    })
+    assert.ok(
+      scrollOffsetCheck.scrollPaddingTop >= scrollOffsetCheck.headerHeight,
+      `320x568 scroll-padding-top should clear sticky header: ${JSON.stringify(scrollOffsetCheck)}`,
+    )
+    assert.ok(
+      scrollOffsetCheck.mainTop >= scrollOffsetCheck.headerBottom - 1,
+      `320x568 #main-content should stay below sticky header bottom edge: ${JSON.stringify(scrollOffsetCheck)}`,
+    )
+    pass('320px narrow mobile header reflows cleanly in EN/ZH across normal, WCAG 1.4.12 spacing, and 200% text-only zoom without horizontal overflow')
+    await narrowContext.close()
+
+    const desktopBreakpointContext = await browser.newContext({ viewport: { width: 1024, height: 900 } })
+    const desktopBreakpointPage = await newPage(desktopBreakpointContext)
+    collectBrowserErrors(desktopBreakpointPage, errors)
+    await desktopBreakpointPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    const desktopBreakpointLang = languageControls(desktopBreakpointPage)
+    for (const spacingMode of ['normal', 'wcag-1.4.12']) {
+      if (spacingMode === 'wcag-1.4.12') {
+        await desktopBreakpointPage.addStyleTag({ content: wcagTextSpacingCss })
+      }
+      for (const language of ['en', 'zh']) {
+        await desktopBreakpointLang[language].click()
+        await expect(desktopBreakpointPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+        await desktopBreakpointPage.evaluate(() => document.fonts.ready)
+
+        const navLabel = language === 'en' ? 'Main navigation' : '主导航'
+        const navLocator = desktopBreakpointPage.locator(`header nav[aria-label="${navLabel}"]`)
+        const menuBtnLocator = desktopBreakpointPage.locator('button[aria-controls="mobile-navigation"]')
+        await expect(navLocator).toBeVisible()
+        await expect(menuBtnLocator).toBeHidden()
+
+        const label = `1024x900 ${language} (${spacingMode})`
+        const metrics = await desktopBreakpointPage.evaluate(() => {
+          const header = document.querySelector('header')
+          const brand = document.querySelector('header > div > a')
+          const brandSpan = brand.querySelectorAll('span')[1]
+          const nav = document.querySelector('header > div > nav')
+          const themeBtn = document.querySelector('header > div > div > button')
+          const langGroup = document.querySelector('header > div > div > [role="group"]')
+          const brandRect = brand.getBoundingClientRect()
+          const navRect = nav.getBoundingClientRect()
+          const themeRect = themeBtn.getBoundingClientRect()
+          const langRect = langGroup.getBoundingClientRect()
+          const navLinkTops = Array.from(nav.querySelectorAll('a')).map((a) => Math.round(a.getBoundingClientRect().top))
+          return {
+            docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+            headerHeight: Math.round(header.getBoundingClientRect().height),
+            brandText: brandSpan.innerText.trim(),
+            brandScrollWidth: brandSpan.scrollWidth,
+            brandClientWidth: brandSpan.clientWidth,
+            brandScrollHeight: brandSpan.scrollHeight,
+            brandClientHeight: brandSpan.clientHeight,
+            brandRight: Math.round(brandRect.right),
+            navLeft: Math.round(navRect.left),
+            navRight: Math.round(navRect.right),
+            navCenter: Number(((navRect.left + navRect.right) / 2).toFixed(1)),
+            viewportCenter: window.innerWidth / 2,
+            themeLeft: Math.round(themeRect.left),
+            langRight: Math.round(langRect.right),
+            viewportWidth: window.innerWidth,
+            navRowCount: new Set(navLinkTops).size,
+            scrollPaddingTop: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
+          }
+        })
+
+        assert.ok(metrics.docOverflow <= 1, `${label}: horizontal overflow ${JSON.stringify(metrics)}`)
+        assert.ok(
+          Math.abs(metrics.navCenter - metrics.viewportCenter) <= 1,
+          `${label}: desktop nav should remain centered ${JSON.stringify(metrics)}`,
+        )
+        assert.equal(
+          metrics.brandText,
+          language === 'en' ? 'Shiyang Zhou' : 'Shiyang Zhou（周世扬）',
+          `${label}: unexpected brand text ${JSON.stringify(metrics)}`,
+        )
+        assert.ok(
+          metrics.brandScrollWidth <= metrics.brandClientWidth + 1 && metrics.brandScrollHeight <= metrics.brandClientHeight + 1,
+          `${label}: brand label clipped ${JSON.stringify(metrics)}`,
+        )
+        assert.ok(
+          metrics.brandRight <= metrics.navLeft + 1,
+          `${label}: brand overlaps top nav ${JSON.stringify(metrics)}`,
+        )
+        assert.ok(
+          metrics.navRight <= metrics.themeLeft + 1,
+          `${label}: top nav overlaps right controls ${JSON.stringify(metrics)}`,
+        )
+        assert.ok(
+          metrics.langRight <= metrics.viewportWidth + 1,
+          `${label}: right controls overflow viewport ${JSON.stringify(metrics)}`,
+        )
+        if (spacingMode === 'normal') {
+          assert.equal(metrics.navRowCount, 1, `${label}: top nav should stay single-row in normal spacing ${JSON.stringify(metrics)}`)
+        }
+        assert.ok(
+          metrics.scrollPaddingTop >= metrics.headerHeight,
+          `${label}: scroll-padding-top should clear sticky header ${JSON.stringify(metrics)}`,
+        )
+      }
+    }
+
+    await desktopBreakpointPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+    for (const spacingMode of ['normal', 'wcag-1.4.12']) {
+      if (spacingMode === 'wcag-1.4.12') {
+        await desktopBreakpointPage.addStyleTag({ content: wcagTextSpacingCss })
+      }
+      const desktopScrollCheck = await desktopBreakpointPage.evaluate(() => {
+        const header = document.querySelector('header')
+        const main = document.getElementById('main-content')
+        const scrollPaddingTop = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+        window.scrollTo(0, 600)
+        main.scrollIntoView()
+        return {
+          headerHeight: header.getBoundingClientRect().height,
+          headerBottom: header.getBoundingClientRect().bottom,
+          mainTop: main.getBoundingClientRect().top,
+          scrollPaddingTop,
+        }
+      })
+      assert.ok(
+        desktopScrollCheck.scrollPaddingTop >= desktopScrollCheck.headerHeight,
+        `1024x900 (${spacingMode}) scroll-padding-top should clear sticky header: ${JSON.stringify(desktopScrollCheck)}`,
+      )
+      assert.ok(
+        desktopScrollCheck.mainTop >= desktopScrollCheck.headerBottom - 1,
+        `1024x900 (${spacingMode}) #main-content should stay below sticky header bottom edge: ${JSON.stringify(desktopScrollCheck)}`,
+      )
+    }
+
+    await desktopBreakpointPage.setViewportSize({ width: 1440, height: 900 })
+    await desktopBreakpointPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    for (const language of ['en', 'zh']) {
+      await desktopBreakpointLang[language].click()
+      await expect(desktopBreakpointPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+      await desktopBreakpointPage.evaluate(() => document.fonts.ready)
+      const wideMetrics = await desktopBreakpointPage.evaluate(() => {
+        const navRect = document.querySelector('header > div > nav').getBoundingClientRect()
+        return {
+          docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+          navCenter: Number(((navRect.left + navRect.right) / 2).toFixed(1)),
+          viewportCenter: window.innerWidth / 2,
+        }
+      })
+      assert.ok(wideMetrics.docOverflow <= 1, `1440x900 ${language}: horizontal overflow ${JSON.stringify(wideMetrics)}`)
+      assert.ok(
+        Math.abs(wideMetrics.navCenter - wideMetrics.viewportCenter) <= 1,
+        `1440x900 ${language}: desktop nav should remain centered ${JSON.stringify(wideMetrics)}`,
+      )
+    }
+    pass('1024px/1440px lg desktop header keeps top nav centered and visible, menu hidden, unclipped brands, zero collisions across normal/WCAG spacing, and clears anchor targets')
+    await desktopBreakpointContext.close()
+
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })
     await initialThemeContext.addInitScript(() => localStorage.setItem('theme', 'dark'))
     const initialThemePage = await newPage(initialThemeContext)
@@ -2173,6 +2763,82 @@ async function main() {
     assert.deepEqual(hydrationWarnings, [], `expected zero hydration warnings for returning zh+dark visitor: ${JSON.stringify(hydrationWarnings)}`)
     pass('returning Chinese dark-mode visitor hydrates cleanly with zero mount slide transitions or hydration warnings')
     await returningZhDarkContext.close()
+
+    // Hold the client bundles until the English SSR failsafe has actually
+    // painted. Once hydration resumes, neither thumb may slide on mount.
+    for (const routePath of ['/', '/blogs/codex-remote-guide']) {
+      const delayedContext = await browser.newContext({ colorScheme: 'light' })
+      await delayedContext.addInitScript(() => {
+        localStorage.setItem('language', 'zh')
+        localStorage.setItem('theme', 'dark')
+        window.__sawPendingLanguage = false
+        window.__mountTransitionEvents = []
+        const observer = new MutationObserver(() => {
+          const root = document.documentElement
+          if (root?.lang === 'zh-CN' && root.hasAttribute('data-lang-pending')) {
+            window.__sawPendingLanguage = true
+          }
+        })
+        observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['lang', 'data-lang-pending'] })
+        document.addEventListener('transitionrun', (event) => {
+          if (event.target instanceof HTMLElement && event.propertyName === 'transform') {
+            window.__mountTransitionEvents.push(event.target.className)
+          }
+        }, true)
+      })
+      const delayedPage = await newPage(delayedContext)
+      collectBrowserErrors(delayedPage, errors)
+      const delayedWarnings = []
+      delayedPage.on('console', (msg) => {
+        if ((msg.type() === 'error' || msg.type() === 'warning') && /hydrat/i.test(msg.text())) {
+          delayedWarnings.push(msg.text())
+        }
+      })
+      let releaseBundles
+      const bundlesReady = new Promise((resolve) => { releaseBundles = resolve })
+      await delayedPage.route(/\/_next\/.*\.js(?:\?.*)?$/, async (route) => {
+        await bundlesReady
+        await route.continue()
+      })
+      try {
+        await delayedPage.goto(`${baseURL}${routePath}`, { waitUntil: 'commit' })
+        await delayedPage.waitForFunction(() =>
+          window.__sawPendingLanguage === true &&
+          document.documentElement.lang === 'en' &&
+          !document.documentElement.hasAttribute('data-lang-pending') &&
+          !!document.querySelector('main') &&
+          getComputedStyle(document.querySelector('main')).visibility === 'visible'
+        )
+        const fallbackThumb = delayedPage.locator('.lang-switch-thumb')
+        assert.ok(Math.abs(await fallbackThumb.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m41)) < 0.5)
+        await expect(languageControls(delayedPage).en).toHaveAttribute('aria-pressed', 'true')
+      } finally {
+        releaseBundles()
+      }
+      await delayedPage.waitForLoadState('networkidle')
+      const delayedLang = languageControls(delayedPage)
+      await expect(delayedPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+      await expect(delayedPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
+      await expect(delayedLang.zh).toHaveAttribute('aria-pressed', 'true')
+      await expect(delayedPage.getByRole('button', { name: '深色主题', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await expect(delayedPage.locator('.lang-switch-thumb')).toHaveCSS('transition-property', 'transform')
+      const restoredState = await delayedPage.evaluate(() => {
+        const thumb = document.querySelector('.lang-switch-thumb')
+        return {
+          x: new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41,
+          width: thumb.getBoundingClientRect().width,
+          events: window.__mountTransitionEvents,
+        }
+      })
+      assert.ok(restoredState.width > 0 && Math.abs(restoredState.x - restoredState.width) < 0.5, `${routePath}: delayed hydration must restore Chinese thumb position`)
+      assert.deepEqual(restoredState.events, [], `${routePath}: delayed hydration must not animate either toggle`)
+      assert.deepEqual(delayedWarnings, [], `${routePath}: delayed hydration must not produce hydration warnings`)
+      await delayedLang.en.click()
+      await delayedPage.waitForFunction(() => window.__mountTransitionEvents.some((classes) => classes.includes('lang-switch-thumb')))
+      await expect(delayedLang.en).toHaveAttribute('aria-pressed', 'true')
+      await delayedContext.close()
+    }
+    pass('delayed client bundles restore saved Chinese and dark preferences without mount slide, then allow deliberate language motion')
 
     const osSyncContext = await browser.newContext({ colorScheme: 'light' })
     const osSyncPage = await newPage(osSyncContext)
@@ -3309,8 +3975,8 @@ async function main() {
           `print /resume (${theme}/${language}): identity header includes Fudan University affiliation`,
         )
         assert.ok(
-          resumePrintMetrics.printHeaderText.includes('zhoushiyang1207@outlook.com'),
-          `print /resume (${theme}/${language}): identity header includes plain-text email`,
+          resumePrintMetrics.printHeaderText.includes(language === 'en' ? 'Email: zhoushiyang1207@outlook.com' : '邮箱: zhoushiyang1207@outlook.com'),
+          `print /resume (${theme}/${language}): identity header includes localized Email label and plain-text email`,
         )
         assert.ok(
           resumePrintMetrics.printHeaderText.includes('https://github.com/zsy1207'),

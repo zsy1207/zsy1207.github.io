@@ -13,7 +13,7 @@ export const RESUME_COPY = {
     zh: "简历",
   },
   download: {
-    en: "Download PDF",
+    en: "Download PDF (Chinese)",
     zh: "下载 PDF",
   },
   educationTitle: {
@@ -141,7 +141,7 @@ export const RESUME_COPY = {
     zh: "江苏省大学生知识竞赛(理工科组)",
   },
   knowledgeDistinction: {
-    en: "Second Prize",
+    en: "Excellence Award",
     zh: "优秀奖",
   },
   internetTitle: {
@@ -186,7 +186,7 @@ export const RESUME_COPY = {
   },
   certificates: {
     en: "Computer Level 2, CET-6, Alibaba Cloud LLM Engineer (ACA), Driver's License",
-    zh: "计算机二级, CET-6, 阿里云大模型工程师ACA认证, 驾驶证",
+    zh: "计算机二级、CET-6、阿里云大模型工程师ACA认证、驾驶证",
   },
   softwareLabel: {
     en: "Software: ",
@@ -198,7 +198,7 @@ export const RESUME_COPY = {
   },
   hobbies: {
     en: "Badminton, Cooking, Video Editing",
-    zh: "羽毛球, 烹饪, 视频剪辑",
+    zh: "羽毛球、烹饪、视频剪辑",
   },
 } satisfies Record<string, LocalizedText>
 

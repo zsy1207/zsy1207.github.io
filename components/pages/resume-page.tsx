@@ -29,7 +29,7 @@ export function ResumePage() {
             const label = getSocialLinkLabel(link, language)
             const displayValue = link.href.replace(/^mailto:/, "")
             return (
-              <li key={link.href} className="break-all">
+              <li key={link.icon} className="break-all">
                 <span className="font-medium text-foreground/80">{label}: </span>
                 <a href={link.href} className="text-muted-foreground no-underline">
                   {displayValue}

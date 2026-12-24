@@ -18,9 +18,9 @@
   "outputs": {
     "subsetWoff2": {
       "path": "app/fonts/noto-sans-sc-subset-wght-normal.woff2",
-      "bytes": 159216,
-      "sha256": "505b43497284800fa559dc3af8238331e37a396b2a2cc67455da57d841e2dc83",
-      "cmapCodepoints": 592,
+      "bytes": 169804,
+      "sha256": "357e991eefaa08b738ede26d51f32d4aa55f0271b329a05315cd8952e4cc76c4",
+      "cmapCodepoints": 631,
       "weightAxis": {
         "isVariable": true,
         "minWeight": 100,
@@ -497,9 +497,9 @@
     ],
     "css": {
       "path": "app/noto-sans-sc-subset.css",
-      "bytes": 11773,
-      "gzipBytes": 2282,
-      "sha256": "f6a48cc8c2783ac5873a579c3bf1789604dd18f91631271335263d7a00a216b3"
+      "bytes": 12034,
+      "gzipBytes": 2385,
+      "sha256": "c343d1b4a3e04f75387e5e3935eba65e303faf1f19b04af535ce14f788650e7b"
     }
   }
 }
