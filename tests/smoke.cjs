@@ -1699,6 +1699,119 @@ async function main() {
     }
     pass('Buttons, blog tag filters, and language and theme controls use 2px solid 3px-offset .focus-ring and CodeBlock pre uses unclipped 2px inset outline in light and dark modes')
 
+    async function measureLinkUnderlineContrast(locator) {
+      return locator.evaluate((el) => {
+        function parseRgba(cssColor) {
+          const match = cssColor.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/)
+          if (!match) return null
+          return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? 1 : Number(match[4])]
+        }
+        function blendOver(fg, bg) {
+          const a = fg[3]
+          return [
+            fg[0] * a + bg[0] * (1 - a),
+            fg[1] * a + bg[1] * (1 - a),
+            fg[2] * a + bg[2] * (1 - a),
+          ]
+        }
+        function relativeLuminance([r, g, b]) {
+          const toLin = (v) => {
+            const c = v / 255
+            return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+          }
+          return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b)
+        }
+        const chain = []
+        for (let cur = el; cur; cur = cur.parentElement) {
+          chain.push(cur)
+        }
+        chain.reverse()
+        let bg = [255, 255, 255]
+        for (const node of chain) {
+          const rgba = parseRgba(getComputedStyle(node).backgroundColor)
+          if (rgba && rgba[3] > 0) {
+            bg = blendOver(rgba, bg)
+          }
+        }
+        const computed = getComputedStyle(el)
+        const decRgba = parseRgba(computed.textDecorationColor)
+        const dec = decRgba ? blendOver(decRgba, bg) : [0, 0, 0]
+        const l1 = relativeLuminance(dec)
+        const l2 = relativeLuminance(bg)
+        const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+        return {
+          text: (el.textContent || '').trim(),
+          decorationLine: computed.textDecorationLine,
+          decorationColor: computed.textDecorationColor,
+          compositedBg: bg.map((v) => Math.round(v * 10) / 10),
+          ratio: Math.round(ratio * 100) / 100,
+        }
+      })
+    }
+
+    for (const colorScheme of ['light', 'dark']) {
+      const linkContrastContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
+      const linkContrastPage = await newPage(linkContrastContext)
+      collectBrowserErrors(linkContrastPage, errors)
+
+      for (const { route, minLinks } of [
+        { route: '/', minLinks: 2 },
+        { route: '/publications', minLinks: 3 },
+      ]) {
+        await linkContrastPage.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
+        await expect(linkContrastPage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
+        const links = linkContrastPage.locator('a.interactive-link')
+        const count = await links.count()
+        assert.ok(count >= minLinks, `${colorScheme} ${route}: expected at least ${minLinks} a.interactive-link elements, found ${count}`)
+
+        for (let i = 0; i < count; i += 1) {
+          const link = links.nth(i)
+          const resting = await measureLinkUnderlineContrast(link)
+          assert.ok(
+            resting.decorationLine.includes('underline'),
+            `${colorScheme} ${route} link #${i} (${resting.text}): expected underline, got ${resting.decorationLine}`,
+          )
+          assert.ok(
+            resting.ratio >= 3.0,
+            `${colorScheme} ${route} link #${i} (${resting.text}): resting underline contrast ${resting.ratio}:1 must be >= 3.0:1 (${JSON.stringify(resting)})`,
+          )
+        }
+
+        const firstLink = links.first()
+        const resting = await measureLinkUnderlineContrast(firstLink)
+        await firstLink.hover()
+        await firstLink.evaluate((el) => Promise.allSettled(el.getAnimations().map((animation) => animation.finished)))
+        const hovered = await measureLinkUnderlineContrast(firstLink)
+        assert.notEqual(
+          hovered.decorationColor,
+          resting.decorationColor,
+          `${colorScheme} ${route}: hover underline color must differ from resting (${hovered.decorationColor})`,
+        )
+        assert.ok(
+          hovered.ratio >= 7.0,
+          `${colorScheme} ${route}: hover underline contrast ${hovered.ratio}:1 must be >= 7.0:1 (${JSON.stringify(hovered)})`,
+        )
+
+        await linkContrastPage.mouse.move(0, 0)
+        await firstLink.evaluate((el) => Promise.allSettled(el.getAnimations().map((animation) => animation.finished)))
+        await assertKeyboardFocusOutline(linkContrastPage, firstLink, `${colorScheme} ${route} a.interactive-link`)
+        await firstLink.evaluate((el) => Promise.allSettled(el.getAnimations().map((animation) => animation.finished)))
+        const focused = await measureLinkUnderlineContrast(firstLink)
+        assert.notEqual(
+          focused.decorationColor,
+          resting.decorationColor,
+          `${colorScheme} ${route}: focus-visible underline color must differ from resting (${focused.decorationColor})`,
+        )
+        assert.ok(
+          focused.ratio >= 7.0,
+          `${colorScheme} ${route}: focus-visible underline contrast ${focused.ratio}:1 must be >= 7.0:1 (${JSON.stringify(focused)})`,
+        )
+      }
+
+      await linkContrastContext.close()
+    }
+    pass('inline .interactive-link underlines meet >= 3:1 resting contrast and strengthen on hover and keyboard focus in light and dark modes')
+
     const forcedColorsContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, forcedColors: 'active' })
     const forcedColorsPage = await newPage(forcedColorsContext)
     collectBrowserErrors(forcedColorsPage, errors)
