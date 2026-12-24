@@ -16,7 +16,7 @@ export function HomePage() {
       <div className="flex w-full flex-col items-center gap-8 md:flex-row md:items-center md:justify-center md:gap-14">
         <Avatar
           sizeClassName="h-36 w-36 sm:h-44 sm:w-44 md:h-52 md:w-52"
-          className="ring-1 ring-border/90 ring-offset-4 ring-offset-background shadow-[0_14px_36px_-14px_hsl(var(--foreground)/0.16)]"
+          className="ring-1 ring-border/90 ring-offset-4 ring-offset-background shadow-avatar"
         >
           <img
             src="/photo.webp"
