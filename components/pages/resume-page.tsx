@@ -1,12 +1,17 @@
 "use client"
 
-import { Download } from "lucide-react"
+import Link from "next/link"
+import { ArrowRight, Download } from "lucide-react"
 import { useLanguage } from "@/context/language-context"
+import { ContentLanguageBoundary } from "@/components/content-language-boundary"
 import { Button } from "@/components/ui/button"
 import { Section } from "@/components/section"
 import { PageHeader } from "@/components/page-header"
 import { RESUME_COPY, type LocalizedText } from "@/content/academic"
+import { PUBLICATION_GROUPS } from "@/content/publications"
 import type { Language } from "@/content/types"
+
+const SELECTED_PUBLICATIONS = PUBLICATION_GROUPS.find((group) => group.year === "2026")?.publications ?? []
 
 export function ResumePage() {
   const { language } = useLanguage()
@@ -38,6 +43,39 @@ export function ResumePage() {
 
         <Section label={RESUME_COPY.researchTitle[language]} className="space-y-7">
           {RESEARCH.map((entry) => <ResumeEntry key={entry.title.en} entry={entry} language={language} />)}
+        </Section>
+
+        <Section label={RESUME_COPY.publicationsTitle[language]}>
+          <ol className="-my-3 divide-y divide-rule-subtle">
+            {SELECTED_PUBLICATIONS.map((pub, index) => (
+              <li
+                key={index}
+                className="-mx-2.5 grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-1 rounded-md px-2.5 py-3 text-base prose-leading text-body-foreground transition-colors duration-150 [overflow-wrap:anywhere] [@media(hover:hover)]:hover:bg-secondary/55 [&_strong]:font-semibold [&_strong]:text-foreground"
+              >
+                <span
+                  aria-hidden="true"
+                  className="pt-[0.15rem] text-sm font-medium tabular-nums text-muted-foreground"
+                >
+                  [{index + 1}]
+                </span>
+                <ContentLanguageBoundary as="span" contentLanguage={pub.language}>
+                  {pub.citation}
+                </ContentLanguageBoundary>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-5">
+            <Button asChild variant="link" size="compact" radius="md" className="group h-auto gap-1.5 px-0 py-1">
+              <Link href="/publications" prefetch={false}>
+                {RESUME_COPY.viewAllPublications[language]}
+                <ArrowRight
+                  className="h-3.5 w-3.5 transition-transform duration-150 motion-safe:group-hover:translate-x-0.5"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+              </Link>
+            </Button>
+          </div>
         </Section>
 
         <Section label={RESUME_COPY.honorsTitle[language]}>
