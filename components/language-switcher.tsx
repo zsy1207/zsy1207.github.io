@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { useLanguage } from "@/context/language-context"
 import { useAnimation } from "@/context/animation-context"
 import { SWITCH_THUMB, SWITCH_TRACK } from "@/components/theme-toggle"
@@ -13,6 +14,22 @@ export function LanguageSwitcher() {
   const { language, setLanguage, ready } = useLanguage()
   const { enabled } = useAnimation()
   const isEnglish = language === "en"
+  const [motionReady, setMotionReady] = useState(false)
+
+  useEffect(() => {
+    if (!ready) return
+    // A delayed hydration can follow the English SSR failsafe. Commit the
+    // restored preference without sliding, then enable later transitions only
+    // after the browser has had a chance to paint the restored position.
+    let nextFrame = 0
+    const firstFrame = window.requestAnimationFrame(() => {
+      nextFrame = window.requestAnimationFrame(() => setMotionReady(true))
+    })
+    return () => {
+      window.cancelAnimationFrame(firstFrame)
+      window.cancelAnimationFrame(nextFrame)
+    }
+  }, [ready])
 
   return (
     <div
@@ -26,7 +43,7 @@ export function LanguageSwitcher() {
             className={cn(
               SWITCH_THUMB,
               "lang-switch-thumb w-[41px] forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[ButtonFace] dark:forced-colors:bg-[ButtonFace]",
-              ready && enabled && "transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+              motionReady && enabled && "transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
               !isEnglish && "translate-x-[41px]",
             )}
           />
