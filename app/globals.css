@@ -133,17 +133,14 @@
     html { scroll-padding-top: 8.5rem; }
   }
   body { -webkit-tap-highlight-color: transparent; }
-  :where(a, button, input, [tabindex]):focus-visible {
+  :where(a, button, input, [tabindex]):focus-visible,
+  .focus-ring:focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 3px;
   }
 }
 
 @layer components {
-  .focus-ring:focus-visible {
-    outline: 2px solid hsl(var(--ring));
-    outline-offset: 3px;
-  }
   .focus-ring-inset:focus-visible {
     outline-offset: -2px;
   }
@@ -163,7 +160,8 @@
     text-decoration-color: hsl(var(--accent-ink));
   }
   .skip-link {
-    @apply fixed left-4 top-3 z-[60] -translate-y-24 rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground;
+    @apply fixed left-4 top-3 z-[60] rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground;
+    transform: translateY(-6rem);
   }
   .skip-link:focus { transform: translateY(0); }
   .nav-link::after {
@@ -243,8 +241,7 @@
     border-bottom-color: Highlight;
   }
   [data-scroll-fade] {
-    -webkit-mask-image: none !important;
-    mask-image: none !important;
+    --sf-m: none !important;
   }
 }
 

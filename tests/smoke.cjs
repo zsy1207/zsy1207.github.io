@@ -3724,7 +3724,7 @@ async function main() {
       ].join('\n')
       const ssrFragment = execFileSync(
         process.execPath,
-        [require.resolve('tsx/cli'), '-e', renderScript],
+        ['--import', 'tsx', '--input-type=module', '-e', renderScript],
         { cwd: path.join(__dirname, '..'), encoding: 'utf8' },
       )
       const imageNestingContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })

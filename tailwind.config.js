@@ -4,7 +4,7 @@ module.exports = {
   content: [
     './components/**/*.{ts,tsx}',
     './app/**/*.{ts,tsx}',
-    './content/**/*.{ts,tsx}',
+    './content/**/*.tsx',
   ],
   theme: {
     extend: {
