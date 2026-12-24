@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const esbuild = require('esbuild')
 const { chromium } = require('playwright')
 const { expect: baseExpect } = require('playwright/test')
 const { blendOver, computeCompositedContrast, contrastRatio, parseRgba, relativeLuminance } = require('./contrast.cjs')
@@ -38,6 +39,99 @@ async function newPage(owner, options) {
     await session.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottle })
   }
   return page
+}
+
+async function buildBlogsMultiPostFixtureBundle() {
+  const repoRoot = path.resolve(__dirname, '..')
+  const result = await esbuild.build({
+    stdin: {
+      contents: `
+        import React from "react"
+        import { createRoot } from "react-dom/client"
+        import { BlogsPage } from "@/components/pages/blogs-page"
+        import { LanguageProvider, useLanguage } from "@/context/language-context"
+
+        const MULTI_POST_FIXTURE = [
+          {
+            id: "codex-remote-guide",
+            slug: "codex-remote-guide",
+            date: "2026-04-17",
+            tags: ["experience"],
+            contentLanguage: "zh",
+            title: { en: "Codex Remote Guide", zh: "Codex 远程指南" },
+            excerpt: { en: "A practical HPC workflow.", zh: "高性能计算的实践工作流。" },
+          },
+          {
+            id: "climate-notes",
+            slug: "climate-notes",
+            date: "2026-01-02",
+            tags: ["expression"],
+            contentLanguage: "en",
+            title: { en: "Climate Notes", zh: "气候笔记" },
+            excerpt: { en: "Interpreting ocean temperature changes.", zh: "理解海洋温度变化。" },
+          },
+        ]
+
+        function FixtureLanguageControls() {
+          const { language, setLanguage } = useLanguage()
+          return (
+            <div role="group" aria-label={language === "en" ? "Language" : "语言"}>
+              <button type="button" aria-pressed={language === "en"} onClick={() => setLanguage("en")}>
+                EN
+              </button>
+              <button type="button" aria-pressed={language === "zh"} onClick={() => setLanguage("zh")}>
+                中文
+              </button>
+            </div>
+          )
+        }
+
+        const root = document.getElementById("root")
+        if (root) {
+          createRoot(root).render(
+            <LanguageProvider>
+              <FixtureLanguageControls />
+              <main>
+                <BlogsPage posts={MULTI_POST_FIXTURE} />
+              </main>
+            </LanguageProvider>,
+          )
+        }
+      `,
+      resolveDir: repoRoot,
+      loader: 'tsx',
+      sourcefile: 'blogs-multi-post-fixture.tsx',
+    },
+    bundle: true,
+    write: false,
+    format: 'iife',
+    jsx: 'automatic',
+    platform: 'browser',
+    tsconfig: path.join(repoRoot, 'tsconfig.json'),
+    define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: [
+      {
+        name: 'stub-next-link',
+        setup(build) {
+          build.onResolve({ filter: /^next\/link$/ }, () => ({
+            path: 'next/link',
+            namespace: 'stub-next-link',
+          }))
+          build.onLoad({ filter: /.*/, namespace: 'stub-next-link' }, () => ({
+            contents: `
+              import React from "react"
+              export default function Link({ href, prefetch: _prefetch, children, ...props }) {
+                return React.createElement("a", { href: typeof href === "string" ? href : String(href), ...props }, children)
+              }
+            `,
+            loader: 'js',
+            resolveDir: repoRoot,
+          }))
+        },
+      },
+    ],
+  })
+  return result.outputFiles[0].text
 }
 
 function languageControls(page) {
@@ -1643,7 +1737,6 @@ async function main() {
     await expect(themeControl).toHaveAttribute('aria-pressed', String(!wasDark))
     pass('theme toggle exposes static localized dark theme label with aria-pressed state')
 
-    const countLabel = /^(?:\d+\s+(?:projects?|posts?)(?:\s+found)?|(?:找到\s*)?\d+\s*(?:个项目|篇文章))$/i
     for (const route of ['/blogs', '/projects']) {
       await page.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
       const main = page.locator('main')
@@ -1657,8 +1750,20 @@ async function main() {
         await expect(main.locator('input[type="search"], [role="searchbox"]')).toHaveCount(0)
         assert.deepEqual(await linkOrder(), originalOrder, `${route}: list order in ${language}`)
         if (route === '/projects') {
-          await expect(main.getByText(countLabel)).toHaveCount(0)
           await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
+          const sections = main.locator('#projects-results > section')
+          await expect(sections).toHaveCount(2)
+          const authoredSection = sections.nth(0)
+          const contributionsSection = sections.nth(1)
+          await expect(authoredSection.getByRole('heading', { level: 2 }))
+            .toHaveText(language === 'en' ? 'Authored Projects' : '自主项目')
+          await expect(authoredSection).toContainText(language === 'en' ? '4 projects' : '4 个项目')
+          await expect(authoredSection.getByRole('heading', { level: 3 })).toHaveText([
+            'OpenLBM',
+            'atmospheric-science-research',
+            't3code-tray-patch',
+            'FudanGraduateTeachingEvaluation',
+          ])
           const openLBM = links.first()
           await expect(openLBM.getByRole('heading', { name: 'OpenLBM', exact: true })).toBeVisible()
           await expect(openLBM).toHaveAttribute('href', 'https://github.com/zsy1207/OpenLBM')
@@ -1669,8 +1774,28 @@ async function main() {
           await expect(openLBM).toContainText(language === 'en' ? 'dry linear baroclinic model' : '干线性斜压模式')
           await expect(openLBM).toContainText(language === 'en' ? 'Atmospheric Model' : '大气模式')
           await expect(openLBM).toContainText(language === 'en' ? 'View on GitHub' : '查看 GitHub')
-          await expect(links.filter({ has: page.getByRole('heading', { name: 'Graph Weather' }) }))
-            .toContainText(language === 'en' ? 'Contributor' : '贡献者')
+          await expect(contributionsSection.getByRole('heading', { level: 2 }))
+            .toHaveText(language === 'en' ? 'Open-Source Contributions' : '开源贡献')
+          await expect(contributionsSection).toContainText(language === 'en' ? '6 projects' : '6 个项目')
+          const contributionItems = contributionsSection.locator('ul > li')
+          await expect(contributionItems).toHaveCount(6)
+          for (let i = 0; i < 6; i += 1) {
+            const entry = contributionItems.nth(i)
+            await expect(entry).toContainText(language === 'en' ? 'Contribution:' : '贡献：')
+            await expect(entry).toContainText(language === 'en' ? 'Upstream PRs:' : '上游 PR：')
+            await expect(entry).not.toContainText(language === 'en' ? 'Contributor' : '贡献者')
+            const entryLinks = entry.locator('a')
+            assert.ok((await entryLinks.count()) >= 2, `contribution item ${i} should link both repo and upstream PR(s)`)
+          }
+          await expect(
+            contributionsSection.locator('a[href="https://github.com/openclimatefix/graph_weather/pull/260"]'),
+          ).toContainText(language === 'en' ? '(open)' : '(审核中)')
+          await expect(
+            contributionsSection.locator('a[href="https://github.com/sunmoumou1/PlaSiC/pull/11"]'),
+          ).toContainText(language === 'en' ? '(open)' : '(审核中)')
+          await expect(
+            contributionsSection.locator('a[href="https://github.com/sunmoumou1/PlaSiC/pull/6"]'),
+          ).toContainText(language === 'en' ? '(closed)' : '(未合并)')
         } else {
           await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
           await expect(main.getByText(language === 'en' ? '1 post' : '1 篇文章', { exact: true })).toBeVisible()
@@ -1680,10 +1805,95 @@ async function main() {
       await expect(page.locator('html')).toHaveAttribute('lang', 'en')
       pass(
         route === '/projects'
-          ? `${route} keeps its bilingual entries without search or result counts`
+          ? '/projects groups authored projects above open-source contributions with bilingual counts and contribution notes'
           : `${route} hides redundant tag filters and displays localized post count summary`,
       )
     }
+
+    await page.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+    const blogStatusRegion = page.locator('main [role="status"]')
+    await expect(blogStatusRegion).toHaveCount(1)
+    await expect(blogStatusRegion).toHaveAttribute('aria-live', 'polite')
+    await expect(blogStatusRegion).toHaveAttribute('aria-atomic', 'true')
+    await expect(blogStatusRegion).toHaveAttribute('lang', 'en')
+    await expect(blogStatusRegion).toHaveText('')
+    await lang.zh.click()
+    await expect(blogStatusRegion).toHaveAttribute('lang', 'zh-CN')
+    await expect(blogStatusRegion).toHaveText('')
+    await lang.en.click()
+    await expect(blogStatusRegion).toHaveAttribute('lang', 'en')
+    await expect(blogStatusRegion).toHaveText('')
+    pass('/blogs mounts a persistent polite live region and emits no unsolicited status text on the single-post dataset')
+
+    const blogFixturePage = await newPage(browser, { viewport: { width: 1440, height: 1000 } })
+    collectBrowserErrors(blogFixturePage, errors)
+    const fixtureUrl = `${baseURL}/__test-blogs-fixture`
+    await blogFixturePage.route(fixtureUrl, (route) => route.fulfill({
+      status: 200,
+      contentType: 'text/html; charset=utf-8',
+      body: '<!doctype html><html lang="en"><body><div id="root"></div></body></html>',
+    }))
+    await blogFixturePage.goto(fixtureUrl, { waitUntil: 'domcontentloaded' })
+    await blogFixturePage.addScriptTag({ content: await buildBlogsMultiPostFixtureBundle() })
+
+    const fixtureLang = languageControls(blogFixturePage)
+    const fixtureStatus = blogFixturePage.locator('main [role="status"]')
+    const fixtureResults = blogFixturePage.locator('#blogs-results a')
+    const allChipEn = blogFixturePage.getByRole('button', { name: /^All(?:\s*\d+)?$/ })
+    const experienceChipEn = blogFixturePage.getByRole('button', { name: /^Experience(?:\s*\d+)?$/ })
+    const expressionChipEn = blogFixturePage.getByRole('button', { name: /^Expression(?:\s*\d+)?$/ })
+
+    await expect(allChipEn).toBeVisible()
+    await expect(experienceChipEn).toBeVisible()
+    await expect(expressionChipEn).toBeVisible()
+    await expect(allChipEn).toHaveAttribute('aria-pressed', 'true')
+    await expect(fixtureResults).toHaveCount(2)
+    await expect(fixtureStatus).toHaveCount(1)
+    await expect(fixtureStatus).toHaveAttribute('aria-live', 'polite')
+    await expect(fixtureStatus).toHaveAttribute('aria-atomic', 'true')
+    await expect(fixtureStatus).toHaveAttribute('lang', 'en')
+    await expect(fixtureStatus).toHaveText('')
+
+    await fixtureLang.zh.click()
+    await expect(fixtureStatus).toHaveAttribute('lang', 'zh-CN')
+    await expect(fixtureStatus).toHaveText('')
+    await fixtureLang.en.click()
+    await expect(fixtureStatus).toHaveAttribute('lang', 'en')
+    await expect(fixtureStatus).toHaveText('')
+
+    await experienceChipEn.focus()
+    await blogFixturePage.keyboard.press('Enter')
+    await expect(experienceChipEn).toHaveAttribute('aria-pressed', 'true')
+    await expect(experienceChipEn).toBeFocused()
+    await expect(fixtureResults).toHaveCount(1)
+    await expect(fixtureStatus).toHaveText('Showing 1 post for Experience.')
+
+    await expressionChipEn.click()
+    await expect(expressionChipEn).toHaveAttribute('aria-pressed', 'true')
+    await expect(experienceChipEn).toHaveAttribute('aria-pressed', 'false')
+    await expect(fixtureResults).toHaveCount(1)
+    await expect(fixtureStatus).toHaveText('Showing 1 post for Expression.')
+
+    await allChipEn.click()
+    await expect(allChipEn).toHaveAttribute('aria-pressed', 'true')
+    await expect(fixtureResults).toHaveCount(2)
+    await expect(fixtureStatus).toHaveText('Showing 2 posts for All.')
+
+    await fixtureLang.zh.click()
+    await expect(fixtureStatus).toHaveAttribute('lang', 'zh-CN')
+    await expect(fixtureStatus).toHaveText('显示 2 篇文章（全部）。')
+    await blogFixturePage.getByRole('button', { name: /^经验(?:\s*\d+)?$/ }).click()
+    await expect(fixtureResults).toHaveCount(1)
+    await expect(fixtureStatus).toHaveText('显示 1 篇文章（经验）。')
+    await blogFixturePage.getByRole('button', { name: /^表达(?:\s*\d+)?$/ }).click()
+    await expect(fixtureResults).toHaveCount(1)
+    await expect(fixtureStatus).toHaveText('显示 1 篇文章（表达）。')
+
+    await fixtureLang.en.click()
+    await expect(fixtureStatus).toHaveAttribute('lang', 'en')
+    await expect(fixtureStatus).toHaveText('Showing 1 post for Expression.')
+    await blogFixturePage.close()
+    pass('multi-post blog fixture supports visible filters, keyboard selection, and localized live-region announcements')
 
     await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     const tocNav = page.locator('article nav')
@@ -2159,6 +2369,71 @@ async function main() {
       }
     }
 
+    await narrowPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    await narrowPage.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    for (const language of ['en', 'zh']) {
+      await narrowLang[language].click()
+      await expect(narrowPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+      await narrowPage.evaluate(() => document.fonts.ready)
+      const label = `320x568 ${language} (200% text zoom)`
+      const zoomMetrics = await narrowPage.evaluate(() => {
+        const brandSpan = document.querySelector('header > div > a > span:nth-of-type(2)')
+        const brandRect = brandSpan.getBoundingClientRect()
+        const controls = Array.from(
+          document.querySelectorAll('header > div > a, header > div > div > button, header > div > div > [role="group"] button'),
+        ).map((el) => {
+          const r = el.getBoundingClientRect()
+          return {
+            name: el.getAttribute('aria-label') || el.innerText.trim(),
+            x: r.x,
+            y: r.y,
+            width: r.width,
+            height: r.height,
+            right: r.right,
+          }
+        })
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          brandScrollWidth: brandSpan.scrollWidth,
+          brandClientWidth: brandSpan.clientWidth,
+          brandScrollHeight: brandSpan.scrollHeight,
+          brandClientHeight: brandSpan.clientHeight,
+          brandLeft: brandRect.left,
+          brandRight: brandRect.right,
+          controls,
+        }
+      })
+      assert.ok(
+        zoomMetrics.scrollWidth <= zoomMetrics.innerWidth + 1,
+        `${label}: horizontal document overflow under 200% text zoom ${JSON.stringify(zoomMetrics)}`,
+      )
+      assert.ok(
+        zoomMetrics.brandScrollWidth <= zoomMetrics.brandClientWidth + 1 &&
+          zoomMetrics.brandScrollHeight <= zoomMetrics.brandClientHeight + 1 &&
+          zoomMetrics.brandLeft >= 0 &&
+          zoomMetrics.brandRight <= zoomMetrics.innerWidth + 1,
+        `${label}: brand label clipped or overflowing under 200% text zoom ${JSON.stringify(zoomMetrics)}`,
+      )
+      for (const control of zoomMetrics.controls) {
+        assert.ok(
+          control.width >= 44 && control.height >= 44 && control.x >= -1 && control.right <= zoomMetrics.innerWidth + 1,
+          `${label} ${control.name}: control clipped or under 44px under 200% text zoom ${JSON.stringify(control)}`,
+        )
+      }
+      for (let i = 0; i < zoomMetrics.controls.length; i += 1) {
+        for (let j = i + 1; j < zoomMetrics.controls.length; j += 1) {
+          const a = zoomMetrics.controls[i]
+          const b = zoomMetrics.controls[j]
+          const overlapsX = a.x < b.x + b.width - 1 && a.x + a.width > b.x + 1
+          const overlapsY = a.y < b.y + b.height - 1 && a.y + a.height > b.y + 1
+          assert.ok(
+            !(overlapsX && overlapsY),
+            `${label}: controls overlap under 200% text zoom (${a.name} vs ${b.name}): ${JSON.stringify({ a, b })}`,
+          )
+        }
+      }
+    }
     await narrowPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
     const scrollOffsetCheck = await narrowPage.evaluate(() => {
       const header = document.querySelector('header')
@@ -2181,7 +2456,7 @@ async function main() {
       scrollOffsetCheck.mainTop >= scrollOffsetCheck.headerBottom - 1,
       `320x568 #main-content should stay below sticky header bottom edge: ${JSON.stringify(scrollOffsetCheck)}`,
     )
-    pass('320px narrow mobile header reflows cleanly in EN/ZH across normal and WCAG 1.4.12 spacing without horizontal overflow')
+    pass('320px narrow mobile header reflows cleanly in EN/ZH across normal, WCAG 1.4.12 spacing, and 200% text-only zoom without horizontal overflow')
     await narrowContext.close()
 
     const desktopBreakpointContext = await browser.newContext({ viewport: { width: 1024, height: 900 } })
@@ -2493,12 +2768,23 @@ async function main() {
     await expect(osSyncPage.locator('html')).toHaveClass(/dark/)
     await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'true')
 
-    await osSyncPage.evaluate(() => localStorage.removeItem('theme'))
+    // A real storage event from another same-origin tab clears the manual override.
+    const clearThemePage = await newPage(osSyncContext)
+    await clearThemePage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    await clearThemePage.evaluate(() => localStorage.removeItem('theme'))
+    await expect.poll(() => osSyncPage.evaluate(() => localStorage.getItem('theme'))).toBe(null)
+    await expect(osSyncPage.locator('html')).not.toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'false')
+    await clearThemePage.close()
+
     await osSyncPage.emulateMedia({ colorScheme: 'dark' })
-    await osSyncPage.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
+    await expect(osSyncPage.locator('html')).toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'true')
+    assert.equal(await osSyncPage.evaluate(() => localStorage.getItem('theme')), null, 'OS sync must not recreate the cleared theme override')
     await osSyncPage.emulateMedia({ colorScheme: 'light' })
     await expect(osSyncPage.locator('html')).not.toHaveClass(/dark/)
     await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'false')
+    assert.equal(await osSyncPage.evaluate(() => localStorage.getItem('theme')), null, 'OS sync must not recreate the cleared theme override')
     pass('ThemeProvider follows live OS prefers-color-scheme changes unless overridden in localStorage')
     await osSyncContext.close()
 

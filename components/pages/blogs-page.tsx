@@ -5,10 +5,25 @@ import type { BlogPost } from "@/content/blog-posts"
 import { BLOG_TAGS as TAGS } from "@/content/blog-posts/tags"
 import { filterBlogPosts, getBlogTagSummary } from "@/lib/content-queries"
 import { formatDate } from "@/lib/format-date"
+import { toBcp47LanguageTag } from "@/lib/language"
 import { useLanguage, type Language } from "@/context/language-context"
 import { FilterChip } from "@/components/ui/filter-chip"
 import { EmptyList, ListEntry } from "@/components/list-entry"
 import { PageHeader } from "@/components/page-header"
+
+export function getBlogFilterStatusMessage(
+  language: Language,
+  count: number,
+  activeTagLabel: string,
+): string {
+  if (count <= 0) {
+    return language === "en" ? "No posts found." : "未找到文章。"
+  }
+  if (language === "en") {
+    return `Showing ${count} ${count === 1 ? "post" : "posts"} for ${activeTagLabel}.`
+  }
+  return `显示 ${count} 篇文章（${activeTagLabel}）。`
+}
 
 function formatPostCount(count: number, language: Language) {
   if (language === "zh") return `${count} 篇文章`
@@ -18,10 +33,23 @@ function formatPostCount(count: number, language: Language) {
 export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
   const { language } = useLanguage()
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
+  const [hasFiltered, setHasFiltered] = useState(false)
 
   const { totalCount, tags, tagCounts, showFilters } = getBlogTagSummary(posts)
   const effectiveSelectedTag = showFilters ? selectedTag : null
   const filteredPosts = filterBlogPosts({ posts, selectedTag: effectiveSelectedTag })
+  const allLabel = language === "en" ? "All" : "全部"
+  const activeTagLabel =
+    effectiveSelectedTag === null ? allLabel : (TAGS[effectiveSelectedTag]?.name[language] ?? effectiveSelectedTag)
+  const filterStatusMessage =
+    showFilters && hasFiltered
+      ? getBlogFilterStatusMessage(language, filteredPosts.length, activeTagLabel)
+      : ""
+
+  const handleSelectTag = (tagId: string | null) => {
+    setSelectedTag(tagId)
+    setHasFiltered(true)
+  }
 
   return (
     <>
@@ -36,15 +64,15 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
           aria-label={language === "en" ? "Filter posts by tag" : "按标签筛选文章"}
           className="mb-0 flex flex-wrap items-center gap-x-4 gap-y-0 border-b border-border/75 pb-0 sm:gap-x-5 sm:gap-y-1"
         >
-          <FilterChip selected={effectiveSelectedTag === null} onClick={() => setSelectedTag(null)}>
-            <span>{language === "en" ? "All" : "全部"}</span>
+          <FilterChip selected={effectiveSelectedTag === null} onClick={() => handleSelectTag(null)}>
+            <span>{allLabel}</span>
             <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{totalCount}</span>
           </FilterChip>
           {tags.map((tagId) => (
             <FilterChip
               key={tagId}
               selected={effectiveSelectedTag === tagId}
-              onClick={() => setSelectedTag(tagId)}
+              onClick={() => handleSelectTag(tagId)}
             >
               <span>{TAGS[tagId]?.name[language] ?? tagId}</span>
               <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">
@@ -60,6 +88,16 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
           </p>
         </div>
       )}
+
+      <p
+        className="sr-only"
+        lang={toBcp47LanguageTag(language)}
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {filterStatusMessage}
+      </p>
 
       <div id="blogs-results">
         <ul>
