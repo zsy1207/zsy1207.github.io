@@ -1,0 +1,39 @@
+{
+  "upstream": {
+    "repo": "google/fonts",
+    "commit": "a85815a42757630ce188fdad368c2dfc444d4773",
+    "ttfUrl": "https://raw.githubusercontent.com/google/fonts/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf",
+    "ttfSha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da",
+    "oflUrl": "https://raw.githubusercontent.com/google/fonts/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc/OFL.txt",
+    "oflSha256": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9",
+    "copyright": "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'",
+    "license": "SIL Open Font License 1.1",
+    "exportedLicensePath": "/fonts/OFL-Noto-Sans-SC.txt"
+  },
+  "tools": {
+    "fonttools": "4.69.1",
+    "brotli": "1.2.1",
+    "requirementsFile": "scripts/font-subset-requirements.txt"
+  },
+  "outputs": {
+    "subsetWoff2": {
+      "path": "app/fonts/noto-sans-sc-subset-wght-normal.woff2",
+      "bytes": 155996,
+      "sha256": "64fe7b4df9d9c6502d548477acdb459011e4866e5e4a6c889a78982efb31cf33",
+      "cmapCodepoints": 579
+    },
+    "fallbackWoff2": {
+      "path": "app/fonts/noto-sans-sc-fallback-cjk-normal.woff2",
+      "bytes": 4089736,
+      "sha256": "71f235397a7b43e55d7928e5012888c60bf6fb01884acd1278bb9929a347cfd9",
+      "cmapCodepoints": 28985,
+      "unicodeRange": "U+3000-4DBF,U+4E00-9FFF,U+F900-FAFF,U+FE30-FE4F,U+FF00-FFEF,U+20000-2A6DF"
+    },
+    "css": {
+      "path": "app/noto-sans-sc-subset.css",
+      "bytes": 4644,
+      "gzipBytes": 1922,
+      "sha256": "4038f4f06f8e970fa80cccc456c42886ca58712b88664f83b50a4ef566e4f0fc"
+    }
+  }
+}

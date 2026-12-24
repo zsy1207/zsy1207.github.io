@@ -2,16 +2,19 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const zlib = require('node:zlib')
+const {
+  BROAD_CJK_UNICODE_RANGE,
+  GENERATED_CSS_REL,
+  collectSiteCjkCodepoints,
+  formatHex,
+  isCodepointInRanges,
+  parseFontFaceRules,
+  readWoff2CmapCodepoints,
+  sha256File,
+} = require('../scripts/cjk-font-utils.cjs')
 
 const MAX_TOTAL_RAW_CSS_BYTES = 45_000
 const MAX_TOTAL_GZIP_CSS_BYTES = 12 * 1024
-const SCAN_DIRS = ['app', 'components', 'content', 'context', 'lib']
-const SCAN_EXTENSIONS = new Set([
-  '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.md', '.mdx', '.json', '.css',
-])
-const SUBSET_CSS_REL = path.join('app', 'noto-sans-sc-subset.css')
-const CJK_FULLWIDTH_RE =
-  /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u{20000}-\u{2a6df}]/gu
 
 function listJsFiles(directory) {
   const files = []
@@ -24,38 +27,6 @@ function listJsFiles(directory) {
     }
   }
   return files
-}
-
-function walkSourceFiles(rootDir, directory) {
-  const files = []
-  if (!fs.existsSync(directory)) return files
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    const fullPath = path.join(directory, entry.name)
-    if (entry.isDirectory()) {
-      files.push(...walkSourceFiles(rootDir, fullPath))
-    } else if (entry.isFile() && SCAN_EXTENSIONS.has(path.extname(entry.name))) {
-      if (path.relative(rootDir, fullPath) !== SUBSET_CSS_REL) {
-        files.push(fullPath)
-      }
-    }
-  }
-  return files
-}
-
-function parseUnicodeRanges(cssText) {
-  const match = /unicode-range\s*:\s*([^;]+);/i.exec(cssText)
-  assert.ok(match, `expected unicode-range declaration in ${SUBSET_CSS_REL}`)
-  return match[1]
-    .split(',')
-    .map((token) => token.trim())
-    .filter(Boolean)
-    .map((token) => {
-      const rangeMatch = /^U\+([0-9a-f]+)(?:-([0-9a-f]+))?$/i.exec(token)
-      assert.ok(rangeMatch, `invalid unicode-range token in ${SUBSET_CSS_REL}: ${token}`)
-      const start = Number.parseInt(rangeMatch[1], 16)
-      const end = rangeMatch[2] ? Number.parseInt(rangeMatch[2], 16) : start
-      return [start, end]
-    })
 }
 
 function loadClientChunkFiles() {
@@ -122,8 +93,7 @@ function assertClientChunksExcludeTailwindMerge(rootDir, jsFiles) {
   console.log(`PASS built client JS chunks exclude tailwind-merge (${jsFiles.length} chunks scanned)`)
 }
 
-function assertCssAndNotoFontBudget() {
-  const rootDir = path.join(__dirname, '..')
+function assertCssAndNotoFontBudget(rootDir) {
   const cssDir = path.join(rootDir, 'out', '_next', 'static', 'css')
   const mediaDir = path.join(rootDir, 'out', '_next', 'static', 'media')
   assert.ok(fs.existsSync(cssDir), `expected built CSS directory at ${cssDir}`)
@@ -150,52 +120,106 @@ function assertCssAndNotoFontBudget() {
   )
 
   const notoWoff2Files = fs.readdirSync(mediaDir).filter((name) => /noto-sans-sc.*\.woff2$/i.test(name))
+  const subsetFiles = notoWoff2Files.filter((name) => /noto-sans-sc-subset-.*\.woff2$/i.test(name))
+  const fallbackFiles = notoWoff2Files.filter((name) => /noto-sans-sc-fallback-.*\.woff2$/i.test(name))
   assert.equal(
     notoWoff2Files.length,
-    1,
-    `expected exactly 1 noto-sans-sc .woff2 subset in out/_next/static/media, found ${notoWoff2Files.length}: ${JSON.stringify(notoWoff2Files)}`,
+    2,
+    `expected exactly 2 noto-sans-sc .woff2 files (1 site subset + 1 broad fallback) in out/_next/static/media, found ${notoWoff2Files.length}: ${JSON.stringify(notoWoff2Files)}`,
   )
-  const notoBytes = fs.statSync(path.join(mediaDir, notoWoff2Files[0])).size
+  assert.equal(subsetFiles.length, 1, `expected 1 noto-sans-sc-subset .woff2, found ${JSON.stringify(subsetFiles)}`)
+  assert.equal(fallbackFiles.length, 1, `expected 1 noto-sans-sc-fallback .woff2, found ${JSON.stringify(fallbackFiles)}`)
+
+  const subsetPath = path.join(mediaDir, subsetFiles[0])
+  const fallbackPath = path.join(mediaDir, fallbackFiles[0])
+  const subsetBytes = fs.statSync(subsetPath).size
+  const fallbackBytes = fs.statSync(fallbackPath).size
+
   console.log(
-    `PASS built CSS (${totalRawBytes} B raw / ${totalGzipBytes} B gzip across ${cssFiles.length} file(s)) and single Noto subset (${notoWoff2Files[0]}, ${notoBytes} B) within budget`,
+    `PASS built CSS (${totalRawBytes} B raw / ${totalGzipBytes} B gzip across ${cssFiles.length} file(s)) and Noto WOFF2s (subset ${subsetFiles[0]} ${subsetBytes} B + on-demand fallback ${fallbackFiles[0]} ${fallbackBytes} B) within budget`,
   )
+  return { subsetPath, fallbackPath }
 }
 
-function assertCjkSubsetCoverage() {
-  const rootDir = path.join(__dirname, '..')
-  const subsetCssPath = path.join(rootDir, SUBSET_CSS_REL)
-  assert.ok(fs.existsSync(subsetCssPath), `missing ${SUBSET_CSS_REL}; run "npm run font:subset"`)
+function assertCjkSubsetAndFallbackCmap(rootDir, { subsetPath, fallbackPath }) {
+  const subsetCssPath = path.join(rootDir, GENERATED_CSS_REL)
+  assert.ok(fs.existsSync(subsetCssPath), `missing ${GENERATED_CSS_REL}; run "npm run font:subset"`)
 
-  const ranges = parseUnicodeRanges(fs.readFileSync(subsetCssPath, 'utf8'))
-  const files = SCAN_DIRS.flatMap((dir) => walkSourceFiles(rootDir, path.join(rootDir, dir)))
-  const seen = new Set()
-  const missing = []
-  for (const file of files) {
-    const content = fs.readFileSync(file, 'utf8')
-    for (const match of content.matchAll(CJK_FULLWIDTH_RE)) {
-      const cp = match[0].codePointAt(0)
-      if (seen.has(cp)) continue
-      seen.add(cp)
-      if (!ranges.some(([start, end]) => cp >= start && cp <= end)) {
-        missing.push(`U+${cp.toString(16).toUpperCase().padStart(4, '0')} (${match[0]})`)
-      }
+  const rules = parseFontFaceRules(fs.readFileSync(subsetCssPath, 'utf8'))
+  assert.equal(rules.length, 2, `expected 2 @font-face rules in ${GENERATED_CSS_REL}, found ${rules.length}`)
+  const [fallbackRule, subsetRule] = rules
+  assert.equal(fallbackRule.unicodeRangeRaw, BROAD_CJK_UNICODE_RANGE)
+
+  const { files, codepoints } = collectSiteCjkCodepoints(rootDir)
+  const subsetCmap = readWoff2CmapCodepoints(subsetPath)
+  const fallbackCmap = readWoff2CmapCodepoints(fallbackPath)
+
+  const missingFromCss = []
+  const missingFromCmap = []
+  for (const cp of codepoints) {
+    const label = `U+${formatHex(cp)} (${String.fromCodePoint(cp)})`
+    if (!isCodepointInRanges(cp, subsetRule.unicodeRanges)) {
+      missingFromCss.push(label)
+    }
+    if (!subsetCmap.has(cp)) {
+      missingFromCmap.push(label)
     }
   }
 
   assert.deepEqual(
-    missing,
+    missingFromCss,
     [],
-    `CJK/fullwidth characters missing from ${SUBSET_CSS_REL} (run "npm run font:subset"): ${missing.join(', ')}`,
+    `CJK/fullwidth characters (including escapes/entities) missing from ${GENERATED_CSS_REL} (run "npm run font:subset"): ${missingFromCss.join(', ')}`,
   )
-  console.log(`PASS CJK font subset covers all ${seen.size} unique CJK/fullwidth characters across ${files.length} files`)
+  assert.deepEqual(
+    missingFromCmap,
+    [],
+    `CJK/fullwidth characters (including escapes/entities) missing from built subset WOFF2 cmap (run "npm run font:subset"): ${missingFromCmap.join(', ')}`,
+  )
+
+  for (const cp of [0x9f8d, 0x9f9c, 0x3400, 0x20087]) {
+    assert.ok(
+      fallbackCmap.has(cp),
+      `built broad fallback WOFF2 cmap missing U+${formatHex(cp)} (${String.fromCodePoint(cp)})`,
+    )
+  }
+
+  console.log(
+    `PASS built Noto subset cmap (${subsetCmap.size} glyphs) covers all ${codepoints.length} unique CJK/fullwidth characters (including escapes/entities) across ${files.length} files, and broad fallback cmap covers ${fallbackCmap.size} glyphs`,
+  )
+}
+
+function assertExportedOflNotice(rootDir) {
+  const exportedOflPath = path.join(rootDir, 'out', 'fonts', 'OFL-Noto-Sans-SC.txt')
+  const manifestPath = path.join(rootDir, 'app', 'fonts', 'noto-sans-sc-manifest.json')
+  assert.ok(
+    fs.existsSync(exportedOflPath),
+    `expected exported SIL OFL notice at ${exportedOflPath}`,
+  )
+  const oflText = fs.readFileSync(exportedOflPath, 'utf8')
+  assert.match(
+    oflText,
+    /^Copyright 2014-2021 Adobe \(http:\/\/www\.adobe\.com\/\), with Reserved Font Name 'Source'/,
+    'exported OFL notice must retain the upstream Adobe 2014-2021 copyright notice',
+  )
+  assert.doesNotMatch(oflText, /Google Inc\./, 'exported OFL notice must not misattribute copyright to Google Inc.')
+
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+  assert.equal(
+    sha256File(exportedOflPath),
+    manifest.upstream.oflSha256,
+    'exported OFL notice SHA-256 must match pinned upstream hash',
+  )
+  console.log('PASS exported site includes verified upstream Adobe 2014-2021 SIL OFL 1.1 notice at out/fonts/OFL-Noto-Sans-SC.txt')
 }
 
 try {
   const { rootDir, jsFiles } = loadClientChunkFiles()
   assertClientChunksExcludeArticleMarkdown(rootDir, jsFiles)
   assertClientChunksExcludeTailwindMerge(rootDir, jsFiles)
-  assertCssAndNotoFontBudget()
-  assertCjkSubsetCoverage()
+  const builtFonts = assertCssAndNotoFontBudget(rootDir)
+  assertCjkSubsetAndFallbackCmap(rootDir, builtFonts)
+  assertExportedOflNotice(rootDir)
 } catch (error) {
   if (process.env.GITHUB_ACTIONS === 'true') {
     const message = error.message

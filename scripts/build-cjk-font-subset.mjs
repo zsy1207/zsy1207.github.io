@@ -1,133 +1,160 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import zlib from 'node:zlib'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
+const {
+  BROAD_CJK_UNICODE_RANGE,
+  GENERATED_CSS_REL,
+  collectSiteCjkCodepoints,
+  readWoff2CmapCodepoints,
+  sha256Buffer,
+  sha256File,
+  toUnicodeRanges,
+} = require('./cjk-font-utils.cjs')
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT_DIR = path.resolve(__dirname, '..')
 
-const SCAN_DIRS = ['app', 'components', 'content', 'context', 'lib']
-const SCAN_EXTENSIONS = new Set([
-  '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.md', '.mdx', '.json', '.css',
-])
-const GENERATED_CSS_REL = path.join('app', 'noto-sans-sc-subset.css')
-const OUTPUT_FONT_PATH = path.join(ROOT_DIR, 'app', 'fonts', 'noto-sans-sc-subset-wght-normal.woff2')
-const OUTPUT_CSS_PATH = path.join(ROOT_DIR, GENERATED_CSS_REL)
-const DEFAULT_CACHE_TTF = path.join(ROOT_DIR, '.cache', 'fonts', 'NotoSansSC[wght].ttf')
+const UPSTREAM_REPO = 'google/fonts'
+const UPSTREAM_COMMIT = 'a85815a42757630ce188fdad368c2dfc444d4773'
 const UPSTREAM_TTF_URL =
-  'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf'
+  `https://raw.githubusercontent.com/${UPSTREAM_REPO}/${UPSTREAM_COMMIT}/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf`
+const UPSTREAM_TTF_SHA256 = 'a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da'
+const UPSTREAM_OFL_URL =
+  `https://raw.githubusercontent.com/${UPSTREAM_REPO}/${UPSTREAM_COMMIT}/ofl/notosanssc/OFL.txt`
+const UPSTREAM_OFL_SHA256 = '1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9'
 
-// Matches CJK symbols/punctuation, CJK Unified Ideographs (BMP + Ext A/B),
-// CJK Compatibility Ideographs/Forms, and Halfwidth/Fullwidth Forms.
-const CJK_FULLWIDTH_RE =
-  /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u{20000}-\u{2a6df}]/gu
+const PINNED_FONTTOOLS_VERSION = '4.69.1'
+const PINNED_BROTLI_VERSION = '1.2.1'
 
-function walkSourceFiles(dir) {
-  const results = []
-  if (!fs.existsSync(dir)) return results
-  const entries = fs.readdirSync(dir, { withFileTypes: true })
-  entries.sort((a, b) => a.name.localeCompare(b.name))
-  for (const entry of entries) {
-    const fullPath = path.join(dir, entry.name)
-    if (entry.isDirectory()) {
-      results.push(...walkSourceFiles(fullPath))
-    } else if (entry.isFile() && SCAN_EXTENSIONS.has(path.extname(entry.name))) {
-      const rel = path.relative(ROOT_DIR, fullPath)
-      if (rel !== GENERATED_CSS_REL) {
-        results.push(fullPath)
-      }
-    }
-  }
-  return results
-}
+const OUTPUT_SUBSET_FONT_PATH = path.join(ROOT_DIR, 'app', 'fonts', 'noto-sans-sc-subset-wght-normal.woff2')
+const OUTPUT_FALLBACK_FONT_PATH = path.join(ROOT_DIR, 'app', 'fonts', 'noto-sans-sc-fallback-cjk-normal.woff2')
+const OUTPUT_CSS_PATH = path.join(ROOT_DIR, GENERATED_CSS_REL)
+const OUTPUT_MANIFEST_PATH = path.join(ROOT_DIR, 'app', 'fonts', 'noto-sans-sc-manifest.json')
+const PUBLIC_OFL_PATH = path.join(ROOT_DIR, 'public', 'fonts', 'OFL-Noto-Sans-SC.txt')
+const DEFAULT_CACHE_TTF = path.join(ROOT_DIR, '.cache', 'fonts', `NotoSansSC-wght-${UPSTREAM_COMMIT.slice(0, 12)}.ttf`)
+const LEGACY_CACHE_TTF = path.join(ROOT_DIR, '.cache', 'fonts', 'NotoSansSC[wght].ttf')
 
-function collectCjkCodepoints() {
-  const files = SCAN_DIRS.flatMap((dir) => walkSourceFiles(path.join(ROOT_DIR, dir)))
-  const codepoints = new Set()
-  for (const file of files) {
-    const content = fs.readFileSync(file, 'utf8')
-    for (const match of content.matchAll(CJK_FULLWIDTH_RE)) {
-      codepoints.add(match[0].codePointAt(0))
-    }
-  }
-  return {
-    files,
-    codepoints: Array.from(codepoints).sort((a, b) => a - b),
-  }
-}
-
-function formatHex(cp) {
-  return cp.toString(16).toUpperCase().padStart(4, '0')
-}
-
-function toUnicodeRanges(sortedCodepoints) {
-  if (sortedCodepoints.length === 0) return []
-  const ranges = []
-  let start = sortedCodepoints[0]
-  let prev = sortedCodepoints[0]
-  for (let i = 1; i < sortedCodepoints.length; i += 1) {
-    const cp = sortedCodepoints[i]
-    if (cp === prev + 1) {
-      prev = cp
-    } else {
-      ranges.push(start === prev ? `U+${formatHex(start)}` : `U+${formatHex(start)}-${formatHex(prev)}`)
-      start = cp
-      prev = cp
-    }
-  }
-  ranges.push(start === prev ? `U+${formatHex(start)}` : `U+${formatHex(start)}-${formatHex(prev)}`)
-  return ranges
-}
-
-function parseSourceArg() {
+function parseCliArgs() {
   const args = process.argv.slice(2)
+  let source = null
+  let rebuildFallback = false
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === '--source' && args[i + 1]) {
-      return path.resolve(args[i + 1])
-    }
-    if (args[i].startsWith('--source=')) {
-      return path.resolve(args[i].slice('--source='.length))
+      source = path.resolve(args[i + 1])
+      i += 1
+    } else if (args[i].startsWith('--source=')) {
+      source = path.resolve(args[i].slice('--source='.length))
+    } else if (args[i] === '--rebuild-fallback') {
+      rebuildFallback = true
     }
   }
-  if (process.env.NOTO_SANS_SC_TTF) {
-    return path.resolve(process.env.NOTO_SANS_SC_TTF)
+  if (!source && process.env.NOTO_SANS_SC_TTF) {
+    source = path.resolve(process.env.NOTO_SANS_SC_TTF)
   }
-  return null
+  return { source, rebuildFallback }
 }
 
-async function resolveSourceTtf() {
-  const explicit = parseSourceArg()
-  if (explicit) {
-    if (!fs.existsSync(explicit)) {
-      throw new Error(`Specified source font does not exist: ${explicit}`)
+function verifyPythonToolVersions() {
+  let raw
+  try {
+    raw = execFileSync(
+      'python3',
+      ['-c', 'import json, fontTools, brotli; print(json.dumps({"fonttools": fontTools.__version__, "brotli": brotli.__version__}))'],
+      { encoding: 'utf8' },
+    )
+  } catch (error) {
+    throw new Error(
+      `Python 3 with pinned fonttools==${PINNED_FONTTOOLS_VERSION} and brotli==${PINNED_BROTLI_VERSION} is required (pip install -r scripts/font-subset-requirements.txt).\n${error.message}`,
+    )
+  }
+  const versions = JSON.parse(raw.trim())
+  if (versions.fonttools !== PINNED_FONTTOOLS_VERSION || versions.brotli !== PINNED_BROTLI_VERSION) {
+    throw new Error(
+      `Tool version mismatch for reproducible font build: expected fonttools==${PINNED_FONTTOOLS_VERSION}, brotli==${PINNED_BROTLI_VERSION}; found fonttools==${versions.fonttools}, brotli==${versions.brotli}. Install pinned versions with: pip install -r scripts/font-subset-requirements.txt`,
+    )
+  }
+  return versions
+}
+
+function assertFileSha256(filePath, expectedSha256, label) {
+  const actual = sha256File(filePath)
+  if (actual !== expectedSha256) {
+    throw new Error(
+      `SHA-256 mismatch for ${label} (${filePath}): expected ${expectedSha256}, got ${actual}`,
+    )
+  }
+  return actual
+}
+
+async function resolveSourceTtf(explicitSource) {
+  if (explicitSource) {
+    if (!fs.existsSync(explicitSource)) {
+      throw new Error(`Specified source font does not exist: ${explicitSource}`)
     }
-    return explicit
+    assertFileSha256(explicitSource, UPSTREAM_TTF_SHA256, 'source NotoSansSC[wght].ttf')
+    return explicitSource
   }
 
-  if (fs.existsSync(DEFAULT_CACHE_TTF)) {
-    return DEFAULT_CACHE_TTF
+  for (const candidate of [DEFAULT_CACHE_TTF, LEGACY_CACHE_TTF]) {
+    if (fs.existsSync(candidate)) {
+      const actual = sha256File(candidate)
+      if (actual === UPSTREAM_TTF_SHA256) {
+        return candidate
+      }
+      console.warn(`Cached font ${path.relative(ROOT_DIR, candidate)} SHA-256 mismatch (${actual}); re-downloading pinned source...`)
+    }
   }
 
   fs.mkdirSync(path.dirname(DEFAULT_CACHE_TTF), { recursive: true })
-  console.log(`Downloading Noto Sans SC Variable TTF from ${UPSTREAM_TTF_URL}...`)
+  console.log(`Downloading pinned Noto Sans SC Variable TTF from ${UPSTREAM_TTF_URL}...`)
   const response = await fetch(UPSTREAM_TTF_URL)
   if (!response.ok) {
     throw new Error(`Failed to download Noto Sans SC TTF: HTTP ${response.status} ${response.statusText}`)
   }
   const buffer = Buffer.from(await response.arrayBuffer())
+  const actualSha = sha256Buffer(buffer)
+  if (actualSha !== UPSTREAM_TTF_SHA256) {
+    throw new Error(
+      `Downloaded NotoSansSC[wght].ttf SHA-256 mismatch: expected ${UPSTREAM_TTF_SHA256}, got ${actualSha}`,
+    )
+  }
   fs.writeFileSync(DEFAULT_CACHE_TTF, buffer)
-  console.log(`Cached source font at ${path.relative(ROOT_DIR, DEFAULT_CACHE_TTF)} (${buffer.length} bytes)`)
+  console.log(`Cached verified source font at ${path.relative(ROOT_DIR, DEFAULT_CACHE_TTF)} (${buffer.length} bytes)`)
   return DEFAULT_CACHE_TTF
 }
 
-function runFontSubset(sourceTtf, unicodeRange) {
-  fs.mkdirSync(path.dirname(OUTPUT_FONT_PATH), { recursive: true })
+async function ensureUpstreamLicense() {
+  if (fs.existsSync(PUBLIC_OFL_PATH) && sha256File(PUBLIC_OFL_PATH) === UPSTREAM_OFL_SHA256) {
+    return
+  }
+  fs.mkdirSync(path.dirname(PUBLIC_OFL_PATH), { recursive: true })
+  console.log(`Downloading pinned upstream OFL notice from ${UPSTREAM_OFL_URL}...`)
+  const response = await fetch(UPSTREAM_OFL_URL)
+  if (!response.ok) {
+    throw new Error(`Failed to download upstream OFL.txt: HTTP ${response.status} ${response.statusText}`)
+  }
+  const buffer = Buffer.from(await response.arrayBuffer())
+  const actualSha = sha256Buffer(buffer)
+  if (actualSha !== UPSTREAM_OFL_SHA256) {
+    throw new Error(`Downloaded OFL.txt SHA-256 mismatch: expected ${UPSTREAM_OFL_SHA256}, got ${actualSha}`)
+  }
+  fs.writeFileSync(PUBLIC_OFL_PATH, buffer)
+  console.log(`Wrote verified upstream OFL notice to ${path.relative(ROOT_DIR, PUBLIC_OFL_PATH)}`)
+}
+
+function runFontSubset(sourceTtf, outputPath, unicodeRange) {
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true })
   const args = [
     '-m', 'fontTools.subset',
     sourceTtf,
-    `--output-file=${OUTPUT_FONT_PATH}`,
+    `--output-file=${outputPath}`,
     '--flavor=woff2',
     `--unicodes=${unicodeRange}`,
     '--layout-features=*',
@@ -137,22 +164,71 @@ function runFontSubset(sourceTtf, unicodeRange) {
     execFileSync('python3', args, { stdio: 'inherit' })
   } catch (error) {
     throw new Error(
-      `fontTools.subset failed. Ensure Python 3 with "fonttools" and "brotli" is installed (pip install fonttools brotli).\n${error.message}`,
+      `fontTools.subset failed. Install pinned dependencies with: pip install -r scripts/font-subset-requirements.txt\n${error.message}`,
     )
   }
 }
 
-function writeSubsetCss(unicodeRange) {
+function buildBroadFallbackWoff2(sourceTtf, rebuildFallback) {
+  if (!rebuildFallback && fs.existsSync(OUTPUT_FALLBACK_FONT_PATH) && fs.existsSync(OUTPUT_MANIFEST_PATH)) {
+    try {
+      const existingManifest = JSON.parse(fs.readFileSync(OUTPUT_MANIFEST_PATH, 'utf8'))
+      const samePin =
+        existingManifest.upstream?.commit === UPSTREAM_COMMIT &&
+        existingManifest.upstream?.ttfSha256 === UPSTREAM_TTF_SHA256 &&
+        existingManifest.tools?.fonttools === PINNED_FONTTOOLS_VERSION &&
+        existingManifest.tools?.brotli === PINNED_BROTLI_VERSION &&
+        existingManifest.outputs?.fallbackWoff2?.unicodeRange === BROAD_CJK_UNICODE_RANGE
+      const expectedFallbackSha = existingManifest.outputs?.fallbackWoff2?.sha256
+      if (samePin && expectedFallbackSha && sha256File(OUTPUT_FALLBACK_FONT_PATH) === expectedFallbackSha) {
+        console.log(`Reusing verified broad CJK fallback ${path.relative(ROOT_DIR, OUTPUT_FALLBACK_FONT_PATH)} (SHA-256 ${expectedFallbackSha.slice(0, 12)}...)`)
+        return
+      }
+    } catch {
+      // Fall through to deterministic rebuild
+    }
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'noto-sc-fallback-'))
+  const staticTtf = path.join(tmpDir, 'NotoSansSC-400.ttf')
+  try {
+    console.log('Instancing static weight 400 and building broad-coverage CJK fallback WOFF2...')
+    execFileSync(
+      'python3',
+      ['-m', 'fontTools.varLib.instancer', sourceTtf, 'wght=400', '-o', staticTtf],
+      { stdio: 'inherit' },
+    )
+    runFontSubset(staticTtf, OUTPUT_FALLBACK_FONT_PATH, BROAD_CJK_UNICODE_RANGE)
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+}
+
+function writeSubsetCss(siteUnicodeRange) {
+  // Broad fallback is declared FIRST and site subset SECOND under the same
+  // font-family ('Noto Sans SC Variable'). Per CSS Fonts Level 4 Section 5.2,
+  // browsers check @font-face rules in reverse declaration order: site CJK
+  // characters hit the compact site subset first (zero eager download of the
+  // broad fallback), while any future, escaped, entity-encoded, or unknown CJK
+  // character falls back on demand to the broad CJK face even with JS disabled.
   const css = [
+    '/*! Noto Sans SC (Source Han Sans) — Copyright 2014-2021 Adobe (http://www.adobe.com/), SIL Open Font License 1.1: /fonts/OFL-Noto-Sans-SC.txt */',
     '/* Generated by scripts/build-cjk-font-subset.mjs — do not edit manually. */',
-    '/* Font: Noto Sans SC Variable (SIL Open Font License 1.1; see app/fonts/OFL-Noto-Sans-SC.txt) */',
+    '@font-face {',
+    "  font-family: 'Noto Sans SC Variable';",
+    '  font-style: normal;',
+    '  font-display: swap;',
+    '  font-weight: 100 900;',
+    "  src: url(./fonts/noto-sans-sc-fallback-cjk-normal.woff2) format('woff2');",
+    `  unicode-range: ${BROAD_CJK_UNICODE_RANGE};`,
+    '}',
     '@font-face {',
     "  font-family: 'Noto Sans SC Variable';",
     '  font-style: normal;',
     '  font-display: swap;',
     '  font-weight: 100 900;',
     "  src: url(./fonts/noto-sans-sc-subset-wght-normal.woff2) format('woff2');",
-    `  unicode-range: ${unicodeRange};`,
+    `  unicode-range: ${siteUnicodeRange};`,
     '}',
     '',
   ].join('\n')
@@ -160,24 +236,81 @@ function writeSubsetCss(unicodeRange) {
   return Buffer.from(css, 'utf8')
 }
 
+function writeManifest({ subsetCmapSize, fallbackCmapSize, cssBuf }) {
+  const manifest = {
+    upstream: {
+      repo: UPSTREAM_REPO,
+      commit: UPSTREAM_COMMIT,
+      ttfUrl: UPSTREAM_TTF_URL,
+      ttfSha256: UPSTREAM_TTF_SHA256,
+      oflUrl: UPSTREAM_OFL_URL,
+      oflSha256: UPSTREAM_OFL_SHA256,
+      copyright: "Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'",
+      license: 'SIL Open Font License 1.1',
+      exportedLicensePath: '/fonts/OFL-Noto-Sans-SC.txt',
+    },
+    tools: {
+      fonttools: PINNED_FONTTOOLS_VERSION,
+      brotli: PINNED_BROTLI_VERSION,
+      requirementsFile: 'scripts/font-subset-requirements.txt',
+    },
+    outputs: {
+      subsetWoff2: {
+        path: 'app/fonts/noto-sans-sc-subset-wght-normal.woff2',
+        bytes: fs.statSync(OUTPUT_SUBSET_FONT_PATH).size,
+        sha256: sha256File(OUTPUT_SUBSET_FONT_PATH),
+        cmapCodepoints: subsetCmapSize,
+      },
+      fallbackWoff2: {
+        path: 'app/fonts/noto-sans-sc-fallback-cjk-normal.woff2',
+        bytes: fs.statSync(OUTPUT_FALLBACK_FONT_PATH).size,
+        sha256: sha256File(OUTPUT_FALLBACK_FONT_PATH),
+        cmapCodepoints: fallbackCmapSize,
+        unicodeRange: BROAD_CJK_UNICODE_RANGE,
+      },
+      css: {
+        path: 'app/noto-sans-sc-subset.css',
+        bytes: cssBuf.length,
+        gzipBytes: zlib.gzipSync(cssBuf).length,
+        sha256: sha256Buffer(cssBuf),
+      },
+    },
+  }
+  fs.writeFileSync(OUTPUT_MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
+  return manifest
+}
+
 async function main() {
-  const { files, codepoints } = collectCjkCodepoints()
+  const { source, rebuildFallback } = parseCliArgs()
+  verifyPythonToolVersions()
+  await ensureUpstreamLicense()
+
+  const { files, codepoints } = collectSiteCjkCodepoints(ROOT_DIR)
   if (codepoints.length === 0) {
     throw new Error('No CJK or fullwidth characters found in source directories.')
   }
 
   const ranges = toUnicodeRanges(codepoints)
-  const unicodeRange = ranges.join(',')
-  const sourceTtf = await resolveSourceTtf()
+  const siteUnicodeRange = ranges.join(',')
+  const sourceTtf = await resolveSourceTtf(source)
 
-  runFontSubset(sourceTtf, unicodeRange)
-  const cssBuf = writeSubsetCss(unicodeRange)
-  const woff2Size = fs.statSync(OUTPUT_FONT_PATH).size
-  const cssGzSize = zlib.gzipSync(cssBuf).length
+  runFontSubset(sourceTtf, OUTPUT_SUBSET_FONT_PATH, siteUnicodeRange)
+  buildBroadFallbackWoff2(sourceTtf, rebuildFallback)
+  const cssBuf = writeSubsetCss(siteUnicodeRange)
+
+  const subsetCmap = readWoff2CmapCodepoints(OUTPUT_SUBSET_FONT_PATH)
+  const fallbackCmap = readWoff2CmapCodepoints(OUTPUT_FALLBACK_FONT_PATH)
+  const manifest = writeManifest({
+    subsetCmapSize: subsetCmap.size,
+    fallbackCmapSize: fallbackCmap.size,
+    cssBuf,
+  })
 
   console.log(`Scanned ${files.length} files -> ${codepoints.length} unique CJK/fullwidth characters (${ranges.length} unicode-range tokens)`)
-  console.log(`Wrote ${path.relative(ROOT_DIR, OUTPUT_FONT_PATH)} (${woff2Size} bytes)`)
-  console.log(`Wrote ${path.relative(ROOT_DIR, OUTPUT_CSS_PATH)} (${cssBuf.length} bytes raw, ${cssGzSize} bytes gzip)`)
+  console.log(`Wrote ${manifest.outputs.subsetWoff2.path} (${manifest.outputs.subsetWoff2.bytes} bytes, ${subsetCmap.size} cmap codepoints, SHA-256 ${manifest.outputs.subsetWoff2.sha256.slice(0, 12)}...)`)
+  console.log(`Wrote ${manifest.outputs.fallbackWoff2.path} (${manifest.outputs.fallbackWoff2.bytes} bytes, ${fallbackCmap.size} cmap codepoints, SHA-256 ${manifest.outputs.fallbackWoff2.sha256.slice(0, 12)}...)`)
+  console.log(`Wrote ${manifest.outputs.css.path} (${manifest.outputs.css.bytes} bytes raw, ${manifest.outputs.css.gzipBytes} bytes gzip)`)
+  console.log(`Wrote ${path.relative(ROOT_DIR, OUTPUT_MANIFEST_PATH)}`)
 }
 
 main().catch((error) => {
