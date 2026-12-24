@@ -1631,6 +1631,16 @@ async function main() {
         assert.deepEqual(await linkOrder(), originalOrder, `${route}: list order in ${language}`)
         if (route === '/projects') {
           await expect(main.locator('button[aria-pressed]')).toHaveCount(0)
+          const openLBM = links.first()
+          await expect(openLBM.getByRole('heading', { name: 'OpenLBM', exact: true })).toBeVisible()
+          await expect(openLBM).toHaveAttribute('href', 'https://github.com/zsy1207/OpenLBM')
+          await expect(links.filter({ has: page.getByRole('heading', { name: 'OpenLBM', exact: true }) })).toHaveCount(1)
+          await expect(main.locator('#projects-results a[href="https://github.com/zsy1207/OpenLBM"]')).toHaveCount(1)
+          await expect(openLBM).toHaveAttribute('target', '_blank')
+          await expect(openLBM).toHaveAttribute('rel', 'noopener noreferrer')
+          await expect(openLBM).toContainText(language === 'en' ? 'dry linear baroclinic model' : '干线性斜压模式')
+          await expect(openLBM).toContainText(language === 'en' ? 'Atmospheric Model' : '大气模式')
+          await expect(openLBM).toContainText(language === 'en' ? 'View on GitHub' : '查看 GitHub')
           await expect(links.filter({ has: page.getByRole('heading', { name: 'Graph Weather' }) }))
             .toContainText(language === 'en' ? 'Contributor' : '贡献者')
         }
