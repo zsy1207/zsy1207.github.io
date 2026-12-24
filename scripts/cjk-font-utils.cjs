@@ -9,35 +9,70 @@ const SCAN_EXTENSIONS = new Set([
 ])
 const GENERATED_CSS_REL = path.join('app', 'noto-sans-sc-subset.css')
 
-// Broad CJK & fullwidth ranges covered by the on-demand fallback font.
-const BROAD_CJK_RANGES = [
-  [0x3000, 0x4dbf], // CJK Symbols/Punctuation, Kana/Bopomofo, CJK Unified Ideographs Ext A
-  [0x4e00, 0x9fff], // CJK Unified Ideographs (BMP)
-  [0xf900, 0xfaff], // CJK Compatibility Ideographs
-  [0xfe30, 0xfe4f], // CJK Compatibility Forms
-  [0xff00, 0xffef], // Halfwidth and Fullwidth Forms
-  [0x20000, 0x2a6df], // CJK Unified Ideographs Extension B
-]
+// Partitioned variable (wght 100..900) on-demand fallback shards covering the
+// full real CJK cmap of NotoSansSC[wght].ttf (including CJK Radicals Supplement,
+// Kangxi Radicals, Ideographic Description, CJK Symbols/Kana/Compat, Ext A,
+// BMP, Compat Ideographs, Vertical/Small Forms, Fullwidth, Enclosed Ideographic
+// Supplement, and Ext B-F). Keeping each shard contiguous keeps CSS compact
+// while keeping individual on-demand downloads small (~60-386 KiB, < 500 KiB).
+const FALLBACK_SHARDS = [
+  { id: '01', label: 'cjk-radicals', unicodeRange: 'U+2E80-2FFF' },
+  { id: '02', label: 'cjk-symbols-kana-compat', unicodeRange: 'U+3000-33FF' },
+  { id: '03', label: 'cjk-ext-a-1', unicodeRange: 'U+3400-387F' },
+  { id: '04', label: 'cjk-ext-a-2', unicodeRange: 'U+3880-3CFF' },
+  { id: '05', label: 'cjk-ext-a-3', unicodeRange: 'U+3D00-417F' },
+  { id: '06', label: 'cjk-ext-a-4', unicodeRange: 'U+4180-45FF' },
+  { id: '07', label: 'cjk-ext-a-5', unicodeRange: 'U+4600-4A7F' },
+  { id: '08', label: 'cjk-ext-a-6', unicodeRange: 'U+4A80-4DBF' },
+  { id: '09', label: 'cjk-bmp-01', unicodeRange: 'U+4E00-51FF' },
+  { id: '10', label: 'cjk-bmp-02', unicodeRange: 'U+5200-55FF' },
+  { id: '11', label: 'cjk-bmp-03', unicodeRange: 'U+5600-59FF' },
+  { id: '12', label: 'cjk-bmp-04', unicodeRange: 'U+5A00-5DFF' },
+  { id: '13', label: 'cjk-bmp-05', unicodeRange: 'U+5E00-61FF' },
+  { id: '14', label: 'cjk-bmp-06', unicodeRange: 'U+6200-65FF' },
+  { id: '15', label: 'cjk-bmp-07', unicodeRange: 'U+6600-69FF' },
+  { id: '16', label: 'cjk-bmp-08', unicodeRange: 'U+6A00-6DFF' },
+  { id: '17', label: 'cjk-bmp-09', unicodeRange: 'U+6E00-71FF' },
+  { id: '18', label: 'cjk-bmp-10', unicodeRange: 'U+7200-75FF' },
+  { id: '19', label: 'cjk-bmp-11', unicodeRange: 'U+7600-79FF' },
+  { id: '20', label: 'cjk-bmp-12', unicodeRange: 'U+7A00-7DFF' },
+  { id: '21', label: 'cjk-bmp-13', unicodeRange: 'U+7E00-81FF' },
+  { id: '22', label: 'cjk-bmp-14', unicodeRange: 'U+8200-85FF' },
+  { id: '23', label: 'cjk-bmp-15', unicodeRange: 'U+8600-89FF' },
+  { id: '24', label: 'cjk-bmp-16', unicodeRange: 'U+8A00-8DFF' },
+  { id: '25', label: 'cjk-bmp-17', unicodeRange: 'U+8E00-91FF' },
+  { id: '26', label: 'cjk-bmp-18', unicodeRange: 'U+9200-95FF' },
+  { id: '27', label: 'cjk-bmp-19', unicodeRange: 'U+9600-99FF' },
+  { id: '28', label: 'cjk-bmp-20', unicodeRange: 'U+9A00-9DFF' },
+  { id: '29', label: 'cjk-bmp-21', unicodeRange: 'U+9E00-9FFF' },
+  {
+    id: '30',
+    label: 'cjk-compat-fullwidth-ext-b-plus',
+    unicodeRange: 'U+F900-FAFF,U+FE10-FE6F,U+FF00-FFEF,U+1F200-1F2FF,U+20000-3FFFF',
+  },
+].map((shard) => ({
+  ...shard,
+  fileName: `noto-sans-sc-fallback-${shard.id}-wght-normal.woff2`,
+}))
 
-const BROAD_CJK_UNICODE_RANGE = BROAD_CJK_RANGES
-  .map(([start, end]) => `U+${formatHex(start)}-${formatHex(end)}`)
-  .join(',')
-
-// Matches CJK symbols/punctuation, CJK Unified Ideographs (BMP + Ext A/B),
-// CJK Compatibility Ideographs/Forms, and Halfwidth/Fullwidth Forms.
+// Matches CJK radicals, ideographic description, CJK symbols/punctuation,
+// CJK Unified Ideographs (BMP + Ext A-F), CJK Compatibility Ideographs/Forms,
+// Vertical/Small Forms, Halfwidth/Fullwidth Forms, and Enclosed Ideographic Supp.
 const CJK_FULLWIDTH_RE =
-  /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u{20000}-\u{2a6df}]/gu
+  /[\u2e80-\u2fdf\u2ff0-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\ufe10-\ufe6f\uff00-\uffef\u{1f200}-\u{1f2ff}\u{20000}-\u{3ffff}]/gu
 
 function isCjkOrFullwidthCodepoint(cp) {
   if (!Number.isInteger(cp)) return false
   return (
-    (cp >= 0x3000 && cp <= 0x303f) ||
+    (cp >= 0x2e80 && cp <= 0x2fdf) ||
+    (cp >= 0x2ff0 && cp <= 0x303f) ||
     (cp >= 0x3400 && cp <= 0x4dbf) ||
     (cp >= 0x4e00 && cp <= 0x9fff) ||
     (cp >= 0xf900 && cp <= 0xfaff) ||
-    (cp >= 0xfe30 && cp <= 0xfe4f) ||
+    (cp >= 0xfe10 && cp <= 0xfe6f) ||
     (cp >= 0xff00 && cp <= 0xffef) ||
-    (cp >= 0x20000 && cp <= 0x2a6df)
+    (cp >= 0x1f200 && cp <= 0x1f2ff) ||
+    (cp >= 0x20000 && cp <= 0x3ffff)
   )
 }
 
@@ -334,11 +369,7 @@ function parseOpenTypeCmap(cmapBuf) {
   return codepoints
 }
 
-/**
- * Parses the real OpenType `cmap` table from a WOFF2 binary using Node's
- * built-in Brotli decompressor. Returns a Set of mapped Unicode codepoints.
- */
-function readWoff2CmapCodepoints(woff2Path) {
+function readWoff2Tables(woff2Path, wantedTags) {
   const buf = fs.readFileSync(woff2Path)
   if (buf.length < 48 || buf.toString('ascii', 0, 4) !== 'wOF2') {
     throw new Error(`Not a valid WOFF2 file: ${woff2Path}`)
@@ -346,10 +377,11 @@ function readWoff2CmapCodepoints(woff2Path) {
 
   const numTables = buf.readUInt16BE(12)
   const totalCompressedSize = buf.readUInt32BE(20)
+  const wanted = new Set(wantedTags)
+  const entries = new Map()
 
   const state = { offset: 48 }
   let streamOffset = 0
-  let cmapEntry = null
 
   for (let i = 0; i < numTables; i += 1) {
     const flags = buf[state.offset]
@@ -368,32 +400,70 @@ function readWoff2CmapCodepoints(woff2Path) {
     const hasTransform = isGlyfOrLoca ? transformVersion === 0 : transformVersion !== 0
     const streamLength = hasTransform ? readUIntBase128(buf, state) : origLength
 
-    if (tag === 'cmap') {
+    if (wanted.has(tag)) {
       if (hasTransform) {
-        throw new Error(`Unexpected WOFF2 transform on cmap table in ${woff2Path}`)
+        throw new Error(`Unexpected WOFF2 transform on ${tag} table in ${woff2Path}`)
       }
-      cmapEntry = { streamOffset, streamLength }
+      entries.set(tag, { streamOffset, streamLength })
     }
     streamOffset += streamLength
   }
 
-  if (!cmapEntry) {
-    throw new Error(`No cmap table found in WOFF2 file: ${woff2Path}`)
-  }
-
   const compressedStream = buf.subarray(state.offset, state.offset + totalCompressedSize)
   const decompressed = zlib.brotliDecompressSync(compressedStream)
-  const cmapBuf = decompressed.subarray(
-    cmapEntry.streamOffset,
-    cmapEntry.streamOffset + cmapEntry.streamLength,
-  )
-  return parseOpenTypeCmap(cmapBuf)
+  const tables = {}
+  for (const [tag, entry] of entries.entries()) {
+    tables[tag] = decompressed.subarray(
+      entry.streamOffset,
+      entry.streamOffset + entry.streamLength,
+    )
+  }
+  return tables
+}
+
+/**
+ * Parses the real OpenType `cmap` table from a WOFF2 binary using Node's
+ * built-in Brotli decompressor. Returns a Set of mapped Unicode codepoints.
+ */
+function readWoff2CmapCodepoints(woff2Path) {
+  const tables = readWoff2Tables(woff2Path, ['cmap'])
+  if (!tables.cmap) {
+    throw new Error(`No cmap table found in WOFF2 file: ${woff2Path}`)
+  }
+  return parseOpenTypeCmap(tables.cmap)
+}
+
+/**
+ * Parses the OpenType `fvar` table from a WOFF2 binary to inspect its `wght`
+ * variation axis. Returns `{ isVariable: false, ... }` for static fonts.
+ */
+function readWoff2WeightAxis(woff2Path) {
+  const tables = readWoff2Tables(woff2Path, ['fvar'])
+  if (!tables.fvar || tables.fvar.length < 16) {
+    return { isVariable: false, minWeight: null, defaultWeight: null, maxWeight: null }
+  }
+  const fvar = tables.fvar
+  const axesArrayOffset = fvar.readUInt16BE(4)
+  const axisCount = fvar.readUInt16BE(8)
+  const axisSize = fvar.readUInt16BE(10)
+
+  for (let i = 0; i < axisCount; i += 1) {
+    const pos = axesArrayOffset + i * axisSize
+    if (pos + 16 > fvar.length) break
+    const tag = fvar.toString('ascii', pos, pos + 4)
+    if (tag === 'wght') {
+      const minWeight = fvar.readInt32BE(pos + 4) / 65536
+      const defaultWeight = fvar.readInt32BE(pos + 8) / 65536
+      const maxWeight = fvar.readInt32BE(pos + 12) / 65536
+      return { isVariable: true, minWeight, defaultWeight, maxWeight }
+    }
+  }
+  return { isVariable: false, minWeight: null, defaultWeight: null, maxWeight: null }
 }
 
 module.exports = {
-  BROAD_CJK_RANGES,
-  BROAD_CJK_UNICODE_RANGE,
   CJK_FULLWIDTH_RE,
+  FALLBACK_SHARDS,
   GENERATED_CSS_REL,
   SCAN_DIRS,
   SCAN_EXTENSIONS,
@@ -405,6 +475,7 @@ module.exports = {
   parseFontFaceRules,
   parseUnicodeRangeValue,
   readWoff2CmapCodepoints,
+  readWoff2WeightAxis,
   sha256Buffer,
   sha256File,
   toUnicodeRanges,

@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import zlib from 'node:zlib'
@@ -9,10 +8,11 @@ import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 const {
-  BROAD_CJK_UNICODE_RANGE,
+  FALLBACK_SHARDS,
   GENERATED_CSS_REL,
   collectSiteCjkCodepoints,
   readWoff2CmapCodepoints,
+  readWoff2WeightAxis,
   sha256Buffer,
   sha256File,
   toUnicodeRanges,
@@ -33,10 +33,10 @@ const UPSTREAM_OFL_SHA256 = '1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd3
 const PINNED_FONTTOOLS_VERSION = '4.69.1'
 const PINNED_BROTLI_VERSION = '1.2.1'
 
-const OUTPUT_SUBSET_FONT_PATH = path.join(ROOT_DIR, 'app', 'fonts', 'noto-sans-sc-subset-wght-normal.woff2')
-const OUTPUT_FALLBACK_FONT_PATH = path.join(ROOT_DIR, 'app', 'fonts', 'noto-sans-sc-fallback-cjk-normal.woff2')
+const FONTS_DIR = path.join(ROOT_DIR, 'app', 'fonts')
+const OUTPUT_SUBSET_FONT_PATH = path.join(FONTS_DIR, 'noto-sans-sc-subset-wght-normal.woff2')
 const OUTPUT_CSS_PATH = path.join(ROOT_DIR, GENERATED_CSS_REL)
-const OUTPUT_MANIFEST_PATH = path.join(ROOT_DIR, 'app', 'fonts', 'noto-sans-sc-manifest.json')
+const OUTPUT_MANIFEST_PATH = path.join(FONTS_DIR, 'noto-sans-sc-manifest.json')
 const PUBLIC_OFL_PATH = path.join(ROOT_DIR, 'public', 'fonts', 'OFL-Noto-Sans-SC.txt')
 const DEFAULT_CACHE_TTF = path.join(ROOT_DIR, '.cache', 'fonts', `NotoSansSC-wght-${UPSTREAM_COMMIT.slice(0, 12)}.ttf`)
 const LEGACY_CACHE_TTF = path.join(ROOT_DIR, '.cache', 'fonts', 'NotoSansSC[wght].ttf')
@@ -169,59 +169,103 @@ function runFontSubset(sourceTtf, outputPath, unicodeRange) {
   }
 }
 
-function buildBroadFallbackWoff2(sourceTtf, rebuildFallback) {
-  if (!rebuildFallback && fs.existsSync(OUTPUT_FALLBACK_FONT_PATH) && fs.existsSync(OUTPUT_MANIFEST_PATH)) {
+function buildFallbackShards(sourceTtf, rebuildFallback) {
+  let existingManifest = null
+  if (!rebuildFallback && fs.existsSync(OUTPUT_MANIFEST_PATH)) {
     try {
-      const existingManifest = JSON.parse(fs.readFileSync(OUTPUT_MANIFEST_PATH, 'utf8'))
+      const parsed = JSON.parse(fs.readFileSync(OUTPUT_MANIFEST_PATH, 'utf8'))
       const samePin =
-        existingManifest.upstream?.commit === UPSTREAM_COMMIT &&
-        existingManifest.upstream?.ttfSha256 === UPSTREAM_TTF_SHA256 &&
-        existingManifest.tools?.fonttools === PINNED_FONTTOOLS_VERSION &&
-        existingManifest.tools?.brotli === PINNED_BROTLI_VERSION &&
-        existingManifest.outputs?.fallbackWoff2?.unicodeRange === BROAD_CJK_UNICODE_RANGE
-      const expectedFallbackSha = existingManifest.outputs?.fallbackWoff2?.sha256
-      if (samePin && expectedFallbackSha && sha256File(OUTPUT_FALLBACK_FONT_PATH) === expectedFallbackSha) {
-        console.log(`Reusing verified broad CJK fallback ${path.relative(ROOT_DIR, OUTPUT_FALLBACK_FONT_PATH)} (SHA-256 ${expectedFallbackSha.slice(0, 12)}...)`)
-        return
+        parsed.upstream?.commit === UPSTREAM_COMMIT &&
+        parsed.upstream?.ttfSha256 === UPSTREAM_TTF_SHA256 &&
+        parsed.tools?.fonttools === PINNED_FONTTOOLS_VERSION &&
+        parsed.tools?.brotli === PINNED_BROTLI_VERSION
+      if (samePin && Array.isArray(parsed.outputs?.fallbackShards)) {
+        existingManifest = parsed
       }
     } catch {
-      // Fall through to deterministic rebuild
+      existingManifest = null
     }
   }
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'noto-sc-fallback-'))
-  const staticTtf = path.join(tmpDir, 'NotoSansSC-400.ttf')
-  try {
-    console.log('Instancing static weight 400 and building broad-coverage CJK fallback WOFF2...')
-    execFileSync(
-      'python3',
-      ['-m', 'fontTools.varLib.instancer', sourceTtf, 'wght=400', '-o', staticTtf],
-      { stdio: 'inherit' },
-    )
-    runFontSubset(staticTtf, OUTPUT_FALLBACK_FONT_PATH, BROAD_CJK_UNICODE_RANGE)
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true })
+  const existingById = new Map(
+    (existingManifest?.outputs?.fallbackShards ?? []).map((entry) => [entry.id, entry]),
+  )
+
+  const shardRecords = []
+  let reusedCount = 0
+  let builtCount = 0
+
+  for (const shard of FALLBACK_SHARDS) {
+    const outputPath = path.join(FONTS_DIR, shard.fileName)
+    const prev = existingById.get(shard.id)
+    const canReuse =
+      !rebuildFallback &&
+      prev &&
+      prev.unicodeRange === shard.unicodeRange &&
+      prev.sha256 &&
+      fs.existsSync(outputPath) &&
+      sha256File(outputPath) === prev.sha256
+
+    if (canReuse) {
+      reusedCount += 1
+    } else {
+      runFontSubset(sourceTtf, outputPath, shard.unicodeRange)
+      builtCount += 1
+    }
+
+    const cmap = readWoff2CmapCodepoints(outputPath)
+    const weightAxis = readWoff2WeightAxis(outputPath)
+    if (!weightAxis.isVariable || weightAxis.minWeight > 100 || weightAxis.maxWeight < 900) {
+      throw new Error(
+        `Fallback shard ${shard.fileName} is not a 100..900 variable font: ${JSON.stringify(weightAxis)}`,
+      )
+    }
+
+    shardRecords.push({
+      id: shard.id,
+      label: shard.label,
+      path: `app/fonts/${shard.fileName}`,
+      bytes: fs.statSync(outputPath).size,
+      sha256: sha256File(outputPath),
+      cmapCodepoints: cmap.size,
+      unicodeRange: shard.unicodeRange,
+      weightAxis,
+    })
   }
+
+  console.log(
+    `Prepared ${shardRecords.length} variable fallback shards (${builtCount} built, ${reusedCount} reused from verified hashes)`,
+  )
+  return shardRecords
 }
 
 function writeSubsetCss(siteUnicodeRange) {
-  // Broad fallback is declared FIRST and site subset SECOND under the same
-  // font-family ('Noto Sans SC Variable'). Per CSS Fonts Level 4 Section 5.2,
-  // browsers check @font-face rules in reverse declaration order: site CJK
-  // characters hit the compact site subset first (zero eager download of the
-  // broad fallback), while any future, escaped, entity-encoded, or unknown CJK
-  // character falls back on demand to the broad CJK face even with JS disabled.
-  const css = [
+  // Partitioned variable fallback shards are declared FIRST and the compact site
+  // subset LAST under the same font-family ('Noto Sans SC Variable'). Per CSS
+  // Fonts Level 4 Section 5.2, browsers match @font-face rules in reverse
+  // declaration order: normal site pages hit the 156 KB site subset first (zero
+  // eager download of any fallback shard), while any uncovered radical, escaped,
+  // entity-encoded, or future CJK glyph fetches ONLY its matching variable shard
+  // (~60-386 KiB, wght 100 900) on demand — even with JavaScript disabled.
+  const lines = [
     '/*! Noto Sans SC (Source Han Sans) — Copyright 2014-2021 Adobe (http://www.adobe.com/), SIL Open Font License 1.1: /fonts/OFL-Noto-Sans-SC.txt */',
     '/* Generated by scripts/build-cjk-font-subset.mjs — do not edit manually. */',
-    '@font-face {',
-    "  font-family: 'Noto Sans SC Variable';",
-    '  font-style: normal;',
-    '  font-display: swap;',
-    '  font-weight: 100 900;',
-    "  src: url(./fonts/noto-sans-sc-fallback-cjk-normal.woff2) format('woff2');",
-    `  unicode-range: ${BROAD_CJK_UNICODE_RANGE};`,
-    '}',
+  ]
+
+  for (const shard of FALLBACK_SHARDS) {
+    lines.push(
+      '@font-face {',
+      "  font-family: 'Noto Sans SC Variable';",
+      '  font-style: normal;',
+      '  font-display: swap;',
+      '  font-weight: 100 900;',
+      `  src: url(./fonts/${shard.fileName}) format('woff2');`,
+      `  unicode-range: ${shard.unicodeRange};`,
+      '}',
+    )
+  }
+
+  lines.push(
     '@font-face {',
     "  font-family: 'Noto Sans SC Variable';",
     '  font-style: normal;',
@@ -231,12 +275,14 @@ function writeSubsetCss(siteUnicodeRange) {
     `  unicode-range: ${siteUnicodeRange};`,
     '}',
     '',
-  ].join('\n')
+  )
+
+  const css = lines.join('\n')
   fs.writeFileSync(OUTPUT_CSS_PATH, css, 'utf8')
   return Buffer.from(css, 'utf8')
 }
 
-function writeManifest({ subsetCmapSize, fallbackCmapSize, cssBuf }) {
+function writeManifest({ subsetCmapSize, subsetWeightAxis, fallbackShards, cssBuf }) {
   const manifest = {
     upstream: {
       repo: UPSTREAM_REPO,
@@ -260,14 +306,9 @@ function writeManifest({ subsetCmapSize, fallbackCmapSize, cssBuf }) {
         bytes: fs.statSync(OUTPUT_SUBSET_FONT_PATH).size,
         sha256: sha256File(OUTPUT_SUBSET_FONT_PATH),
         cmapCodepoints: subsetCmapSize,
+        weightAxis: subsetWeightAxis,
       },
-      fallbackWoff2: {
-        path: 'app/fonts/noto-sans-sc-fallback-cjk-normal.woff2',
-        bytes: fs.statSync(OUTPUT_FALLBACK_FONT_PATH).size,
-        sha256: sha256File(OUTPUT_FALLBACK_FONT_PATH),
-        cmapCodepoints: fallbackCmapSize,
-        unicodeRange: BROAD_CJK_UNICODE_RANGE,
-      },
+      fallbackShards,
       css: {
         path: 'app/noto-sans-sc-subset.css',
         bytes: cssBuf.length,
@@ -295,20 +336,27 @@ async function main() {
   const sourceTtf = await resolveSourceTtf(source)
 
   runFontSubset(sourceTtf, OUTPUT_SUBSET_FONT_PATH, siteUnicodeRange)
-  buildBroadFallbackWoff2(sourceTtf, rebuildFallback)
+  const fallbackShards = buildFallbackShards(sourceTtf, rebuildFallback)
   const cssBuf = writeSubsetCss(siteUnicodeRange)
 
   const subsetCmap = readWoff2CmapCodepoints(OUTPUT_SUBSET_FONT_PATH)
-  const fallbackCmap = readWoff2CmapCodepoints(OUTPUT_FALLBACK_FONT_PATH)
+  const subsetWeightAxis = readWoff2WeightAxis(OUTPUT_SUBSET_FONT_PATH)
+  if (!subsetWeightAxis.isVariable || subsetWeightAxis.minWeight > 100 || subsetWeightAxis.maxWeight < 900) {
+    throw new Error(`Site subset WOFF2 is not a 100..900 variable font: ${JSON.stringify(subsetWeightAxis)}`)
+  }
+
   const manifest = writeManifest({
     subsetCmapSize: subsetCmap.size,
-    fallbackCmapSize: fallbackCmap.size,
+    subsetWeightAxis,
+    fallbackShards,
     cssBuf,
   })
 
+  const maxShard = fallbackShards.reduce((max, s) => (s.bytes > max.bytes ? s : max), fallbackShards[0])
+  const totalFallbackCmap = fallbackShards.reduce((sum, s) => sum + s.cmapCodepoints, 0)
   console.log(`Scanned ${files.length} files -> ${codepoints.length} unique CJK/fullwidth characters (${ranges.length} unicode-range tokens)`)
   console.log(`Wrote ${manifest.outputs.subsetWoff2.path} (${manifest.outputs.subsetWoff2.bytes} bytes, ${subsetCmap.size} cmap codepoints, SHA-256 ${manifest.outputs.subsetWoff2.sha256.slice(0, 12)}...)`)
-  console.log(`Wrote ${manifest.outputs.fallbackWoff2.path} (${manifest.outputs.fallbackWoff2.bytes} bytes, ${fallbackCmap.size} cmap codepoints, SHA-256 ${manifest.outputs.fallbackWoff2.sha256.slice(0, 12)}...)`)
+  console.log(`Wrote ${fallbackShards.length} variable fallback shards (${totalFallbackCmap} total cmap glyphs, largest shard ${maxShard.path} = ${maxShard.bytes} bytes)`)
   console.log(`Wrote ${manifest.outputs.css.path} (${manifest.outputs.css.bytes} bytes raw, ${manifest.outputs.css.gzipBytes} bytes gzip)`)
   console.log(`Wrote ${path.relative(ROOT_DIR, OUTPUT_MANIFEST_PATH)}`)
 }

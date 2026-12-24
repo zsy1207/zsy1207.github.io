@@ -445,6 +445,43 @@ async function probeCjkGlyphs(page, fontFamily, chars = ['项', '目', '中']) {
   }, { family: fontFamily, probeChars: chars })
 }
 
+async function probeGlyphWeightDiff(page, fontFamily, ch) {
+  return page.evaluate(({ family, glyph }) => {
+    const size = 48
+    const threshold = 16
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) throw new Error('2d canvas context unavailable')
+
+    function renderAtWeight(weight) {
+      ctx.clearRect(0, 0, size, size)
+      ctx.font = `${weight} 32px ${family}`
+      ctx.textBaseline = 'top'
+      ctx.fillStyle = '#000'
+      ctx.fillText(glyph, 4, 4)
+      const data = ctx.getImageData(0, 0, size, size).data
+      const alpha = new Uint8Array(size * size)
+      let inked = 0
+      for (let i = 0, p = 3; i < alpha.length; i += 1, p += 4) {
+        alpha[i] = data[p]
+        if (data[p] > threshold) inked += 1
+      }
+      return { alpha, inked }
+    }
+
+    const regular = renderAtWeight(400)
+    const bold = renderAtWeight(700)
+    let diffPixels = 0
+    for (let i = 0; i < regular.alpha.length; i += 1) {
+      if (Math.abs(regular.alpha[i] - bold.alpha[i]) > threshold) diffPixels += 1
+    }
+    const weightDiffers = regular.inked >= 20 && bold.inked > regular.inked && diffPixels >= 20
+    return { glyph, inked400: regular.inked, inked700: bold.inked, diffPixels, weightDiffers }
+  }, { family: fontFamily, glyph: ch })
+}
+
 async function probePageCjkCoverage(page, fontFamily, explicitChars = null) {
   return page.evaluate(({ family, charsArg, charPattern }) => {
     const chars = charsArg ?? Array.from(new Set((document.body.innerText || '').match(new RegExp(charPattern, 'g')) || []))
@@ -818,21 +855,116 @@ async function assertNoCjkSystemFontRendering(errors) {
       )
       pass('statically rendered Chinese article renders via local Noto Sans SC site subset without eager broad fallback download when JS is disabled and no CJK system fonts exist')
 
-      // Verify on-demand broad-coverage fallback and real rendered glyph attribution for
-      // HTML-entity / unknown CJK characters (&#x9F8D;&#x9F9C; -> 龍龜) with JS disabled.
+      // Verify on-demand partitioned variable fallback for CJK radicals (U+2F08 ⼈, U+2F24 ⼤)
+      // with JS disabled and no native CJK: must load ONLY the small radicals shard (< 150 KiB),
+      // attribute rendered glyphs to custom Noto Sans SC (not Liberation Sans / Inter), render
+      // distinct inked glyphs, and genuinely differentiate weights 400 vs 700.
       const fallbackRouteUrl = `${baseURL}/blogs/codex-remote-guide`
-      const fallbackSubsetResponses = []
+      {
+        const radicalFallbackResponses = []
+        const radicalExternalRequests = []
+        const bodySizePromises = []
+        const onRadicalResponse = (response) => {
+          const url = response.url()
+          if (/\.woff2?(?:\?.*)?$/i.test(url)) {
+            if (new URL(url).origin !== baseOrigin) radicalExternalRequests.push(url)
+            if (/noto-sans-sc-fallback-.*\.woff2(?:\?.*)?$/i.test(url) && response.status() === 200) {
+              bodySizePromises.push(
+                response.body().then((buf) => {
+                  radicalFallbackResponses.push({ url, bytes: buf.length })
+                }),
+              )
+            }
+          }
+        }
+        const injectRadicalsRoute = async (route) => {
+          const upstream = await route.fetch()
+          const html = await upstream.text()
+          const injected = html.replace(
+            '</article>',
+            '<p id="radical-probe">&#x2F08;&#x2F24;</p></article>',
+          )
+          assert.notEqual(injected, html, 'expected </article> closing tag in /blogs/codex-remote-guide HTML')
+          await route.fulfill({ response: upstream, body: injected })
+        }
+
+        await noJsPage.route(fallbackRouteUrl, injectRadicalsRoute)
+        noJsPage.on('response', onRadicalResponse)
+        try {
+          const response = await noJsPage.goto(fallbackRouteUrl, { waitUntil: 'networkidle' })
+          assert.equal(response.status(), 200, 'no-CJK no-JS radicals probe: response status')
+          await noJsPage.evaluate(() => document.fonts.ready)
+          await Promise.all(bodySizePromises)
+        } finally {
+          noJsPage.off('response', onRadicalResponse)
+          await noJsPage.unroute(fallbackRouteUrl, injectRadicalsRoute)
+        }
+
+        assert.deepEqual(
+          radicalExternalRequests,
+          [],
+          `no-CJK no-JS radicals probe: unexpected external font requests: ${JSON.stringify(radicalExternalRequests)}`,
+        )
+        const totalRadicalFallbackBytes = radicalFallbackResponses.reduce((sum, item) => sum + item.bytes, 0)
+        assert.equal(
+          radicalFallbackResponses.length,
+          1,
+          `no-CJK no-JS radicals probe: expected exactly 1 partitioned fallback shard to load for ⼈/⼤, got ${JSON.stringify(radicalFallbackResponses)}`,
+        )
+        assert.ok(
+          totalRadicalFallbackBytes > 0 && totalRadicalFallbackBytes < 150 * 1024,
+          `no-CJK no-JS radicals probe: expected compact radicals fallback shard (< 150 KiB), got ${totalRadicalFallbackBytes} B (${JSON.stringify(radicalFallbackResponses)})`,
+        )
+
+        const radicalFonts = await getNodePlatformFonts(cdp, '#radical-probe')
+        const notoAttributed = radicalFonts.filter(
+          (font) => font.isCustomFont && font.glyphCount > 0 && /^Noto Sans SC(?: |$)/i.test(font.familyName),
+        )
+        const nonNotoAttributed = radicalFonts.filter(
+          (font) => font.glyphCount > 0 && !/^Noto Sans SC(?: |$)/i.test(font.familyName),
+        )
+        assert.ok(
+          notoAttributed.reduce((sum, font) => sum + font.glyphCount, 0) >= 2,
+          `no-CJK no-JS radicals probe: expected ⼈/⼤ glyphs to be attributed to custom Noto Sans SC, got ${JSON.stringify(radicalFonts)}`,
+        )
+        assert.deepEqual(
+          nonNotoAttributed,
+          [],
+          `no-CJK no-JS radicals probe: ⼈/⼤ must not fall back to Liberation Sans or Inter: ${JSON.stringify(radicalFonts)}`,
+        )
+
+        const radicalGlyphProbe = await probeCjkGlyphs(noJsPage, bodyFontFamily, ['\u2f08', '\u2f24'])
+        assert.equal(
+          radicalGlyphProbe.distinctAndInked,
+          true,
+          `no-CJK no-JS radicals probe: expected ⼈/⼤ to render as distinct inked glyphs, got ${JSON.stringify(radicalGlyphProbe)}`,
+        )
+
+        const radicalWeightDiff = await probeGlyphWeightDiff(noJsPage, bodyFontFamily, '\u2f08')
+        assert.equal(
+          radicalWeightDiff.weightDiffers,
+          true,
+          `no-CJK no-JS radicals probe: expected ⼈ at weight 400 vs 700 to render distinct pixels, got ${JSON.stringify(radicalWeightDiff)}`,
+        )
+        pass(`CJK radicals (U+2F08 ⼈, U+2F24 ⼤) load compact variable fallback shard (${totalRadicalFallbackBytes} B) with verified Noto attribution and 400-vs-700 weight rendering when JS is disabled`)
+      }
+
+      // Verify on-demand partitioned variable fallback, byte budget (< 500 KiB, NOT 4 MB),
+      // real glyph attribution, and 400-vs-700 variable weight rendering for uncommon CJK
+      // characters (&#x9F8D;&#x9F9C; -> 龍龜) with JS disabled and no native CJK.
       const fallbackBroadResponses = []
       const fallbackExternalRequests = []
+      const fallbackBodySizePromises = []
       const onFallbackResponse = (response) => {
         const url = response.url()
         if (/\.woff2?(?:\?.*)?$/i.test(url)) {
           if (new URL(url).origin !== baseOrigin) fallbackExternalRequests.push(url)
-          if (/noto-sans-sc-subset-.*\.woff2(?:\?.*)?$/i.test(url) && response.status() === 200) {
-            fallbackSubsetResponses.push(url)
-          }
           if (/noto-sans-sc-fallback-.*\.woff2(?:\?.*)?$/i.test(url) && response.status() === 200) {
-            fallbackBroadResponses.push(url)
+            fallbackBodySizePromises.push(
+              response.body().then((buf) => {
+                fallbackBroadResponses.push({ url, bytes: buf.length })
+              }),
+            )
           }
         }
       }
@@ -841,7 +973,7 @@ async function assertNoCjkSystemFontRendering(errors) {
         const html = await upstream.text()
         const injected = html.replace(
           '</article>',
-          '<p id="unknown-cjk-probe">&#x9F8D;&#x9F9C;</p></article>',
+          '<p id="unknown-cjk-probe"><span id="dragon-400" style="font-weight:400">&#x9F8D;</span><span id="dragon-700" style="font-weight:700">&#x9F8D;</span>&#x9F9C;</p></article>',
         )
         assert.notEqual(injected, html, 'expected </article> closing tag in /blogs/codex-remote-guide HTML')
         await route.fulfill({ response: upstream, body: injected })
@@ -853,6 +985,7 @@ async function assertNoCjkSystemFontRendering(errors) {
         const response = await noJsPage.goto(fallbackRouteUrl, { waitUntil: 'networkidle' })
         assert.equal(response.status(), 200, 'no-CJK no-JS unknown CJK probe: response status')
         await noJsPage.evaluate(() => document.fonts.ready)
+        await Promise.all(fallbackBodySizePromises)
       } finally {
         noJsPage.off('response', onFallbackResponse)
         await noJsPage.unroute(fallbackRouteUrl, injectUnknownCjkRoute)
@@ -863,9 +996,15 @@ async function assertNoCjkSystemFontRendering(errors) {
         [],
         `no-CJK no-JS unknown CJK probe: unexpected external font requests: ${JSON.stringify(fallbackExternalRequests)}`,
       )
+      const totalUnknownFallbackBytes = fallbackBroadResponses.reduce((sum, item) => sum + item.bytes, 0)
+      assert.equal(
+        fallbackBroadResponses.length,
+        1,
+        `no-CJK no-JS unknown CJK probe: expected exactly 1 partitioned fallback shard to load for 龍/龜, got ${JSON.stringify(fallbackBroadResponses)}`,
+      )
       assert.ok(
-        fallbackBroadResponses.length > 0,
-        'no-CJK no-JS unknown CJK probe: expected on-demand broad CJK fallback .woff2 to load for 龍/龜',
+        totalUnknownFallbackBytes > 0 && totalUnknownFallbackBytes < 500 * 1024,
+        `no-CJK no-JS unknown CJK probe: uncommon-glyph fallback must stay under 500 KiB (not 4 MB), got ${totalUnknownFallbackBytes} B (${JSON.stringify(fallbackBroadResponses)})`,
       )
 
       const probeFonts = await getNodePlatformFonts(cdp, '#unknown-cjk-probe')
@@ -876,7 +1015,7 @@ async function assertNoCjkSystemFontRendering(errors) {
         (font) => font.glyphCount > 0 && !/^Noto Sans SC(?: |$)/i.test(font.familyName),
       )
       assert.ok(
-        notoAttributed.reduce((sum, font) => sum + font.glyphCount, 0) >= 2,
+        notoAttributed.reduce((sum, font) => sum + font.glyphCount, 0) >= 3,
         `no-CJK no-JS unknown CJK probe: expected 龍/龜 glyphs to be attributed to custom Noto Sans SC, got ${JSON.stringify(probeFonts)}`,
       )
       assert.deepEqual(
@@ -891,7 +1030,14 @@ async function assertNoCjkSystemFontRendering(errors) {
         true,
         `no-CJK no-JS unknown CJK probe: expected 龍/龜 to render as distinct inked glyphs, got ${JSON.stringify(unknownCjkGlyphProbe)}`,
       )
-      pass('unknown/entity CJK characters (龍/龜) trigger on-demand broad Noto Sans SC fallback with verified glyph attribution when JS is disabled and no CJK system fonts exist')
+
+      const dragonWeightDiff = await probeGlyphWeightDiff(noJsPage, bodyFontFamily, '龍')
+      assert.equal(
+        dragonWeightDiff.weightDiffers,
+        true,
+        `no-CJK no-JS unknown CJK probe: expected 龍 at weight 400 vs 700 to render distinct variable-font pixels, got ${JSON.stringify(dragonWeightDiff)}`,
+      )
+      pass(`unknown/entity CJK characters (龍/龜) load partitioned variable Noto Sans SC shard (${totalUnknownFallbackBytes} B) with verified attribution and 400-vs-700 weight rendering when JS is disabled`)
     } finally {
       await noJsContext.close()
     }

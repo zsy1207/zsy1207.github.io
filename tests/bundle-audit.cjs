@@ -3,18 +3,20 @@ const fs = require('node:fs')
 const path = require('node:path')
 const zlib = require('node:zlib')
 const {
-  BROAD_CJK_UNICODE_RANGE,
+  FALLBACK_SHARDS,
   GENERATED_CSS_REL,
   collectSiteCjkCodepoints,
   formatHex,
   isCodepointInRanges,
   parseFontFaceRules,
   readWoff2CmapCodepoints,
+  readWoff2WeightAxis,
   sha256File,
 } = require('../scripts/cjk-font-utils.cjs')
 
-const MAX_TOTAL_RAW_CSS_BYTES = 45_000
+const MAX_TOTAL_RAW_CSS_BYTES = 55_000
 const MAX_TOTAL_GZIP_CSS_BYTES = 12 * 1024
+const MAX_SINGLE_FALLBACK_SHARD_BYTES = 500 * 1024
 
 function listJsFiles(directory) {
   const files = []
@@ -121,38 +123,59 @@ function assertCssAndNotoFontBudget(rootDir) {
 
   const notoWoff2Files = fs.readdirSync(mediaDir).filter((name) => /noto-sans-sc.*\.woff2$/i.test(name))
   const subsetFiles = notoWoff2Files.filter((name) => /noto-sans-sc-subset-.*\.woff2$/i.test(name))
-  const fallbackFiles = notoWoff2Files.filter((name) => /noto-sans-sc-fallback-.*\.woff2$/i.test(name))
+  const fallbackFiles = notoWoff2Files.filter((name) => /noto-sans-sc-fallback-\d+-.*\.woff2$/i.test(name))
+  const expectedTotal = FALLBACK_SHARDS.length + 1
   assert.equal(
     notoWoff2Files.length,
-    2,
-    `expected exactly 2 noto-sans-sc .woff2 files (1 site subset + 1 broad fallback) in out/_next/static/media, found ${notoWoff2Files.length}: ${JSON.stringify(notoWoff2Files)}`,
+    expectedTotal,
+    `expected exactly ${expectedTotal} noto-sans-sc .woff2 files (1 site subset + ${FALLBACK_SHARDS.length} variable fallback shards) in out/_next/static/media, found ${notoWoff2Files.length}`,
   )
   assert.equal(subsetFiles.length, 1, `expected 1 noto-sans-sc-subset .woff2, found ${JSON.stringify(subsetFiles)}`)
-  assert.equal(fallbackFiles.length, 1, `expected 1 noto-sans-sc-fallback .woff2, found ${JSON.stringify(fallbackFiles)}`)
+  assert.equal(
+    fallbackFiles.length,
+    FALLBACK_SHARDS.length,
+    `expected ${FALLBACK_SHARDS.length} noto-sans-sc-fallback-XX .woff2 shards, found ${fallbackFiles.length}`,
+  )
 
   const subsetPath = path.join(mediaDir, subsetFiles[0])
-  const fallbackPath = path.join(mediaDir, fallbackFiles[0])
   const subsetBytes = fs.statSync(subsetPath).size
-  const fallbackBytes = fs.statSync(fallbackPath).size
+  const fallbackPaths = fallbackFiles.map((name) => path.join(mediaDir, name))
+  let maxFallbackBytes = 0
+  for (const fp of fallbackPaths) {
+    const bytes = fs.statSync(fp).size
+    if (bytes > maxFallbackBytes) maxFallbackBytes = bytes
+    assert.ok(
+      bytes <= MAX_SINGLE_FALLBACK_SHARD_BYTES,
+      `built fallback shard ${path.basename(fp)} is ${bytes} B, exceeding ${MAX_SINGLE_FALLBACK_SHARD_BYTES} B per-shard cap`,
+    )
+  }
 
   console.log(
-    `PASS built CSS (${totalRawBytes} B raw / ${totalGzipBytes} B gzip across ${cssFiles.length} file(s)) and Noto WOFF2s (subset ${subsetFiles[0]} ${subsetBytes} B + on-demand fallback ${fallbackFiles[0]} ${fallbackBytes} B) within budget`,
+    `PASS built CSS (${totalRawBytes} B raw / ${totalGzipBytes} B gzip across ${cssFiles.length} file(s)) and Noto WOFF2s (subset ${subsetFiles[0]} ${subsetBytes} B + ${fallbackPaths.length} variable fallback shards, max shard ${maxFallbackBytes} B) within budget`,
   )
-  return { subsetPath, fallbackPath }
+  return { subsetPath, fallbackPaths }
 }
 
-function assertCjkSubsetAndFallbackCmap(rootDir, { subsetPath, fallbackPath }) {
+function assertCjkSubsetAndFallbackCmap(rootDir, { subsetPath, fallbackPaths }) {
   const subsetCssPath = path.join(rootDir, GENERATED_CSS_REL)
   assert.ok(fs.existsSync(subsetCssPath), `missing ${GENERATED_CSS_REL}; run "npm run font:subset"`)
 
   const rules = parseFontFaceRules(fs.readFileSync(subsetCssPath, 'utf8'))
-  assert.equal(rules.length, 2, `expected 2 @font-face rules in ${GENERATED_CSS_REL}, found ${rules.length}`)
-  const [fallbackRule, subsetRule] = rules
-  assert.equal(fallbackRule.unicodeRangeRaw, BROAD_CJK_UNICODE_RANGE)
+  assert.equal(
+    rules.length,
+    FALLBACK_SHARDS.length + 1,
+    `expected ${FALLBACK_SHARDS.length + 1} @font-face rules in ${GENERATED_CSS_REL}, found ${rules.length}`,
+  )
+  const subsetRule = rules[FALLBACK_SHARDS.length]
+
+  const subsetAxis = readWoff2WeightAxis(subsetPath)
+  assert.ok(
+    subsetAxis.isVariable && subsetAxis.minWeight <= 100 && subsetAxis.maxWeight >= 900,
+    `built site subset WOFF2 must have variable wght axis 100..900, got ${JSON.stringify(subsetAxis)}`,
+  )
 
   const { files, codepoints } = collectSiteCjkCodepoints(rootDir)
   const subsetCmap = readWoff2CmapCodepoints(subsetPath)
-  const fallbackCmap = readWoff2CmapCodepoints(fallbackPath)
 
   const missingFromCss = []
   const missingFromCmap = []
@@ -177,15 +200,27 @@ function assertCjkSubsetAndFallbackCmap(rootDir, { subsetPath, fallbackPath }) {
     `CJK/fullwidth characters (including escapes/entities) missing from built subset WOFF2 cmap (run "npm run font:subset"): ${missingFromCmap.join(', ')}`,
   )
 
-  for (const cp of [0x9f8d, 0x9f9c, 0x3400, 0x20087]) {
+  const unionFallbackCmap = new Set()
+  for (const fp of fallbackPaths) {
+    const axis = readWoff2WeightAxis(fp)
     assert.ok(
-      fallbackCmap.has(cp),
-      `built broad fallback WOFF2 cmap missing U+${formatHex(cp)} (${String.fromCodePoint(cp)})`,
+      axis.isVariable && axis.minWeight <= 100 && axis.maxWeight >= 900,
+      `built fallback shard ${path.basename(fp)} must have variable wght axis 100..900, got ${JSON.stringify(axis)}`,
+    )
+    for (const cp of readWoff2CmapCodepoints(fp)) {
+      unionFallbackCmap.add(cp)
+    }
+  }
+
+  for (const cp of [0x2e80, 0x2f08, 0x2f24, 0x2fd5, 0x2ff0, 0x3400, 0x9f8d, 0x9f9c, 0xfe10, 0x1f200, 0x20087]) {
+    assert.ok(
+      unionFallbackCmap.has(cp),
+      `built partitioned fallback WOFF2 cmaps missing U+${formatHex(cp)} (${String.fromCodePoint(cp)})`,
     )
   }
 
   console.log(
-    `PASS built Noto subset cmap (${subsetCmap.size} glyphs) covers all ${codepoints.length} unique CJK/fullwidth characters (including escapes/entities) across ${files.length} files, and broad fallback cmap covers ${fallbackCmap.size} glyphs`,
+    `PASS built Noto subset cmap (${subsetCmap.size} glyphs) covers all ${codepoints.length} unique CJK/fullwidth characters (including escapes/entities) across ${files.length} files, and ${fallbackPaths.length} variable fallback shards cover ${unionFallbackCmap.size} glyphs (including CJK radicals)`,
   )
 }
 
