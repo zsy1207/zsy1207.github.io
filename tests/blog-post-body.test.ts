@@ -383,3 +383,17 @@ test("BlogPostRoute and extractBlogHeadings match TOC and rendered heading IDs f
     if (index !== -1) BLOG_POSTS.splice(index, 1)
   }
 })
+
+test("BlogPostBody applies dark-mode brightness and contrast filter utilities to Markdown images", () => {
+  const html = renderBody("![Remote workflow diagram](/blog/blog1.webp)")
+  const imgMatch = html.match(/<img\b([^>]*)>/)
+  assert.ok(imgMatch, `expected img element: ${html}`)
+
+  const classMatch = imgMatch[1].match(/\bclass="([^"]+)"/)
+  assert.ok(classMatch, `expected class attribute on img element: ${imgMatch[1]}`)
+  const classes = classMatch[1].split(/\s+/)
+  assert.ok(classes.includes("dark:brightness-[0.9]"), `expected dark:brightness-[0.9] class: ${classMatch[1]}`)
+  assert.ok(classes.includes("dark:contrast-[1.03]"), `expected dark:contrast-[1.03] class: ${classMatch[1]}`)
+  assert.match(imgMatch[1], /\bsrc="\/blog\/blog1\.webp"/)
+  assert.match(imgMatch[1], /\balt="Remote workflow diagram"/)
+})
