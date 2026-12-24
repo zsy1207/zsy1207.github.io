@@ -203,3 +203,61 @@ html[data-motion="reduced"] *::after {
   transition: none !important;
   scroll-behavior: auto !important;
 }
+
+@media print {
+  @page {
+    margin: 1.5cm;
+  }
+
+  :root,
+  .dark {
+    color-scheme: light;
+    --background: 0 0% 100%;
+    --foreground: 220 22% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 220 22% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 22% 11%;
+    --primary: 220 22% 13%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 214 16% 96%;
+    --secondary-foreground: 220 22% 13%;
+    --muted: 214 16% 96%;
+    --muted-foreground: 218 11% 42%;
+    --accent: 214 20% 94.5%;
+    --accent-foreground: 220 22% 11%;
+    --accent-ink: 213 52% 33%;
+    --link-underline: 213 46% 50%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+    --destructive-ink: 0 72% 42%;
+    --border: 216 14% 90%;
+    --input: 216 14% 87%;
+    --control-border: 216 14% 52%;
+    --control-surface: 214 16% 94%;
+    --ring: 213 52% 33%;
+  }
+
+  html,
+  body,
+  .dark,
+  .dark body {
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: hsl(var(--foreground)) !important;
+  }
+
+  main {
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+}
