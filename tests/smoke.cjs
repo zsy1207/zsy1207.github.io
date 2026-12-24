@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -2672,6 +2673,9 @@ async function main() {
       await expect(mdPre).toHaveAttribute('data-wrapped', 'false')
 
       // Infographic lightbox opens on click, toggles zoom, closes on Escape, and dims in dark mode
+      await expect(
+        blogCuePage.locator('article p figure, article p dialog, article a figure, article a button, article a dialog'),
+      ).toHaveCount(0)
       const figureImg = blogCuePage.locator('article figure img[src="/blog/blog1.webp"]').first()
       if (colorScheme === 'dark') {
         const imgFilter = await figureImg.evaluate((el) => getComputedStyle(el).filter)
@@ -2702,6 +2706,70 @@ async function main() {
       await blogCueContext.close()
     }
     pass('blog syntax highlighting contrast, scroll fade + wrap toggle, native dialog lightbox, dark image framing, and heading anchors work in light and dark modes')
+
+    // Browser HTML5 parsing regression: inline and linked markdown images stay phrasing-safe without p/figure repair or interactive-in-link nesting
+    {
+      const renderScript = [
+        'import React from "react";',
+        'import { renderToStaticMarkup } from "react-dom/server";',
+        'import { BlogPostBody } from "./components/blog-posts/blog-post-body";',
+        'import { LanguageProvider } from "./context/language-context";',
+        'globalThis.React = React;',
+        'const md = [',
+        '  "Before ![inline example](/blog/blog1.webp) after",',
+        '  "",',
+        '  "[![linked example](/blog/blog1.webp)](https://example.com/docs)",',
+        '  "",',
+        '  "![standalone example](/blog/blog1.webp)",',
+        '].join("\\n");',
+        'process.stdout.write(renderToStaticMarkup(React.createElement(LanguageProvider, null, React.createElement(BlogPostBody, { markdown: md }))));',
+      ].join('\n')
+      const ssrFragment = execFileSync(
+        process.execPath,
+        [require.resolve('tsx/cli'), '-e', renderScript],
+        { cwd: path.join(__dirname, '..'), encoding: 'utf8' },
+      )
+      const imageNestingContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+      const imageNestingPage = await newPage(imageNestingContext)
+      collectBrowserErrors(imageNestingPage, errors)
+      await imageNestingPage.setContent(
+        `<!doctype html><html><head><base href="${baseURL}/"></head><body><article id="fixture">${ssrFragment}</article></body></html>`,
+        { waitUntil: 'networkidle' },
+      )
+
+      const parsedDom = await imageNestingPage.evaluate(() => {
+        const root = document.getElementById('fixture')
+        const paragraphs = Array.from(root.querySelectorAll('p'))
+        const figures = Array.from(root.querySelectorAll('figure'))
+        return {
+          invalidNestingCount: root.querySelectorAll('p figure, p dialog, a figure, a button, a dialog').length,
+          paragraphSummaries: paragraphs.map((p) => ({
+            text: (p.textContent || '').replace(/\s+/g, ' ').trim(),
+            imgAlts: Array.from(p.querySelectorAll('img')).map((img) => img.getAttribute('alt')),
+            linkHrefs: Array.from(p.querySelectorAll('a')).map((a) => a.getAttribute('href')),
+            linkedImgAlts: Array.from(p.querySelectorAll('a img')).map((img) => img.getAttribute('alt')),
+          })),
+          figureCount: figures.length,
+          figureImgAlts: figures.map((f) => f.querySelector('img')?.getAttribute('alt')),
+          figureButtonCount: figures.filter((f) => f.querySelector('button')).length,
+          figureDialogCount: figures.filter((f) => f.querySelector('dialog')).length,
+        }
+      })
+
+      assert.equal(parsedDom.invalidNestingCount, 0, `expected zero invalid p/a image nesting: ${JSON.stringify(parsedDom)}`)
+      assert.equal(parsedDom.paragraphSummaries.length, 2, `expected 2 phrasing paragraphs (inline + linked): ${JSON.stringify(parsedDom)}`)
+      assert.equal(parsedDom.paragraphSummaries[0].text, 'Before after', `inline image paragraph must not be split by HTML parser: ${JSON.stringify(parsedDom.paragraphSummaries[0])}`)
+      assert.deepEqual(parsedDom.paragraphSummaries[0].imgAlts, ['inline example'])
+      assert.deepEqual(parsedDom.paragraphSummaries[1].linkHrefs, ['https://example.com/docs'])
+      assert.deepEqual(parsedDom.paragraphSummaries[1].linkedImgAlts, ['linked example'])
+      assert.equal(parsedDom.figureCount, 1, `expected only standalone image to render figure lightbox: ${JSON.stringify(parsedDom)}`)
+      assert.deepEqual(parsedDom.figureImgAlts, ['standalone example'])
+      assert.equal(parsedDom.figureButtonCount, 1)
+      assert.equal(parsedDom.figureDialogCount, 1)
+
+      await imageNestingContext.close()
+    }
+    pass('inline and linked markdown images remain phrasing-safe in Chromium without p/figure DOM repair or button/dialog inside links')
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')

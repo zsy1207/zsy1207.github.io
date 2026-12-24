@@ -114,7 +114,23 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
         p: ({ node, children }) => {
           const onlyChild = node?.children?.length === 1 ? node.children[0] : undefined
           if (onlyChild && onlyChild.type === "element" && onlyChild.tagName === "img") {
-            return <>{children}</>
+            const props = onlyChild.properties ?? {}
+            const resolvedSrc = typeof props.src === "string" ? props.src : ""
+            const alt = typeof props.alt === "string" ? props.alt : ""
+            const isLeadImage = imageIndex++ === 0
+            const dimensions = getPublicImageDimensions(resolvedSrc)
+            const srcSet = getPublicResponsiveSrcSet(resolvedSrc)
+            return (
+              <BlogImageLightbox
+                src={resolvedSrc}
+                srcSet={srcSet}
+                sizes={srcSet ? BLOG_POST_IMAGE_SIZES : undefined}
+                width={dimensions?.width}
+                height={dimensions?.height}
+                isLeadImage={isLeadImage}
+                alt={alt}
+              />
+            )
           }
           return (
             <p className="mt-4 text-base prose-leading text-foreground/[0.82]">
@@ -128,14 +144,17 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
           const dimensions = getPublicImageDimensions(resolvedSrc)
           const srcSet = getPublicResponsiveSrcSet(resolvedSrc)
           return (
-            <BlogImageLightbox
+            <img
               src={resolvedSrc}
               srcSet={srcSet}
               sizes={srcSet ? BLOG_POST_IMAGE_SIZES : undefined}
               width={dimensions?.width}
               height={dimensions?.height}
-              isLeadImage={isLeadImage}
+              fetchPriority={isLeadImage ? "high" : undefined}
+              loading={isLeadImage ? undefined : "lazy"}
+              decoding="async"
               alt={alt ?? ""}
+              className="blog-figure-img inline-block h-auto max-w-full rounded-lg border border-border/75 bg-card align-middle"
             />
           )
         },

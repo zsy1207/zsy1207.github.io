@@ -256,6 +256,26 @@ test("BlogPostBody generates deterministic heading IDs with anchor links, remove
   assert.equal(slugger("Setup"), "setup")
   assert.equal(slugger("Setup"), "setup-2")
 
+  const collisionSlugger = createHeadingSlugger()
+  assert.deepEqual(
+    ["A", "A", "A-2"].map((heading) => collisionSlugger(heading)),
+    ["a", "a-2", "a-2-2"],
+  )
+
+  const reverseCollisionSlugger = createHeadingSlugger()
+  assert.deepEqual(
+    ["A-2", "A", "A"].map((heading) => reverseCollisionSlugger(heading)),
+    ["a-2", "a", "a-3"],
+  )
+
+  const collisionHtml = renderBody(["## A", "", "## A", "", "## A-2"].join("\n"))
+  const collisionIds = Array.from(collisionHtml.matchAll(/<h2\b[^>]*\bid="([^"]+)"/g), (match) => match[1])
+  assert.deepEqual(collisionIds, ["a", "a-2", "a-2-2"])
+  assert.equal(new Set(collisionIds).size, collisionIds.length)
+  for (const id of collisionIds) {
+    assert.match(collisionHtml, new RegExp(`<a\\b[^>]*\\bhref="#${escapeRegExp(id)}"[^>]*>`))
+  }
+
   const h5Html = renderBody("##### Deep Heading")
   assert.match(h5Html, /<h5>Deep Heading<\/h5>/)
   assert.doesNotMatch(h5Html, /<h2\b/)
@@ -321,4 +341,43 @@ test("BlogPostBody adds target=_blank and rel=noopener noreferrer only for exter
   assert.ok(mailLink)
   assert.doesNotMatch(mailLink[1], /\btarget=/)
   assert.doesNotMatch(mailLink[1], /\brel=/)
+})
+
+test("BlogPostBody keeps inline and linked images phrasing-safe while unwrapping standalone images into the lightbox figure", () => {
+  const inlineHtml = renderBody("Before ![inline example](/blog/blog1.webp) after")
+  assert.match(inlineHtml, /^<p\b[^>]*>Before <img\b[^>]*alt="inline example"[^>]*\/> after<\/p>$/)
+  assert.doesNotMatch(inlineHtml, /<figure\b|<button\b|<dialog\b/)
+
+  const linkedHtml = renderBody("[![linked example](/blog/blog1.webp)](https://example.com/docs)")
+  assert.match(
+    linkedHtml,
+    /^<p\b[^>]*><a\b[^>]*href="https:\/\/example\.com\/docs"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*><img\b[^>]*alt="linked example"[^>]*\/><\/a><\/p>$/,
+  )
+  assert.doesNotMatch(linkedHtml, /<figure\b|<button\b|<dialog\b/)
+
+  const inlineLinkedHtml = renderBody("Before [![inline linked](/blog/blog1.webp)](https://example.com/docs) after")
+  assert.match(
+    inlineLinkedHtml,
+    /^<p\b[^>]*>Before <a\b[^>]*href="https:\/\/example\.com\/docs"[^>]*><img\b[^>]*alt="inline linked"[^>]*\/><\/a> after<\/p>$/,
+  )
+  assert.doesNotMatch(inlineLinkedHtml, /<figure\b|<button\b|<dialog\b/)
+
+  const standaloneHtml = renderBody("![standalone example](/blog/blog1.webp)")
+  assert.doesNotMatch(standaloneHtml, /^<p\b/)
+  assert.match(standaloneHtml, /^<figure\b[\s\S]*<button\b[\s\S]*<img\b[^>]*alt="standalone example"[^>]*\/>[\s\S]*<dialog\b[\s\S]*<\/figure>$/i)
+  assert.match(standaloneHtml, /<img\b[^>]*fetchpriority="high"/i)
+
+  const mixedHtml = renderBody(
+    [
+      "![lead image](/blog/blog1.webp)",
+      "",
+      "Before ![inline follow-up](/blog/blog1.webp) after",
+    ].join("\n"),
+  )
+  const imgs = Array.from(mixedHtml.matchAll(/<img\b([^>]*)>/g), (match) => match[1])
+  assert.equal(imgs.length, 2)
+  assert.match(imgs[0], /\bfetchpriority="high"/i)
+  assert.doesNotMatch(imgs[0], /\bloading="lazy"/i)
+  assert.doesNotMatch(imgs[1], /\bfetchpriority=/i)
+  assert.match(imgs[1], /\bloading="lazy"/i)
 })

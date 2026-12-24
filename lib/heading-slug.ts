@@ -14,12 +14,23 @@ export function slugifyHeading(text: string): string {
 }
 
 export function createHeadingSlugger() {
-  const counts = new Map<string, number>()
+  const usedIds = new Set<string>()
 
   return function nextSlug(text: string): string {
     const base = slugifyHeading(text)
-    const seen = counts.get(base) ?? 0
-    counts.set(base, seen + 1)
-    return seen === 0 ? base : `${base}-${seen + 1}`
+    if (!usedIds.has(base)) {
+      usedIds.add(base)
+      return base
+    }
+
+    let suffix = 2
+    let candidate = `${base}-${suffix}`
+    while (usedIds.has(candidate)) {
+      suffix += 1
+      candidate = `${base}-${suffix}`
+    }
+
+    usedIds.add(candidate)
+    return candidate
   }
 }
