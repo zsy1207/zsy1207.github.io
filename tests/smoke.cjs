@@ -2764,6 +2764,82 @@ async function main() {
     pass('returning Chinese dark-mode visitor hydrates cleanly with zero mount slide transitions or hydration warnings')
     await returningZhDarkContext.close()
 
+    // Hold the client bundles until the English SSR failsafe has actually
+    // painted. Once hydration resumes, neither thumb may slide on mount.
+    for (const routePath of ['/', '/blogs/codex-remote-guide']) {
+      const delayedContext = await browser.newContext({ colorScheme: 'light' })
+      await delayedContext.addInitScript(() => {
+        localStorage.setItem('language', 'zh')
+        localStorage.setItem('theme', 'dark')
+        window.__sawPendingLanguage = false
+        window.__mountTransitionEvents = []
+        const observer = new MutationObserver(() => {
+          const root = document.documentElement
+          if (root?.lang === 'zh-CN' && root.hasAttribute('data-lang-pending')) {
+            window.__sawPendingLanguage = true
+          }
+        })
+        observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['lang', 'data-lang-pending'] })
+        document.addEventListener('transitionrun', (event) => {
+          if (event.target instanceof HTMLElement && event.propertyName === 'transform') {
+            window.__mountTransitionEvents.push(event.target.className)
+          }
+        }, true)
+      })
+      const delayedPage = await newPage(delayedContext)
+      collectBrowserErrors(delayedPage, errors)
+      const delayedWarnings = []
+      delayedPage.on('console', (msg) => {
+        if ((msg.type() === 'error' || msg.type() === 'warning') && /hydrat/i.test(msg.text())) {
+          delayedWarnings.push(msg.text())
+        }
+      })
+      let releaseBundles
+      const bundlesReady = new Promise((resolve) => { releaseBundles = resolve })
+      await delayedPage.route(/\/_next\/.*\.js(?:\?.*)?$/, async (route) => {
+        await bundlesReady
+        await route.continue()
+      })
+      try {
+        await delayedPage.goto(`${baseURL}${routePath}`, { waitUntil: 'commit' })
+        await delayedPage.waitForFunction(() =>
+          window.__sawPendingLanguage === true &&
+          document.documentElement.lang === 'en' &&
+          !document.documentElement.hasAttribute('data-lang-pending') &&
+          !!document.querySelector('main') &&
+          getComputedStyle(document.querySelector('main')).visibility === 'visible'
+        )
+        const fallbackThumb = delayedPage.locator('.lang-switch-thumb')
+        assert.ok(Math.abs(await fallbackThumb.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m41)) < 0.5)
+        await expect(languageControls(delayedPage).en).toHaveAttribute('aria-pressed', 'true')
+      } finally {
+        releaseBundles()
+      }
+      await delayedPage.waitForLoadState('networkidle')
+      const delayedLang = languageControls(delayedPage)
+      await expect(delayedPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+      await expect(delayedPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
+      await expect(delayedLang.zh).toHaveAttribute('aria-pressed', 'true')
+      await expect(delayedPage.getByRole('button', { name: '深色主题', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await expect(delayedPage.locator('.lang-switch-thumb')).toHaveCSS('transition-property', 'transform')
+      const restoredState = await delayedPage.evaluate(() => {
+        const thumb = document.querySelector('.lang-switch-thumb')
+        return {
+          x: new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41,
+          width: thumb.getBoundingClientRect().width,
+          events: window.__mountTransitionEvents,
+        }
+      })
+      assert.ok(restoredState.width > 0 && Math.abs(restoredState.x - restoredState.width) < 0.5, `${routePath}: delayed hydration must restore Chinese thumb position`)
+      assert.deepEqual(restoredState.events, [], `${routePath}: delayed hydration must not animate either toggle`)
+      assert.deepEqual(delayedWarnings, [], `${routePath}: delayed hydration must not produce hydration warnings`)
+      await delayedLang.en.click()
+      await delayedPage.waitForFunction(() => window.__mountTransitionEvents.some((classes) => classes.includes('lang-switch-thumb')))
+      await expect(delayedLang.en).toHaveAttribute('aria-pressed', 'true')
+      await delayedContext.close()
+    }
+    pass('delayed client bundles restore saved Chinese and dark preferences without mount slide, then allow deliberate language motion')
+
     const osSyncContext = await browser.newContext({ colorScheme: 'light' })
     const osSyncPage = await newPage(osSyncContext)
     collectBrowserErrors(osSyncPage, errors)
