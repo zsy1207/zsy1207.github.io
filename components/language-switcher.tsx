@@ -25,7 +25,7 @@ export function LanguageSwitcher() {
           <span
             className={cn(
               SWITCH_THUMB,
-              "w-[41px]",
+              "w-[41px] forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[ButtonFace] dark:forced-colors:bg-[ButtonFace]",
               enabled && "transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
               !isEnglish && "translate-x-[41px]",
             )}
@@ -40,8 +40,8 @@ export function LanguageSwitcher() {
         className={cn(
           LANGUAGE_BUTTON,
           isEnglish
-            ? "text-foreground forced-colors:text-[HighlightText]"
-            : "text-muted-foreground hover:text-foreground",
+            ? "text-foreground forced-colors:text-[ButtonText]"
+            : "text-muted-foreground hover:text-foreground forced-colors:text-[ButtonText]",
         )}
       >
         EN
@@ -54,8 +54,8 @@ export function LanguageSwitcher() {
         className={cn(
           LANGUAGE_BUTTON,
           !isEnglish
-            ? "text-foreground forced-colors:text-[HighlightText]"
-            : "text-muted-foreground hover:text-foreground",
+            ? "text-foreground forced-colors:text-[ButtonText]"
+            : "text-muted-foreground hover:text-foreground forced-colors:text-[ButtonText]",
         )}
       >
         中文

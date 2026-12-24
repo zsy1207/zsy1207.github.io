@@ -165,7 +165,7 @@ export function Navigation() {
                     className={cn(
                       "focus-ring flex min-h-11 items-center rounded-md border border-transparent px-3 py-2 text-sm font-medium transition-colors duration-150 hover:bg-accent/70",
                       isNavItemActive(pathname, item.href)
-                        ? "bg-accent text-foreground forced-colors:border-[Highlight] forced-colors:bg-[SelectedItem] forced-colors:text-[SelectedItemText]"
+                        ? "bg-accent text-foreground forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[Canvas] forced-colors:text-[CanvasText]"
                         : "text-muted-foreground hover:text-foreground",
                     )}
                   >

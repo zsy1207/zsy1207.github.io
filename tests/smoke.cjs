@@ -1619,11 +1619,40 @@ async function main() {
     }
     pass('Buttons, blog tag filters, and language and theme controls use 2px solid 3px-offset .focus-ring in light and dark modes')
 
-    const forcedColorsContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, forcedColors: 'active' })
-    const forcedColorsPage = await newPage(forcedColorsContext)
-    collectBrowserErrors(forcedColorsPage, errors)
+    function computeForcedColorsContrast(fgCss, bgCss, canvasCss) {
+      const parseRgba = (cssColor) => {
+        const match = cssColor && cssColor.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/)
+        if (!match) return null
+        return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? 1 : Number(match[4])]
+      }
+      const blendOver = (fg, bg) => {
+        const a = fg[3]
+        return [
+          fg[0] * a + bg[0] * (1 - a),
+          fg[1] * a + bg[1] * (1 - a),
+          fg[2] * a + bg[2] * (1 - a),
+        ]
+      }
+      const relativeLuminance = ([r, g, b]) => {
+        const toLin = (v) => {
+          const c = v / 255
+          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b)
+      }
+      const canvasRgba = parseRgba(canvasCss) || [255, 255, 255, 1]
+      const base = [canvasRgba[0], canvasRgba[1], canvasRgba[2]]
+      const bgRgba = parseRgba(bgCss)
+      const bg = bgRgba && bgRgba[3] > 0 ? blendOver(bgRgba, base) : base
+      const fgRgba = parseRgba(fgCss)
+      assert.ok(fgRgba, `failed to parse foreground color: ${fgCss}`)
+      const fg = blendOver(fgRgba, bg)
+      const l1 = relativeLuminance(fg)
+      const l2 = relativeLuminance(bg)
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+    }
 
-    async function assertDesktopActiveNavIndicator(page, routePath) {
+    async function assertDesktopActiveNavIndicator(page, routePath, colorScheme) {
       const activeNavAfter = await page.locator('header .nav-link[aria-current="page"]').evaluate((el) => {
         const after = getComputedStyle(el, '::after')
         return {
@@ -1633,117 +1662,174 @@ async function main() {
           transform: after.transform,
         }
       })
-      assert.equal(activeNavAfter.borderBottomWidth, '2px', `forced-colors ${routePath}: active desktop nav ::after has 2px border-bottom`)
-      assert.equal(activeNavAfter.borderBottomStyle, 'solid', `forced-colors ${routePath}: active desktop nav ::after has solid border-bottom`)
-      assert.notEqual(activeNavAfter.borderBottomColor, 'rgba(0, 0, 0, 0)', `forced-colors ${routePath}: active desktop nav ::after border-bottom is visible`)
-      assert.notEqual(activeNavAfter.transform, 'matrix(0, 0, 0, 1, 0, 0)', `forced-colors ${routePath}: active desktop nav ::after is not collapsed`)
+      assert.equal(activeNavAfter.borderBottomWidth, '2px', `forced-colors ${colorScheme} ${routePath}: active desktop nav ::after has 2px border-bottom`)
+      assert.equal(activeNavAfter.borderBottomStyle, 'solid', `forced-colors ${colorScheme} ${routePath}: active desktop nav ::after has solid border-bottom`)
+      assert.notEqual(activeNavAfter.borderBottomColor, 'rgba(0, 0, 0, 0)', `forced-colors ${colorScheme} ${routePath}: active desktop nav ::after border-bottom is visible`)
+      assert.notEqual(activeNavAfter.transform, 'matrix(0, 0, 0, 1, 0, 0)', `forced-colors ${colorScheme} ${routePath}: active desktop nav ::after is not collapsed`)
     }
 
-    await forcedColorsPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-    await assertDesktopActiveNavIndicator(forcedColorsPage, '/')
+    for (const colorScheme of ['light', 'dark']) {
+      const forcedColorsContext = await browser.newContext({
+        viewport: { width: 1440, height: 1000 },
+        forcedColors: 'active',
+        colorScheme,
+      })
+      const forcedColorsPage = await newPage(forcedColorsContext)
+      collectBrowserErrors(forcedColorsPage, errors)
 
-    const forcedThemeBtn = forcedColorsPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
-    const forcedThemeThumb = await forcedThemeBtn.locator('> span > span').evaluate((el) => {
-      const computed = getComputedStyle(el)
-      return {
-        borderTopWidth: computed.borderTopWidth,
-        borderTopStyle: computed.borderTopStyle,
-        borderTopColor: computed.borderTopColor,
+      await forcedColorsPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+      await assertDesktopActiveNavIndicator(forcedColorsPage, '/', colorScheme)
+
+      const pageCanvasBg = await forcedColorsPage.evaluate(() => getComputedStyle(document.body).backgroundColor)
+
+      const forcedThemeBtn = forcedColorsPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      const forcedThemeThumb = await forcedThemeBtn.locator('> span > span').evaluate((el) => {
+        const computed = getComputedStyle(el)
+        return {
+          borderTopWidth: computed.borderTopWidth,
+          borderTopStyle: computed.borderTopStyle,
+          borderTopColor: computed.borderTopColor,
+          backgroundColor: computed.backgroundColor,
+          color: computed.color,
+        }
+      })
+      assert.equal(forcedThemeThumb.borderTopWidth, '1px', `forced-colors ${colorScheme} ThemeToggle: SWITCH_THUMB has 1px border`)
+      assert.equal(forcedThemeThumb.borderTopStyle, 'solid', `forced-colors ${colorScheme} ThemeToggle: SWITCH_THUMB has solid border`)
+      const themeThumbContrast = computeForcedColorsContrast(forcedThemeThumb.color, forcedThemeThumb.backgroundColor, pageCanvasBg)
+      assert.ok(
+        themeThumbContrast >= 4.5,
+        `forced-colors ${colorScheme} ThemeToggle: icon foreground (${forcedThemeThumb.color}) must contrast >= 4.5:1 against thumb background (${forcedThemeThumb.backgroundColor}), got ${themeThumbContrast.toFixed(2)}:1`,
+      )
+
+      const forcedLang = languageControls(forcedColorsPage)
+      const langThumbLocator = forcedColorsPage
+        .locator('[role="group"][aria-label="Language"], [role="group"][aria-label="语言"]')
+        .locator('> span > span > span')
+
+      async function assertLanguageSwitcherReadable(expectedActive, label) {
+        const thumb = await langThumbLocator.evaluate((el) => {
+          const computed = getComputedStyle(el)
+          return {
+            borderTopWidth: computed.borderTopWidth,
+            borderTopStyle: computed.borderTopStyle,
+            borderTopColor: computed.borderTopColor,
+            backgroundColor: computed.backgroundColor,
+            transform: computed.transform,
+          }
+        })
+        assert.equal(thumb.borderTopWidth, '2px', `forced-colors ${colorScheme} LanguageSwitcher (${label}): thumb has 2px selection border`)
+        assert.equal(thumb.borderTopStyle, 'solid', `forced-colors ${colorScheme} LanguageSwitcher (${label}): thumb has solid selection border`)
+        assert.notEqual(thumb.borderTopColor, 'rgba(0, 0, 0, 0)', `forced-colors ${colorScheme} LanguageSwitcher (${label}): thumb border is visible`)
+
+        const [enStyle, zhStyle] = await Promise.all([
+          forcedLang.en.evaluate((el) => ({ pressed: el.getAttribute('aria-pressed'), color: getComputedStyle(el).color })),
+          forcedLang.zh.evaluate((el) => ({ pressed: el.getAttribute('aria-pressed'), color: getComputedStyle(el).color })),
+        ])
+        const activeStyle = expectedActive === 'en' ? enStyle : zhStyle
+        const inactiveStyle = expectedActive === 'en' ? zhStyle : enStyle
+        assert.equal(activeStyle.pressed, 'true', `forced-colors ${colorScheme} LanguageSwitcher (${label}): ${expectedActive} is active`)
+        assert.equal(inactiveStyle.pressed, 'false', `forced-colors ${colorScheme} LanguageSwitcher (${label}): inactive button is not pressed`)
+
+        const activeContrast = computeForcedColorsContrast(activeStyle.color, thumb.backgroundColor, pageCanvasBg)
+        assert.ok(
+          activeContrast >= 4.5,
+          `forced-colors ${colorScheme} LanguageSwitcher (${label}): active label (${activeStyle.color}) must contrast >= 4.5:1 against thumb surface (${thumb.backgroundColor}), got ${activeContrast.toFixed(2)}:1`,
+        )
+        const inactiveContrast = computeForcedColorsContrast(inactiveStyle.color, pageCanvasBg, pageCanvasBg)
+        assert.ok(
+          inactiveContrast >= 4.5,
+          `forced-colors ${colorScheme} LanguageSwitcher (${label}): inactive label (${inactiveStyle.color}) must contrast >= 4.5:1 against canvas (${pageCanvasBg}), got ${inactiveContrast.toFixed(2)}:1`,
+        )
+        return thumb.transform
       }
-    })
-    assert.equal(forcedThemeThumb.borderTopWidth, '1px', 'forced-colors ThemeToggle: SWITCH_THUMB has 1px border')
-    assert.equal(forcedThemeThumb.borderTopStyle, 'solid', 'forced-colors ThemeToggle: SWITCH_THUMB has solid border')
 
-    const forcedLang = languageControls(forcedColorsPage)
-    const forcedLangThumb = await forcedColorsPage.locator('[role="group"][aria-label="Language"], [role="group"][aria-label="语言"]').locator('> span > span > span').evaluate((el) => {
-      const computed = getComputedStyle(el)
-      return {
-        borderTopWidth: computed.borderTopWidth,
-        borderTopStyle: computed.borderTopStyle,
-        borderTopColor: computed.borderTopColor,
-      }
-    })
-    assert.equal(forcedLangThumb.borderTopWidth, '1px', 'forced-colors LanguageSwitcher: SWITCH_THUMB has 1px border')
-    assert.equal(forcedLangThumb.borderTopStyle, 'solid', 'forced-colors LanguageSwitcher: SWITCH_THUMB has solid border')
+      const enTransform = await assertLanguageSwitcherReadable('en', 'EN active')
+      await forcedLang.zh.click()
+      await expect(forcedLang.zh).toHaveAttribute('aria-pressed', 'true')
+      const zhTransform = await assertLanguageSwitcherReadable('zh', 'ZH active')
+      assert.notEqual(zhTransform, enTransform, `forced-colors ${colorScheme} LanguageSwitcher: selection thumb translates when switching language`)
+      await forcedLang.en.click()
+      await expect(forcedLang.en).toHaveAttribute('aria-pressed', 'true')
 
-    const langButtonColors = await Promise.all([
-      forcedLang.en.evaluate((el) => ({ pressed: el.getAttribute('aria-pressed'), color: getComputedStyle(el).color })),
-      forcedLang.zh.evaluate((el) => ({ pressed: el.getAttribute('aria-pressed'), color: getComputedStyle(el).color })),
-    ])
-    assert.equal(langButtonColors[0].pressed, 'true', 'forced-colors LanguageSwitcher: EN starts active')
-    assert.equal(langButtonColors[1].pressed, 'false', 'forced-colors LanguageSwitcher: ZH starts inactive')
-    assert.notEqual(langButtonColors[0].color, langButtonColors[1].color, 'forced-colors LanguageSwitcher: active button has distinct foreground color from inactive button')
+      await assertKeyboardFocusOutline(forcedColorsPage, forcedThemeBtn, `forced-colors ${colorScheme} ThemeToggle`)
+      await assertKeyboardFocusOutline(forcedColorsPage, forcedLang.en, `forced-colors ${colorScheme} LanguageSwitcher EN`)
+      await assertKeyboardFocusOutline(forcedColorsPage, forcedLang.zh, `forced-colors ${colorScheme} LanguageSwitcher ZH`)
 
-    await assertKeyboardFocusOutline(forcedColorsPage, forcedThemeBtn, 'forced-colors ThemeToggle')
-    await assertKeyboardFocusOutline(forcedColorsPage, forcedLang.en, 'forced-colors LanguageSwitcher EN')
-    await assertKeyboardFocusOutline(forcedColorsPage, forcedLang.zh, 'forced-colors LanguageSwitcher ZH')
+      await forcedColorsPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+      await assertDesktopActiveNavIndicator(forcedColorsPage, '/blogs', colorScheme)
+      const selectedChipAfter = await forcedColorsPage.locator('main button[aria-pressed="true"]').first().evaluate((el) => {
+        const after = getComputedStyle(el, '::after')
+        return {
+          content: after.content,
+          borderBottomWidth: after.borderBottomWidth,
+          borderBottomStyle: after.borderBottomStyle,
+          borderBottomColor: after.borderBottomColor,
+        }
+      })
+      assert.equal(selectedChipAfter.borderBottomWidth, '2px', `forced-colors ${colorScheme} FilterChip: selected chip ::after has 2px border-bottom`)
+      assert.equal(selectedChipAfter.borderBottomStyle, 'solid', `forced-colors ${colorScheme} FilterChip: selected chip ::after has solid border-bottom`)
+      assert.notEqual(selectedChipAfter.borderBottomColor, 'rgba(0, 0, 0, 0)', `forced-colors ${colorScheme} FilterChip: selected chip ::after border-bottom is visible`)
 
-    await forcedColorsPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
-    await assertDesktopActiveNavIndicator(forcedColorsPage, '/blogs')
-    const selectedChipAfter = await forcedColorsPage.locator('main button[aria-pressed="true"]').first().evaluate((el) => {
-      const after = getComputedStyle(el, '::after')
-      return {
-        content: after.content,
-        borderBottomWidth: after.borderBottomWidth,
-        borderBottomStyle: after.borderBottomStyle,
-        borderBottomColor: after.borderBottomColor,
-      }
-    })
-    assert.equal(selectedChipAfter.borderBottomWidth, '2px', 'forced-colors FilterChip: selected chip ::after has 2px border-bottom')
-    assert.equal(selectedChipAfter.borderBottomStyle, 'solid', 'forced-colors FilterChip: selected chip ::after has solid border-bottom')
-    assert.notEqual(selectedChipAfter.borderBottomColor, 'rgba(0, 0, 0, 0)', 'forced-colors FilterChip: selected chip ::after border-bottom is visible')
+      const unselectedChipAfter = await forcedColorsPage.locator('main button[aria-pressed="false"]').first().evaluate((el) => {
+        const after = getComputedStyle(el, '::after')
+        return {
+          content: after.content,
+          borderBottomWidth: after.borderBottomWidth,
+        }
+      })
+      assert.ok(
+        unselectedChipAfter.content === 'none' || unselectedChipAfter.borderBottomWidth === '0px',
+        `forced-colors ${colorScheme} FilterChip: unselected chip has no indicator bar`,
+      )
+      await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.getByRole('button', { name: /^(All|全部)$/ }), `forced-colors ${colorScheme} blog tag filter`)
 
-    const unselectedChipAfter = await forcedColorsPage.locator('main button[aria-pressed="false"]').first().evaluate((el) => {
-      const after = getComputedStyle(el, '::after')
-      return {
-        content: after.content,
-        borderBottomWidth: after.borderBottomWidth,
-      }
-    })
-    assert.ok(
-      unselectedChipAfter.content === 'none' || unselectedChipAfter.borderBottomWidth === '0px',
-      'forced-colors FilterChip: unselected chip has no indicator bar',
-    )
-    await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.getByRole('button', { name: /^(All|全部)$/ }), 'forced-colors blog tag filter')
+      await forcedColorsPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+      await assertDesktopActiveNavIndicator(forcedColorsPage, '/resume', colorScheme)
+      await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.locator('main a[download]'), `forced-colors ${colorScheme} Button`)
+      await forcedColorsContext.close()
 
-    await forcedColorsPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
-    await assertDesktopActiveNavIndicator(forcedColorsPage, '/resume')
-    await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.locator('main a[download]'), 'forced-colors Button')
-    await forcedColorsContext.close()
-
-    const mobileForcedContext = await browser.newContext({ viewport: { width: 390, height: 844 }, forcedColors: 'active' })
-    const mobileForcedPage = await newPage(mobileForcedContext)
-    collectBrowserErrors(mobileForcedPage, errors)
-    await mobileForcedPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
-    await mobileForcedPage.getByRole('button', { name: /Open menu|打开菜单/ }).click()
-    await expect(mobileForcedPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
-    const mobileActiveStyle = await mobileForcedPage.locator('#mobile-navigation a[aria-current="page"]').evaluate((el) => {
-      const computed = getComputedStyle(el)
-      return {
-        borderTopWidth: computed.borderTopWidth,
-        borderTopStyle: computed.borderTopStyle,
-        borderTopColor: computed.borderTopColor,
-        backgroundColor: computed.backgroundColor,
-        color: computed.color,
-      }
-    })
-    const mobileInactiveStyle = await mobileForcedPage.locator('#mobile-navigation a:not([aria-current="page"])').first().evaluate((el) => {
-      const computed = getComputedStyle(el)
-      return {
-        borderTopWidth: computed.borderTopWidth,
-        borderTopStyle: computed.borderTopStyle,
-        borderTopColor: computed.borderTopColor,
-        backgroundColor: computed.backgroundColor,
-        color: computed.color,
-      }
-    })
-    assert.equal(mobileActiveStyle.borderTopWidth, '1px', 'forced-colors mobile nav: active link has 1px border')
-    assert.equal(mobileActiveStyle.borderTopStyle, 'solid', 'forced-colors mobile nav: active link has solid border')
-    assert.notEqual(mobileActiveStyle.borderTopColor, mobileInactiveStyle.borderTopColor, 'forced-colors mobile nav: active link border color differs from inactive link')
-    assert.notEqual(mobileActiveStyle.backgroundColor, mobileInactiveStyle.backgroundColor, 'forced-colors mobile nav: active link background differs from inactive link')
-    assert.notEqual(mobileActiveStyle.color, mobileInactiveStyle.color, 'forced-colors mobile nav: active link text color differs from inactive link')
-    await mobileForcedContext.close()
-    pass('primitives preserve visible CSS focus outline and active state indicators in forced-colors mode')
+      const mobileForcedContext = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        forcedColors: 'active',
+        colorScheme,
+      })
+      const mobileForcedPage = await newPage(mobileForcedContext)
+      collectBrowserErrors(mobileForcedPage, errors)
+      await mobileForcedPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+      await mobileForcedPage.getByRole('button', { name: /Open menu|打开菜单/ }).click()
+      await expect(mobileForcedPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
+      const mobileCanvasBg = await mobileForcedPage.evaluate(() => getComputedStyle(document.body).backgroundColor)
+      const mobileActiveStyle = await mobileForcedPage.locator('#mobile-navigation a[aria-current="page"]').evaluate((el) => {
+        const computed = getComputedStyle(el)
+        return {
+          borderTopWidth: computed.borderTopWidth,
+          borderTopStyle: computed.borderTopStyle,
+          borderTopColor: computed.borderTopColor,
+          backgroundColor: computed.backgroundColor,
+          color: computed.color,
+        }
+      })
+      const mobileInactiveStyle = await mobileForcedPage.locator('#mobile-navigation a:not([aria-current="page"])').first().evaluate((el) => {
+        const computed = getComputedStyle(el)
+        return {
+          borderTopWidth: computed.borderTopWidth,
+          borderTopStyle: computed.borderTopStyle,
+          borderTopColor: computed.borderTopColor,
+          backgroundColor: computed.backgroundColor,
+          color: computed.color,
+        }
+      })
+      assert.equal(mobileActiveStyle.borderTopWidth, '2px', `forced-colors ${colorScheme} mobile nav: active link has 2px border`)
+      assert.equal(mobileActiveStyle.borderTopStyle, 'solid', `forced-colors ${colorScheme} mobile nav: active link has solid border`)
+      assert.notEqual(mobileActiveStyle.borderTopColor, mobileInactiveStyle.borderTopColor, `forced-colors ${colorScheme} mobile nav: active link border color differs from inactive link`)
+      const mobileActiveContrast = computeForcedColorsContrast(mobileActiveStyle.color, mobileActiveStyle.backgroundColor, mobileCanvasBg)
+      assert.ok(
+        mobileActiveContrast >= 4.5,
+        `forced-colors ${colorScheme} mobile nav: active link text (${mobileActiveStyle.color}) must contrast >= 4.5:1 against its background (${mobileActiveStyle.backgroundColor}), got ${mobileActiveContrast.toFixed(2)}:1`,
+      )
+      await mobileForcedContext.close()
+    }
+    pass('primitives preserve visible CSS focus outline, active state indicators, and readable contrast in light and dark forced-colors modes')
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')
