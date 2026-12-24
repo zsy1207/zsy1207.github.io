@@ -3,7 +3,7 @@
 import { Mail, Github } from "lucide-react"
 import { useLanguage } from "@/context/language-context"
 import { Avatar } from "@/components/ui/avatar"
-import { SOCIAL_LINKS, type SocialLink } from "@/content/home"
+import { getSocialLinkLabel, SOCIAL_LINKS, type SocialLink } from "@/content/home"
 
 const BIO_LINK = "interactive-link focus-ring rounded-sm"
 const EMPHASIS = "font-medium text-foreground"
@@ -41,7 +41,7 @@ export function HomePage() {
           </p>
           <ul className="mt-7 flex flex-wrap justify-center gap-x-6 gap-y-2 border-t border-rule pt-5 text-sm font-medium md:justify-start">
             {SOCIAL_LINKS.map((link) => (
-              <li key={link.name}>
+              <li key={link.icon}>
                 <a
                   href={link.href}
                   target="_blank"
@@ -49,7 +49,7 @@ export function HomePage() {
                   className="focus-ring group inline-flex min-h-9 items-center gap-2 rounded-sm text-muted-foreground transition-colors duration-150 hover:text-accent-ink [@media(pointer:coarse)]:min-h-11"
                 >
                   <SocialIcon icon={link.icon} />
-                  {link.name}
+                  {getSocialLinkLabel(link, language)}
                 </a>
               </li>
             ))}

@@ -136,7 +136,10 @@
     --motion-normal: 200ms;
     --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
-  html { scroll-padding-top: 5.5rem; }
+  html { scroll-padding-top: 6rem; }
+  @media (max-width: 26rem) {
+    html { scroll-padding-top: 8.5rem; }
+  }
   body { -webkit-tap-highlight-color: transparent; }
   :where(a, button, input, [tabindex]):focus-visible {
     outline: 2px solid hsl(var(--ring));

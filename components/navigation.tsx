@@ -90,7 +90,7 @@ export function Navigation() {
             : "border-rule",
         )}
       >
-        <div className="site-container grid h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4">
+        <div className="site-container flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2 lg:grid lg:min-h-16 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-x-4 lg:gap-y-0 lg:py-0">
           <Link
             href="/"
             prefetch={false}
@@ -99,7 +99,7 @@ export function Navigation() {
             <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center", enabled && "brand-icon-motion")}>
               <img src="/weather-icons-59-svgrepo-com.svg" alt="" width={26} height={26} decoding="async" className="dark:invert" />
             </span>
-            <span className="truncate whitespace-nowrap text-[15px] font-semibold tracking-tight text-foreground sm:text-[17px]">
+            <span className="text-[15px] font-semibold leading-snug tracking-tight text-foreground sm:text-[17px] lg:whitespace-nowrap">
               {language === "en" ? (
                 "Shiyang Zhou"
               ) : (
@@ -111,7 +111,7 @@ export function Navigation() {
             </span>
             <span className="sr-only">{language === "en" ? " — Home" : " — 首页"}</span>
           </Link>
-          <nav aria-label={language === "en" ? "Main navigation" : "主导航"} className="hidden min-w-0 items-center justify-center gap-6 text-sm lg:flex">
+          <nav aria-label={language === "en" ? "Main navigation" : "主导航"} className="hidden min-w-0 flex-wrap items-center justify-center gap-x-6 gap-y-0 text-sm lg:flex">
             {NAV_ITEMS.map((item) => (
               <Link
                 key={item.href}
@@ -127,7 +127,7 @@ export function Navigation() {
               </Link>
             ))}
           </nav>
-          <div className="flex items-center justify-end gap-2 sm:gap-2.5">
+          <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-1 sm:gap-x-2.5 lg:ml-0 lg:flex-nowrap">
             <ThemeToggle />
             <LanguageSwitcher />
             <button

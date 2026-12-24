@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Section } from "@/components/section"
 import { PageHeader } from "@/components/page-header"
 import { RESUME_COPY, type LocalizedText } from "@/content/academic"
-import { SOCIAL_LINKS } from "@/content/home"
+import { getSocialLinkLabel, SOCIAL_LINKS } from "@/content/home"
 import type { Language } from "@/content/types"
 
 export function ResumePage() {
@@ -28,8 +28,8 @@ export function ResumePage() {
           {SOCIAL_LINKS.map((link) => {
             const displayValue = link.href.replace(/^mailto:/, "")
             return (
-              <li key={link.name} className="break-all">
-                <span className="font-medium text-body-foreground">{link.name}: </span>
+              <li key={link.icon} className="break-all">
+                <span className="font-medium text-body-foreground">{getSocialLinkLabel(link, language)}: </span>
                 <a href={link.href} className="text-muted-foreground no-underline">
                   {displayValue}
                 </a>

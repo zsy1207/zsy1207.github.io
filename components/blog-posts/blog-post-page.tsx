@@ -42,11 +42,12 @@ export function BlogPostPage({
   headings = [],
   children,
 }: BlogPostPageProps) {
-  const { language } = useLanguage()
+  const { language, setLanguage } = useLanguage()
   const tocHeadingId = useId()
   const backLabel = language === "en" ? "Back to all posts" : "返回所有文章"
   const tocHeading = language === "en" ? "On this page" : "目录"
   const contentLang = getContentLangAttribute(contentLanguage, language)
+  const isLanguageMismatch = contentLanguage !== language
 
   return (
     <div className="mx-auto max-w-[44rem]">
@@ -62,6 +63,26 @@ export function BlogPostPage({
             </span>
           ))}
         </p>
+
+        {isLanguageMismatch && (
+          <aside
+            role="note"
+            className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-lg border border-rule-strong bg-secondary/60 px-4 py-3 text-sm text-body-foreground"
+          >
+            <p className="min-w-0 leading-relaxed">
+              {contentLanguage === "zh"
+                ? "This article is currently available in Chinese only."
+                : "本文目前仅提供英文版本。"}
+            </p>
+            <button
+              type="button"
+              onClick={() => setLanguage(contentLanguage)}
+              className="focus-ring inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-control-border bg-card px-3 text-sm font-medium text-foreground shadow-control-subtle transition-[background-color,border-color,color] duration-150 ease-out hover:border-foreground/60 hover:bg-secondary/70 active:bg-secondary motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11"
+            >
+              {contentLanguage === "zh" ? "Switch site to Chinese" : "切换为英文界面"}
+            </button>
+          </aside>
+        )}
 
         {headings.length >= 3 && (
           <nav
