@@ -102,6 +102,12 @@
   :where([lang="en"], [lang="zh-CN"]) {
     letter-spacing: var(--tracking-body);
   }
+  html[data-lang-pending] body > * {
+    visibility: hidden;
+  }
+  html:lang(zh-CN) .lang-switch-thumb {
+    transform: translateX(41px);
+  }
   body {
     @apply bg-background text-foreground antialiased;
     letter-spacing: var(--tracking-body);
