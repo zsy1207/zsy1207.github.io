@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import test from "node:test"
 import { SWITCH_THUMB, SWITCH_TRACK } from "../components/theme-toggle"
 
@@ -12,4 +14,10 @@ test("SWITCH_TRACK and SWITCH_THUMB use proportional rem and percentage geometry
     assert.equal(SWITCH_THUMB.includes(forbidden), false, `SWITCH_THUMB must not contain fixed-pixel token ${forbidden}`)
     assert.equal(SWITCH_TRACK.includes(forbidden), false, `SWITCH_TRACK must not contain fixed-pixel token ${forbidden}`)
   }
+})
+
+test("pre-hydration language thumb rule in app/globals.css uses proportional translation", () => {
+  const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
+  assert.match(css, /html:lang\(zh-CN\)\s+\.lang-switch-thumb\s*\{[^}]*transform:\s*translateX\(100%\)/)
+  assert.equal(css.includes("translateX(41px)"), false, "app/globals.css must not hardcode translateX(41px)")
 })

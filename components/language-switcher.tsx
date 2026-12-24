@@ -10,7 +10,7 @@ const LANGUAGE_BUTTON =
 
 /** Two-option language toggle group matching the theme toggle pill aesthetic. */
 export function LanguageSwitcher() {
-  const { language, setLanguage } = useLanguage()
+  const { language, setLanguage, ready } = useLanguage()
   const { enabled } = useAnimation()
   const isEnglish = language === "en"
 
@@ -25,8 +25,8 @@ export function LanguageSwitcher() {
           <span
             className={cn(
               SWITCH_THUMB,
-              "forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[ButtonFace] dark:forced-colors:bg-[ButtonFace]",
-              enabled && "transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+              "lang-switch-thumb forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[ButtonFace] dark:forced-colors:bg-[ButtonFace]",
+              ready && enabled && "transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
               !isEnglish && "translate-x-full",
             )}
           />

@@ -11,7 +11,7 @@ export const SWITCH_TRACK = "relative block h-7 rounded-full border border-contr
 export const SWITCH_THUMB = "absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full border border-control-border bg-card shadow-[0_1px_3px_hsl(var(--foreground)/0.12)] dark:bg-accent dark:shadow-[0_1px_3px_rgb(0_0_0/0.4)]"
 
 export function ThemeToggle() {
-  const { theme, setTheme } = useTheme()
+  const { theme, setTheme, ready } = useTheme()
   const { enabled } = useAnimation()
   const { language } = useLanguage()
   const isDark = theme === "dark"
@@ -28,16 +28,12 @@ export function ThemeToggle() {
         <span
           className={cn(
             SWITCH_THUMB,
-            "flex items-center justify-center text-foreground forced-colors:border-[ButtonText] forced-colors:bg-[Highlight] dark:forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]",
-            enabled && "transition-transform duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
-            !isDark && "translate-x-full",
+            "flex translate-x-full items-center justify-center text-foreground dark:translate-x-0 forced-colors:border-[ButtonText] forced-colors:bg-[Highlight] dark:forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]",
+            ready && enabled && "transition-transform duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
           )}
         >
-          {isDark ? (
-            <Moon className="h-3.5 w-3.5" strokeWidth={1.75} />
-          ) : (
-            <Sun className="h-3.5 w-3.5" strokeWidth={1.75} />
-          )}
+          <Moon className="hidden h-3.5 w-3.5 dark:block" strokeWidth={1.75} />
+          <Sun className="block h-3.5 w-3.5 dark:hidden" strokeWidth={1.75} />
         </span>
       </span>
     </button>
