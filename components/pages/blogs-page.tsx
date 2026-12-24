@@ -5,17 +5,43 @@ import type { BlogPost } from "@/content/blog-posts"
 import { BLOG_TAGS as TAGS } from "@/content/blog-posts/tags"
 import { filterBlogPosts } from "@/lib/content-queries"
 import { formatDate } from "@/lib/format-date"
-import { useLanguage } from "@/context/language-context"
+import { toBcp47LanguageTag } from "@/lib/language"
+import { useLanguage, type Language } from "@/context/language-context"
 import { FilterChip } from "@/components/ui/filter-chip"
 import { EmptyList, ListEntry } from "@/components/list-entry"
 import { PageHeader } from "@/components/page-header"
 
+export function getBlogFilterStatusMessage(
+  language: Language,
+  count: number,
+  activeTagLabel: string,
+): string {
+  if (count <= 0) {
+    return language === "en" ? "No posts found." : "未找到文章。"
+  }
+  if (language === "en") {
+    return `Showing ${count} ${count === 1 ? "post" : "posts"} for ${activeTagLabel}.`
+  }
+  return `显示 ${count} 篇文章（${activeTagLabel}）。`
+}
+
 export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
   const { language } = useLanguage()
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
+  const [hasFiltered, setHasFiltered] = useState(false)
 
   const allTagIds = Array.from(new Set(posts.flatMap((post) => post.tags)))
   const filteredPosts = filterBlogPosts({ posts, selectedTag })
+  const allLabel = language === "en" ? "All" : "全部"
+  const activeTagLabel = selectedTag === null ? allLabel : (TAGS[selectedTag]?.name[language] ?? selectedTag)
+  const filterStatusMessage = hasFiltered
+    ? getBlogFilterStatusMessage(language, filteredPosts.length, activeTagLabel)
+    : ""
+
+  const handleSelectTag = (tagId: string | null) => {
+    setSelectedTag(tagId)
+    setHasFiltered(true)
+  }
 
   return (
     <>
@@ -29,15 +55,25 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
         aria-label={language === "en" ? "Filter posts by tag" : "按标签筛选文章"}
         className="mb-0 flex flex-wrap items-center gap-x-4 gap-y-0 border-b border-border/75 pb-0 sm:gap-x-5 sm:gap-y-1"
       >
-        <FilterChip selected={selectedTag === null} onClick={() => setSelectedTag(null)}>
-          {language === "en" ? "All" : "全部"}
+        <FilterChip selected={selectedTag === null} onClick={() => handleSelectTag(null)}>
+          {allLabel}
         </FilterChip>
         {allTagIds.map((tagId) => (
-          <FilterChip key={tagId} selected={selectedTag === tagId} onClick={() => setSelectedTag(tagId)}>
+          <FilterChip key={tagId} selected={selectedTag === tagId} onClick={() => handleSelectTag(tagId)}>
             {TAGS[tagId]?.name[language] ?? tagId}
           </FilterChip>
         ))}
       </div>
+
+      <p
+        className="sr-only"
+        lang={toBcp47LanguageTag(language)}
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {filterStatusMessage}
+      </p>
 
       <div id="blogs-results">
         <ul>
