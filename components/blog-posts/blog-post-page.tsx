@@ -67,7 +67,7 @@ export function BlogPostPage({
         {isLanguageMismatch && (
           <aside
             role="note"
-            className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-lg border border-border bg-secondary/60 px-4 py-3 text-sm text-foreground/85"
+            className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-lg border border-rule-strong bg-secondary/60 px-4 py-3 text-sm text-body-foreground"
           >
             <p className="min-w-0 leading-relaxed">
               {contentLanguage === "zh"
@@ -87,7 +87,7 @@ export function BlogPostPage({
         {headings.length >= 3 && (
           <nav
             aria-labelledby={tocHeadingId}
-            className="my-6 rounded-xl border border-border/75 bg-card px-4 py-3.5 sm:px-5 sm:py-4"
+            className="my-6 rounded-xl border border-rule-strong bg-card px-4 py-3.5 sm:px-5 sm:py-4"
           >
             <p
               id={tocHeadingId}
@@ -121,7 +121,7 @@ export function BlogPostPage({
         </ContentLanguageBoundary>
       </article>
 
-      <div className="mt-14 border-t border-border/75 pt-6">
+      <div className="mt-14 border-t border-rule pt-6">
         <BackToPostsLink label={backLabel} />
       </div>
     </div>

@@ -62,7 +62,7 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
         <div
           role="group"
           aria-label={language === "en" ? "Filter posts by tag" : "按标签筛选文章"}
-          className="mb-0 flex flex-wrap items-center gap-x-4 gap-y-0 border-b border-border/75 pb-0 sm:gap-x-5 sm:gap-y-1"
+          className="mb-0 flex flex-wrap items-center gap-x-4 gap-y-0 border-b border-rule pb-0 sm:gap-x-5 sm:gap-y-1"
         >
           <FilterChip selected={effectiveSelectedTag === null} onClick={() => handleSelectTag(null)}>
             <span>{allLabel}</span>
@@ -82,7 +82,7 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
           ))}
         </div>
       ) : (
-        <div className="border-b border-border/75 pb-3">
+        <div className="border-b border-rule pb-3">
           <p className="text-sm tabular-nums text-muted-foreground">
             {formatPostCount(totalCount, language)}
           </p>

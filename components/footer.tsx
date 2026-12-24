@@ -9,7 +9,7 @@ export function Footer() {
   const pathname = usePathname()
 
   return (
-    <footer className="border-t border-border/75 print:hidden">
+    <footer className="border-t border-rule print:hidden">
       <div className="site-container flex flex-wrap items-center justify-between gap-x-8 gap-y-2 py-7 text-sm text-muted-foreground">
         <p suppressHydrationWarning>
           © {new Date().getFullYear()} {language === "en" ? "Shiyang (Zephyr) Zhou" : "周世扬"}

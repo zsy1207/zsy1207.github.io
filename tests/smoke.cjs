@@ -3920,12 +3920,17 @@ async function main() {
 
         await printPage.emulateMedia({ media: 'print' })
         const resumePrintMetrics = await printPage.evaluate(() => {
+          const rootStyle = getComputedStyle(document.documentElement)
           const bodyStyle = getComputedStyle(document.body)
           const skipLink = document.querySelector('.skip-link')
           const header = document.querySelector('header')
           const footer = document.querySelector('footer')
           const downloadBtn = document.querySelector('main a[download]')
           const printHeader = document.querySelector('[data-testid="resume-print-header"]')
+          const firstSection = document.querySelector('main section')
+          const bodyForegroundColors = Array.from(document.querySelectorAll('main .text-body-foreground')).map(
+            (el) => getComputedStyle(el).color,
+          )
           const sectionHeadings = Array.from(document.querySelectorAll('main section > h2')).map((h2) => ({
             text: h2.textContent,
             position: getComputedStyle(h2).position,
@@ -3944,6 +3949,15 @@ async function main() {
             bodyBg: bodyStyle.backgroundColor,
             bodyColor: bodyStyle.color,
             bodyBgImage: bodyStyle.backgroundImage,
+            tokens: {
+              bodyForeground: rootStyle.getPropertyValue('--body-foreground').trim(),
+              ruleSubtle: rootStyle.getPropertyValue('--rule-subtle').trim(),
+              rule: rootStyle.getPropertyValue('--rule').trim(),
+              ruleStrong: rootStyle.getPropertyValue('--rule-strong').trim(),
+            },
+            bodyForegroundColors,
+            printHeaderBorderColor: printHeader ? getComputedStyle(printHeader).borderBottomColor : null,
+            sectionRuleColor: firstSection ? getComputedStyle(firstSection).borderTopColor : null,
             skipLinkDisplay: skipLink ? getComputedStyle(skipLink).display : null,
             headerDisplay: header ? getComputedStyle(header).display : null,
             footerDisplay: footer ? getComputedStyle(footer).display : null,
@@ -3961,6 +3975,38 @@ async function main() {
         assert.equal(resumePrintMetrics.bodyBgImage, 'none', `print /resume (${theme}/${language}): body must have no radial gradient`)
         const printInkContrast = contrastRatio(parseRgba(resumePrintMetrics.bodyColor), parseRgba(resumePrintMetrics.bodyBg))
         assert.ok(printInkContrast >= 10, `print /resume (${theme}/${language}): foreground text must be dark ink on white, got ${printInkContrast.toFixed(2)}:1`)
+        assert.deepEqual(
+          resumePrintMetrics.tokens,
+          {
+            bodyForeground: '220 16% 26%',
+            ruleSubtle: '216 14% 93.5%',
+            rule: '216 14% 91.5%',
+            ruleStrong: '216 14% 87%',
+          },
+          `print /resume (${theme}/${language}): semantic ink and rule tokens must reset to light print values`,
+        )
+        assert.ok(
+          resumePrintMetrics.bodyForegroundColors.length >= 5,
+          `print /resume (${theme}/${language}): expected semantic .text-body-foreground elements`,
+        )
+        for (const color of resumePrintMetrics.bodyForegroundColors) {
+          const ratio = contrastRatio(parseRgba(color), parseRgba(resumePrintMetrics.bodyBg))
+          assert.ok(
+            ratio >= 10,
+            `print /resume (${theme}/${language}): .text-body-foreground (${color}) must have dark-ink contrast on white, got ${ratio.toFixed(2)}:1`,
+          )
+        }
+        for (const [label, borderColor] of [
+          ['print header border-rule', resumePrintMetrics.printHeaderBorderColor],
+          ['section border-rule', resumePrintMetrics.sectionRuleColor],
+        ]) {
+          assert.ok(borderColor, `print /resume (${theme}/${language}): expected ${label} color`)
+          const [r, g, b] = parseRgba(borderColor)
+          assert.ok(
+            r >= 200 && g >= 200 && b >= 200,
+            `print /resume (${theme}/${language}): ${label} (${borderColor}) must resolve to a light hairline color`,
+          )
+        }
         assert.equal(resumePrintMetrics.skipLinkDisplay, 'none', `print /resume (${theme}/${language}): skip link hidden`)
         assert.equal(resumePrintMetrics.headerDisplay, 'none', `print /resume (${theme}/${language}): header hidden`)
         assert.equal(resumePrintMetrics.footerDisplay, 'none', `print /resume (${theme}/${language}): footer hidden`)
@@ -4023,7 +4069,10 @@ async function main() {
           bodyBgImage: bodyStyle.backgroundImage,
           headerDisplay: getComputedStyle(document.querySelector('header')).display,
           footerDisplay: getComputedStyle(document.querySelector('footer')).display,
-          items: Array.from(document.querySelectorAll('main ol > li')).map((el) => getComputedStyle(el).breakInside),
+          items: Array.from(document.querySelectorAll('main ol > li')).map((el) => ({
+            breakInside: getComputedStyle(el).breakInside,
+            color: getComputedStyle(el).color,
+          })),
           copyButtonDisplays,
           doiEntries,
         }
@@ -4034,7 +4083,14 @@ async function main() {
       assert.equal(pubPrintMetrics.headerDisplay, 'none', `print /publications (${theme}): header hidden`)
       assert.equal(pubPrintMetrics.footerDisplay, 'none', `print /publications (${theme}): footer hidden`)
       assert.ok(pubPrintMetrics.items.length >= 1, `print /publications (${theme}): expected publication items`)
-      assert.ok(pubPrintMetrics.items.every((v) => v === 'avoid'), `print /publications (${theme}): publication items must use break-inside: avoid`)
+      assert.ok(pubPrintMetrics.items.every((item) => item.breakInside === 'avoid'), `print /publications (${theme}): publication items must use break-inside: avoid`)
+      for (const item of pubPrintMetrics.items) {
+        const ratio = contrastRatio(parseRgba(item.color), parseRgba(pubPrintMetrics.bodyBg))
+        assert.ok(
+          ratio >= 10,
+          `print /publications (${theme}): citation .text-body-foreground (${item.color}) must contrast >= 10:1 on white, got ${ratio.toFixed(2)}:1`,
+        )
+      }
       assert.ok(pubPrintMetrics.copyButtonDisplays.length >= 2, `print /publications (${theme}): expected copy buttons`)
       assert.ok(
         pubPrintMetrics.copyButtonDisplays.every((display) => display === 'none'),
