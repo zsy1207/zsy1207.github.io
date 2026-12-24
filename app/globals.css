@@ -30,6 +30,12 @@
     --control-surface: 214 16% 94%;
     --ring: 213 52% 33%;
     --radius: 0.5rem;
+    --syntax-comment: 215 16% 42%;
+    --syntax-keyword: 221 72% 44%;
+    --syntax-flag: 175 72% 28%;
+    --syntax-string: 28 80% 34%;
+    --syntax-variable: 268 58% 45%;
+    --syntax-number: 335 68% 42%;
   }
 
   .dark {
@@ -58,6 +64,12 @@
     --control-border: 220 15% 52%;
     --control-surface: 222 16% 14.5%;
     --ring: 211 66% 70%;
+    --syntax-comment: 215 18% 62%;
+    --syntax-keyword: 213 90% 72%;
+    --syntax-flag: 172 64% 60%;
+    --syntax-string: 36 86% 68%;
+    --syntax-variable: 270 80% 76%;
+    --syntax-number: 342 82% 74%;
   }
 }
 
@@ -165,11 +177,36 @@
   }
   .brand-icon-motion { transition: transform var(--motion-normal) var(--motion-ease); }
   .page-enter { min-width: 0; animation: page-enter var(--motion-normal) var(--motion-ease) both; }
+  .scroll-fade-x[data-scroll-fade="right"] {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.25rem), transparent 100%);
+    mask-image: linear-gradient(to right, #000 calc(100% - 2.25rem), transparent 100%);
+  }
+  .scroll-fade-x[data-scroll-fade="left"] {
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 2.25rem);
+    mask-image: linear-gradient(to right, transparent 0%, #000 2.25rem);
+  }
+  .scroll-fade-x[data-scroll-fade="both"] {
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 2.25rem, #000 calc(100% - 2.25rem), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0%, #000 2.25rem, #000 calc(100% - 2.25rem), transparent 100%);
+  }
+  .blog-lightbox-dialog::backdrop {
+    background: hsl(222 22% 6% / 0.82);
+  }
+  .dark .blog-figure-img {
+    filter: brightness(0.88) contrast(1.04);
+  }
 }
 
 @layer utilities {
   .prose-leading { line-height: var(--leading-body); }
 }
+
+.tok-comment { color: hsl(var(--syntax-comment)); font-style: italic; }
+.tok-keyword { color: hsl(var(--syntax-keyword)); font-weight: 500; }
+.tok-flag { color: hsl(var(--syntax-flag)); }
+.tok-string { color: hsl(var(--syntax-string)); }
+.tok-variable { color: hsl(var(--syntax-variable)); }
+.tok-number { color: hsl(var(--syntax-number)); }
 
 @keyframes page-enter {
   from { opacity: 0.7; }
@@ -184,6 +221,10 @@
 @media (forced-colors: active) {
   .nav-link[aria-current="page"]::after {
     border-bottom-color: Highlight;
+  }
+  .scroll-fade-x {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
   }
 }
 

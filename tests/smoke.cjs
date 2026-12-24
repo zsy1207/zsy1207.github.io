@@ -2193,7 +2193,7 @@ async function main() {
       await targetPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
       const pre = targetPage.locator('main pre[tabindex="0"]').first()
       await pre.scrollIntoViewIfNeeded()
-      const copyButton = pre.locator('xpath=..').locator('button').first()
+      const copyButton = pre.locator('xpath=..').locator('button').last()
       await copyButton.focus()
       await targetPage.keyboard.press('Tab')
 
@@ -2601,6 +2601,107 @@ async function main() {
       await mobileForcedContext.close()
     }
     pass('primitives and CodeBlock pre preserve visible unclipped CSS focus outline, active state indicators, and readable contrast in light and dark forced-colors modes')
+
+    // Blog reading cues: build-time syntax highlighting contrast, scroll fade + wrap toggle, native dialog lightbox, and heading anchors
+    for (const colorScheme of ['light', 'dark']) {
+      const blogCueContext = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme })
+      const blogCuePage = await newPage(blogCueContext)
+      collectBrowserErrors(blogCuePage, errors)
+      await blogCuePage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      await expect(blogCuePage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
+
+      // Every code block has syntax tokens with distinct colors and >= 4.5:1 contrast
+      const tokenCheck = await blogCuePage.evaluate(() => {
+        const blocks = Array.from(document.querySelectorAll('article pre code'))
+        const plainCodeColor = blocks[0] ? getComputedStyle(blocks[0]).color : null
+        const samples = []
+        for (const cls of ['tok-comment', 'tok-keyword', 'tok-flag', 'tok-string', 'tok-variable', 'tok-number']) {
+          const el = document.querySelector(`article pre code .${cls}`)
+          if (!el) continue
+          const bgColors = []
+          for (let cur = el; cur; cur = cur.parentElement) {
+            bgColors.push(getComputedStyle(cur).backgroundColor)
+          }
+          bgColors.reverse()
+          samples.push({ cls, fgColor: getComputedStyle(el).color, bgColors })
+        }
+        return {
+          blockCount: blocks.length,
+          highlightedBlockCount: blocks.filter((code) => code.querySelector('[class^="tok-"]')).length,
+          plainCodeColor,
+          samples,
+        }
+      })
+      assert.ok(tokenCheck.blockCount >= 10, `${colorScheme}: expected >= 10 code blocks`)
+      assert.equal(tokenCheck.highlightedBlockCount, tokenCheck.blockCount, `${colorScheme}: every fenced code block has syntax tokens`)
+      assert.ok(tokenCheck.samples.length >= 5, `${colorScheme}: expected distinct syntax token classes`)
+      const distinctTokenColors = new Set(tokenCheck.samples.map((s) => s.fgColor))
+      assert.ok(
+        distinctTokenColors.size >= 5,
+        `${colorScheme}: expected >= 5 distinct syntax token colors, got ${JSON.stringify(Array.from(distinctTokenColors))}`,
+      )
+      for (const sample of tokenCheck.samples) {
+        assert.notEqual(
+          sample.fgColor,
+          tokenCheck.plainCodeColor,
+          `${colorScheme}: ${sample.cls} color must differ from plain code text color`,
+        )
+        const contrastInfo = computeCompositedContrast(sample.fgColor, sample.bgColors)
+        assert.ok(
+          contrastInfo.ratio >= 4.5,
+          `${colorScheme}: ${sample.cls} contrast ${contrastInfo.ratio}:1 must be >= 4.5:1 (${JSON.stringify(contrastInfo)})`,
+        )
+      }
+
+      // Overflowing AGENTS.md block displays scroll fade that updates on scroll and clears on Wrap
+      const mdCard = blogCuePage.locator('main div:has(> pre)').last()
+      const mdPre = mdCard.locator('> pre')
+      const wrapButton = mdCard.locator('button[aria-pressed]')
+      await mdPre.scrollIntoViewIfNeeded()
+      await expect(mdPre).toHaveAttribute('data-scroll-fade', 'right')
+      await mdPre.evaluate((el) => { el.scrollLeft = 100 })
+      await expect(mdPre).toHaveAttribute('data-scroll-fade', 'both')
+      await mdPre.evaluate((el) => { el.scrollLeft = el.scrollWidth })
+      await expect(mdPre).toHaveAttribute('data-scroll-fade', 'left')
+      await wrapButton.click()
+      await expect(wrapButton).toHaveAttribute('aria-pressed', 'true')
+      await expect(mdPre).toHaveAttribute('data-wrapped', 'true')
+      await expect(mdPre).toHaveAttribute('data-scroll-fade', 'none')
+      await wrapButton.click()
+      await expect(wrapButton).toHaveAttribute('aria-pressed', 'false')
+      await expect(mdPre).toHaveAttribute('data-wrapped', 'false')
+
+      // Infographic lightbox opens on click, toggles zoom, closes on Escape, and dims in dark mode
+      const figureImg = blogCuePage.locator('article figure img[src="/blog/blog1.webp"]').first()
+      if (colorScheme === 'dark') {
+        const imgFilter = await figureImg.evaluate((el) => getComputedStyle(el).filter)
+        assert.match(imgFilter, /brightness/, 'dark mode: infographic applies brightness filter to prevent white-box glare')
+      }
+      const lightboxTrigger = blogCuePage.locator('article figure button').first()
+      await lightboxTrigger.click()
+      const dialog = blogCuePage.locator('article figure dialog[open]').first()
+      await expect(dialog).toBeVisible()
+      const dialogZoomBtn = dialog.locator('button[aria-pressed]')
+      await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
+      await dialogZoomBtn.click()
+      await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'true')
+      await blogCuePage.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await expect(lightboxTrigger).toBeFocused()
+
+      // Headings expose deterministic IDs and focusable anchor links
+      const headingIds = await blogCuePage.locator('article h2[id], article h3[id]').evaluateAll((els) =>
+        els.map((el) => el.id),
+      )
+      assert.ok(headingIds.length >= 12, `${colorScheme}: expected h2/h3 headings with deterministic IDs`)
+      assert.equal(new Set(headingIds).size, headingIds.length, `${colorScheme}: heading IDs must be unique`)
+      for (const id of headingIds) {
+        await expect(blogCuePage.locator(`article a[href="#${id}"]`)).toHaveCount(1)
+      }
+
+      await blogCueContext.close()
+    }
+    pass('blog syntax highlighting contrast, scroll fade + wrap toggle, native dialog lightbox, dark image framing, and heading anchors work in light and dark modes')
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')

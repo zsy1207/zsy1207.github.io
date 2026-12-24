@@ -6,8 +6,12 @@ import BlogPostRoute from "../app/(routes)/blogs/[slug]/page"
 import { BlogPostBody } from "../components/blog-posts/blog-post-body"
 import { getCodeBlockLabel } from "../components/blog-posts/code-block"
 import { getScrollableTableLabel } from "../components/blog-posts/scrollable-table"
+import { computeScrollFadeState } from "../components/blog-posts/use-horizontal-scroll-fade"
 import { BLOG_POSTS } from "../content/blog-posts"
+import { codexRemoteHpcGuidePost } from "../content/blog-posts/codex-remote-guide"
 import { LanguageProvider } from "../context/language-context"
+import { createHeadingSlugger, slugifyHeading } from "../lib/heading-slug"
+import { tokenizeCode } from "../lib/syntax-highlight"
 
 ;(globalThis as typeof globalThis & { React?: typeof React }).React = React
 
@@ -207,4 +211,114 @@ test("BlogPostBody preserves GFM footnote IDs and accessibility attributes for r
   assert.match(backLink[1], /\baria-label="Back to reference 1"/)
   assert.match(backLink[1], /\bdata-footnote-backref=""/)
   assert.match(backLink[1], /\bclass="[^"]*\bdata-footnote-backref\b[^"]*"/)
+})
+
+test("build-time syntax highlighter tokenizes powershell, bash, ssh-config, and md blocks in codex-remote-guide", () => {
+  const psTokens = tokenizeCode('ssh-keygen -t ed25519 -C "my-pc"', "powershell").flat()
+  assert.ok(psTokens.some((t) => t.type === "keyword" && t.value === "ssh-keygen"))
+  assert.ok(psTokens.some((t) => t.type === "flag" && t.value === "-t"))
+  assert.ok(psTokens.some((t) => t.type === "string" && t.value === '"my-pc"'))
+
+  const bashTokens = tokenizeCode('export HTTP_PROXY="$http_proxy"\nchmod 700 ~/.ssh', "bash").flat()
+  assert.ok(bashTokens.some((t) => t.type === "keyword" && t.value === "export"))
+  assert.ok(bashTokens.some((t) => t.type === "variable" && t.value === "HTTP_PROXY"))
+  assert.ok(bashTokens.some((t) => t.type === "number" && t.value === "700"))
+
+  const sshTokens = tokenizeCode('Host xxx\n  Port 22\n  TCPKeepAlive yes', "ssh-config").flat()
+  assert.ok(sshTokens.some((t) => t.type === "keyword" && t.value === "Host"))
+  assert.ok(sshTokens.some((t) => t.type === "number" && t.value === "22"))
+  assert.ok(sshTokens.some((t) => t.type === "flag" && t.value === "yes"))
+
+  const mdTokens = tokenizeCode("## Slurm workflow\n- Use `srun`\n```bash\n#SBATCH --nodes=1\n```", "md").flat()
+  assert.ok(mdTokens.some((t) => t.type === "keyword" && t.value.includes("Slurm workflow")))
+  assert.ok(mdTokens.some((t) => t.type === "flag" && t.value === "`srun`"))
+  assert.ok(mdTokens.some((t) => t.type === "comment" && t.value.includes("#SBATCH")))
+
+  const html = renderBody(codexRemoteHpcGuidePost.markdown)
+  const codeBlocks = Array.from(html.matchAll(/<pre\b[^>]*><code\b[^>]*>([\s\S]*?)<\/code><\/pre>/g))
+  assert.ok(codeBlocks.length >= 10, "expected all fenced code blocks in codex-remote-guide")
+  for (const [, inner] of codeBlocks) {
+    assert.match(inner, /class="tok-/, `expected highlighted syntax tokens inside code block: ${inner.slice(0, 120)}`)
+  }
+})
+
+test("computeScrollFadeState reports none, right, both, and left states accurately", () => {
+  assert.equal(computeScrollFadeState(0, 500, 500), "none")
+  assert.equal(computeScrollFadeState(0, 500, 501), "none")
+  assert.equal(computeScrollFadeState(0, 500, 900), "right")
+  assert.equal(computeScrollFadeState(120, 500, 900), "both")
+  assert.equal(computeScrollFadeState(400, 500, 900), "left")
+})
+
+test("BlogPostBody generates deterministic heading IDs with anchor links, removes h5 remap, and formats codex-remote-guide headings and inline code", () => {
+  assert.equal(slugifyHeading("2.1 生成密钥"), "2-1-生成密钥")
+  const slugger = createHeadingSlugger()
+  assert.equal(slugger("Setup"), "setup")
+  assert.equal(slugger("Setup"), "setup-2")
+
+  const h5Html = renderBody("##### Deep Heading")
+  assert.match(h5Html, /<h5>Deep Heading<\/h5>/)
+  assert.doesNotMatch(h5Html, /<h2\b/)
+
+  const guideHtml = renderBody(codexRemoteHpcGuidePost.markdown)
+  assert.doesNotMatch(codexRemoteHpcGuidePost.markdown, /^#####\s+/m, "codex-remote-guide should not use ##### section headings")
+  const h2Matches = Array.from(guideHtml.matchAll(/<h2\b([^>]*)>/g))
+  assert.ok(h2Matches.length >= 8, "expected normalized h2 section headings")
+  for (const [, attrs] of h2Matches) {
+    const idMatch = attrs.match(/\bid="([^"]+)"/)
+    assert.ok(idMatch, `expected deterministic id on h2: ${attrs}`)
+    assert.match(guideHtml, new RegExp(`<a\\b[^>]*\\bhref="#${escapeRegExp(idMatch[1])}"[^>]*>`))
+  }
+
+  const h3Matches = Array.from(guideHtml.matchAll(/<h3\b([^>]*)>/g))
+  assert.ok(h3Matches.length >= 4, "expected h3 subsection headings")
+  for (const [, attrs] of h3Matches) {
+    const idMatch = attrs.match(/\bid="([^"]+)"/)
+    assert.ok(idMatch, `expected deterministic id on h3: ${attrs}`)
+    assert.match(guideHtml, new RegExp(`<a\\b[^>]*\\bhref="#${escapeRegExp(idMatch[1])}"[^>]*>`))
+  }
+
+  for (const inlineCode of [
+    "~/.codex/config.toml",
+    "[features]",
+    "remote_connections = true",
+    "npm install -g @openai/codex@0.121.0",
+    ".codex/auth.json",
+    "~/.codex/auth.json",
+  ]) {
+    assert.match(
+      guideHtml,
+      new RegExp(`<code\\b[^>]*>${escapeRegExp(inlineCode)}</code>`),
+      `expected ${inlineCode} to render as inline code`,
+    )
+  }
+})
+
+test("BlogPostBody adds target=_blank and rel=noopener noreferrer only for external http/https links", () => {
+  const markdown = [
+    "[External HTTPS](https://example.com/docs)",
+    "[External HTTP](http://example.com/docs)",
+    "[Internal](/blogs)",
+    "[Hash](#section)",
+    "[Mail](mailto:test@example.com)",
+  ].join("\n\n")
+
+  const html = renderBody(markdown)
+  assert.match(html, /<a\b[^>]*href="https:\/\/example\.com\/docs"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
+  assert.match(html, /<a\b[^>]*href="http:\/\/example\.com\/docs"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
+
+  const internalLink = html.match(/<a\b([^>]*href="\/blogs"[^>]*)>/)
+  assert.ok(internalLink)
+  assert.doesNotMatch(internalLink[1], /\btarget=/)
+  assert.doesNotMatch(internalLink[1], /\brel=/)
+
+  const hashLink = html.match(/<a\b([^>]*href="#section"[^>]*)>/)
+  assert.ok(hashLink)
+  assert.doesNotMatch(hashLink[1], /\btarget=/)
+  assert.doesNotMatch(hashLink[1], /\brel=/)
+
+  const mailLink = html.match(/<a\b([^>]*href="mailto:test@example\.com"[^>]*)>/)
+  assert.ok(mailLink)
+  assert.doesNotMatch(mailLink[1], /\btarget=/)
+  assert.doesNotMatch(mailLink[1], /\brel=/)
 })
