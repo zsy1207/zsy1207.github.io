@@ -955,11 +955,11 @@ async function assertNoEagerInternalPrefetch(browser, errors) {
   const coldLoadCases = [
     {
       route: '/',
-      activePageChunkRe: /^\/_next\/static\/chunks\/app\/page-[^/]+\.js$/,
+      activePageChunkRe: /^\/_next\/static\/chunks\/app\/page(?:-[^/]+)?\.js$/,
     },
     {
       route: '/blogs',
-      activePageChunkRe: /^\/_next\/static\/chunks\/app\/\(routes\)\/blogs\/page-[^/]+\.js$/,
+      activePageChunkRe: /^\/_next\/static\/chunks\/app\/\(routes\)\/blogs\/page(?:-[^/]+)?\.js$/,
     },
   ]
 
@@ -984,16 +984,16 @@ async function assertNoEagerInternalPrefetch(browser, errors) {
         page.off('request', onRequest)
       }
 
-      const rscPrefetches = requestedUrls.filter((url) => /\.txt\?(?:.*&)?_rsc=/i.test(url))
+      const rscPrefetches = requestedUrls.filter((url) => new URL(url).searchParams.has('_rsc'))
       assert.deepEqual(
         rscPrefetches,
         [],
-        `cold load ${route}: unexpected .txt?_rsc= prefetch requests: ${JSON.stringify(rscPrefetches)}`,
+        `cold load ${route}: unexpected _rsc prefetch requests: ${JSON.stringify(rscPrefetches)}`,
       )
 
       const pageChunks = requestedUrls
         .map((url) => decodeURIComponent(new URL(url).pathname))
-        .filter((pathname) => /^\/_next\/static\/chunks\/app\/(?:.+\/)?page-[^/]+\.js$/.test(pathname))
+        .filter((pathname) => /^\/_next\/static\/chunks\/app\/(?:.+\/)?page(?:-[^/]+)?\.js$/.test(pathname))
       assert.ok(
         pageChunks.some((pathname) => activePageChunkRe.test(pathname)),
         `cold load ${route}: expected active route chunk matching ${activePageChunkRe}, got ${JSON.stringify(pageChunks)}`,
