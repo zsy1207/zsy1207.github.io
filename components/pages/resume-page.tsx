@@ -9,6 +9,7 @@ import { Section } from "@/components/section"
 import { PageHeader } from "@/components/page-header"
 import { RESUME_COPY, type LocalizedText } from "@/content/academic"
 import { PUBLICATION_GROUPS } from "@/content/publications"
+import { SOCIAL_LINKS } from "@/content/home"
 import type { Language } from "@/content/types"
 
 const SELECTED_PUBLICATIONS = PUBLICATION_GROUPS.find((group) => group.year === "2026")?.publications ?? []
@@ -18,13 +19,38 @@ export function ResumePage() {
 
   return (
     <>
+      <div
+        data-testid="resume-print-header"
+        className="mb-6 hidden border-b border-border pb-4 print:block"
+      >
+        <p className="text-2xl font-semibold tracking-display text-foreground">
+          {language === "en" ? "Shiyang (Zephyr) Zhou" : "周世扬"}
+        </p>
+        <p className="mt-1 text-sm text-foreground/85">
+          {RESUME_COPY.fudanInstitution[language]} · {RESUME_COPY.fudanDegree[language]} ({RESUME_COPY.fudanLocation[language]})
+        </p>
+        <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {SOCIAL_LINKS.map((link) => {
+            const displayValue = link.href.replace(/^mailto:/, "")
+            return (
+              <li key={link.name} className="break-all">
+                <span className="font-medium text-foreground/80">{link.name}: </span>
+                <a href={link.href} className="text-muted-foreground no-underline">
+                  {displayValue}
+                </a>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+
       <PageHeader title={RESUME_COPY.title[language]}>
         <Button
           asChild
           variant="outline"
           size="compact"
           radius="lg"
-          className="group gap-2"
+          className="group gap-2 print:hidden"
         >
           <a href="/周世扬_复旦大学_简历.pdf" download>
             <Download
@@ -47,24 +73,40 @@ export function ResumePage() {
 
         <Section label={RESUME_COPY.publicationsTitle[language]}>
           <ol className="-my-3 divide-y divide-border/60">
-            {SELECTED_PUBLICATIONS.map((pub, index) => (
-              <li
-                key={index}
-                className="-mx-2.5 grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-1 rounded-md px-2.5 py-3 text-base prose-leading text-foreground/[0.82] transition-colors duration-150 [overflow-wrap:anywhere] [@media(hover:hover)]:hover:bg-secondary/55 [&_strong]:font-semibold [&_strong]:text-foreground"
-              >
-                <span
-                  aria-hidden="true"
-                  className="pt-[0.15rem] text-sm font-medium tabular-nums text-muted-foreground"
+            {SELECTED_PUBLICATIONS.map((pub, index) => {
+              const doiUrl = "doiUrl" in pub && typeof pub.doiUrl === "string" ? pub.doiUrl : undefined
+              return (
+                <li
+                  key={index}
+                  className="-mx-2.5 grid break-inside-avoid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-1 rounded-md px-2.5 py-3 text-base prose-leading text-foreground/[0.82] transition-colors duration-150 [overflow-wrap:anywhere] [@media(hover:hover)]:hover:bg-secondary/55 [&_strong]:font-semibold [&_strong]:text-foreground"
                 >
-                  [{index + 1}]
-                </span>
-                <ContentLanguageBoundary as="span" contentLanguage={pub.language}>
-                  {pub.citation}
-                </ContentLanguageBoundary>
-              </li>
-            ))}
+                  <span
+                    aria-hidden="true"
+                    className="pt-[0.15rem] text-sm font-medium tabular-nums text-muted-foreground"
+                  >
+                    [{index + 1}]
+                  </span>
+                  <ContentLanguageBoundary as="span" contentLanguage={pub.language}>
+                    {pub.citation}
+                    {doiUrl && (
+                      <>
+                        {" "}
+                        <a
+                          href={doiUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="interactive-link focus-ring rounded-sm"
+                        >
+                          {doiUrl}
+                        </a>
+                      </>
+                    )}
+                  </ContentLanguageBoundary>
+                </li>
+              )
+            })}
           </ol>
-          <div className="mt-5">
+          <div className="mt-5 print:hidden">
             <Button asChild variant="link" size="compact" radius="md" className="group h-auto gap-1.5 px-0 py-1">
               <Link href="/publications" prefetch={false}>
                 {RESUME_COPY.viewAllPublications[language]}
@@ -83,7 +125,7 @@ export function ResumePage() {
             {HONORS.map((honor) => (
               <li
                 key={honor.title.en}
-                className={`-mx-2.5 rounded-md px-2.5 py-2.5 text-base transition-colors duration-150 [@media(hover:hover)]:hover:bg-secondary/55 ${ROW}`}
+                className={`-mx-2.5 break-inside-avoid rounded-md px-2.5 py-2.5 text-base transition-colors duration-150 [@media(hover:hover)]:hover:bg-secondary/55 ${ROW}`}
               >
                 <h3 className="leading-normal text-foreground/[0.92]">{honor.title[language]}</h3>
                 {honor.distinction && (
@@ -101,7 +143,7 @@ export function ResumePage() {
             {SKILLS.map((skill) => (
               <div
                 key={skill.label.en}
-                className="grid gap-x-6 gap-y-1 py-2.5 text-base first:pt-0 last:pb-0 sm:grid-cols-[8.5rem_minmax(0,1fr)]"
+                className="grid break-inside-avoid gap-x-6 gap-y-1 py-2.5 text-base first:pt-0 last:pb-0 sm:grid-cols-[8.5rem_minmax(0,1fr)]"
               >
                 {/* The copy ends each label with a colon; the column layout makes it redundant. */}
                 <dt className="text-sm font-medium leading-[1.7] text-muted-foreground">
@@ -121,7 +163,7 @@ export function ResumePage() {
 
 function ResumeEntry({ entry, language }: { entry: ResumeEntryData; language: Language }) {
   return (
-    <div>
+    <div className="break-inside-avoid">
       <div className={ROW}>
         <h3 className="text-base font-semibold leading-snug text-foreground">{entry.title[language]}</h3>
         <p className={ASIDE}>{entry.period[language]}</p>
