@@ -2602,6 +2602,26 @@ async function main() {
     }
     pass('primitives and CodeBlock pre preserve visible unclipped CSS focus outline, active state indicators, and readable contrast in light and dark forced-colors modes')
 
+    for (const colorScheme of ['light', 'dark']) {
+      const blogImageContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
+      const blogImagePage = await newPage(blogImageContext)
+      collectBrowserErrors(blogImagePage, errors)
+      await blogImagePage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      await expect(blogImagePage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
+      const articleImg = blogImagePage.locator('article img').first()
+      await expect(articleImg).toBeVisible()
+      const computedFilter = await articleImg.evaluate((el) => getComputedStyle(el).filter)
+      if (colorScheme === 'dark') {
+        assert.notEqual(computedFilter, 'none', '/blogs/codex-remote-guide (dark): article image must apply CSS filter')
+        assert.match(computedFilter, /brightness\(0\.9\)/, `/blogs/codex-remote-guide (dark): expected brightness(0.9) filter, got ${computedFilter}`)
+        assert.match(computedFilter, /contrast\(1\.03\)/, `/blogs/codex-remote-guide (dark): expected contrast(1.03) filter, got ${computedFilter}`)
+      } else {
+        assert.equal(computedFilter, 'none', `/blogs/codex-remote-guide (light): expected filter: none, got ${computedFilter}`)
+      }
+      await blogImageContext.close()
+    }
+    pass('blog article images compute dark-mode brightness/contrast filter and filter: none in light mode')
+
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')
     console.log(`${passed.length} browser checks passed against ${baseURL}`)
