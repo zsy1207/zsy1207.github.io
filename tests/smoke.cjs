@@ -1890,7 +1890,20 @@ async function main() {
     await blogFixturePage.close()
     pass('multi-post blog fixture supports visible filters, keyboard selection, and localized live-region announcements')
 
-    await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    const codexListEntry = page.locator('#blogs-results a[href="/blogs/codex-remote-guide"]')
+    await expect(codexListEntry).toHaveCount(1)
+    await expect(codexListEntry).toContainText('Chinese only')
+    await expect(codexListEntry).toContainText('Read in Chinese')
+    await codexListEntry.click()
+    await page.waitForURL('**/blogs/codex-remote-guide')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+
+    const languageNotice = page.locator('article aside[role="note"]')
+    await expect(languageNotice).toBeVisible()
+    await expect(languageNotice).toContainText('This article is currently available in Chinese only.')
+    const switchToChineseBtn = languageNotice.getByRole('button', { name: 'Switch site to Chinese' })
+    await expect(switchToChineseBtn).toBeVisible()
     const tocNav = page.locator('article nav')
     await expect(tocNav).toHaveCount(1)
     await expect(tocNav).toHaveAccessibleName('On this page')
@@ -1899,21 +1912,41 @@ async function main() {
     const tocLinks = tocNav.locator('a[href^="#"]')
     const tocCount = await tocLinks.count()
     assert.ok(tocCount >= 11, `/blogs/codex-remote-guide: expected at least 11 TOC links, got ${tocCount}`)
-    const tocHrefs = await tocLinks.evaluateAll((items) => items.map((item) => item.getAttribute('href')))
-    for (const href of tocHrefs) {
-      assert.ok(href && href.startsWith('#'), `TOC link has fragment href: ${href}`)
-      const targetId = href.slice(1)
-      const targetExists = await page.evaluate((id) => {
-        const el = document.getElementById(id)
-        return Boolean(el && el.closest('article') && /^H[2-4]$/.test(el.tagName))
-      }, targetId)
-      assert.equal(targetExists, true, `/blogs/codex-remote-guide: TOC target #${targetId} exists in article`)
+
+    const assertTocTargetsLinked = async (phase) => {
+      const tocHrefs = await tocLinks.evaluateAll((items) => items.map((item) => item.getAttribute('href')))
+      assert.equal(tocHrefs.length, tocCount, `/blogs/codex-remote-guide (${phase}): TOC link count preserved`)
+      for (const href of tocHrefs) {
+        assert.ok(href && href.startsWith('#'), `TOC link has fragment href (${phase}): ${href}`)
+        const targetId = href.slice(1)
+        const targetExists = await page.evaluate((id) => {
+          const el = document.getElementById(id)
+          return Boolean(el && el.closest('article') && /^H[2-4]$/.test(el.tagName))
+        }, targetId)
+        assert.equal(targetExists, true, `/blogs/codex-remote-guide (${phase}): TOC target #${targetId} exists in article`)
+      }
     }
-    await lang.zh.click()
+
+    await assertTocTargetsLinked('EN initial')
+
+    await switchToChineseBtn.click()
+    assert.equal(new URL(page.url()).pathname, '/blogs/codex-remote-guide', 'Switch site to Chinese stays on the same article')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect(lang.zh).toHaveAttribute('aria-pressed', 'true')
+    await expect(languageNotice).toHaveCount(0)
     await expect(tocNav).toHaveAccessibleName('目录')
     assert.equal(await tocList.getAttribute('lang'), null)
+    await assertTocTargetsLinked('ZH after notice switch')
+
     await lang.en.click()
-    pass('blog post renders localized table of contents linked to anchored headings')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(lang.en).toHaveAttribute('aria-pressed', 'true')
+    await expect(languageNotice).toBeVisible()
+    await expect(switchToChineseBtn).toBeVisible()
+    await expect(tocNav).toHaveAccessibleName('On this page')
+    await expect(tocList).toHaveAttribute('lang', 'zh-CN')
+    await assertTocTargetsLinked('EN after switching back')
+    pass('blog list badge, inline Chinese-only notice switch button, and linked TOC work end-to-end across EN/ZH')
 
     await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     await expect(page.locator('article pre[role="region"]')).toHaveCount(0)
@@ -3690,8 +3723,8 @@ async function main() {
           `print /resume (${theme}/${language}): identity header includes Fudan University affiliation`,
         )
         assert.ok(
-          resumePrintMetrics.printHeaderText.includes('zhoushiyang1207@outlook.com'),
-          `print /resume (${theme}/${language}): identity header includes plain-text email`,
+          resumePrintMetrics.printHeaderText.includes(language === 'en' ? 'Email: zhoushiyang1207@outlook.com' : '邮箱: zhoushiyang1207@outlook.com'),
+          `print /resume (${theme}/${language}): identity header includes localized Email label and plain-text email`,
         )
         assert.ok(
           resumePrintMetrics.printHeaderText.includes('https://github.com/zsy1207'),
