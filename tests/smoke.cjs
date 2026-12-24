@@ -1968,15 +1968,180 @@ async function main() {
     await initialThemeContext.addInitScript(() => localStorage.setItem('theme', 'dark'))
     const initialThemePage = await newPage(initialThemeContext)
     // Keep the inline theme bootstrap but prevent React from restoring preferences.
-    // This verifies the saved theme applies independently of hydration.
+    // This verifies the saved theme and Moon toggle state apply independently of hydration.
     await initialThemePage.route(/\/_next\/.*\.js(?:\?.*)?$/, (route) => route.abort())
     await initialThemePage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
     await expect(initialThemePage.locator('html')).toHaveClass(/dark/)
     const background = await initialThemePage.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor)
     const channels = background.match(/[\d.]+/g).slice(0, 3).map(Number)
     assert.ok(channels.every((channel) => channel < 40), `saved dark theme before hydration: ${background}`)
-    pass('saved dark theme is applied before the client bundle loads')
+    const preHydrationThemeToggle = await initialThemePage
+      .getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      .evaluate((button) => {
+        const thumb = button.querySelector('[aria-hidden="true"] > span')
+        const svgs = thumb ? Array.from(thumb.querySelectorAll('svg')) : []
+        return {
+          x: thumb ? new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41 : null,
+          transitionProperty: thumb ? getComputedStyle(thumb).transitionProperty : null,
+          iconDisplays: svgs.map((svg) => getComputedStyle(svg).display),
+        }
+      })
+    assert.ok(Math.abs(preHydrationThemeToggle.x) < 0.01, `dark mode ThemeToggle thumb must start at Moon (x=0) before hydration: ${JSON.stringify(preHydrationThemeToggle)}`)
+    assert.deepEqual(preHydrationThemeToggle.iconDisplays, ['block', 'none'], `dark mode ThemeToggle must display Moon and hide Sun before hydration: ${JSON.stringify(preHydrationThemeToggle)}`)
+    pass('saved dark theme and Moon toggle state are applied before the client bundle loads')
     await initialThemeContext.close()
+
+    const initialLangContext = await browser.newContext({ colorScheme: 'light' })
+    await initialLangContext.addInitScript(() => localStorage.setItem('language', 'zh'))
+    const initialLangPage = await newPage(initialLangContext)
+    await initialLangPage.clock.install()
+    await initialLangPage.route(/\/_next\/.*\.js(?:\?.*)?$/, (route) => route.abort())
+    await initialLangPage.goto(`${baseURL}/`, { waitUntil: 'load' })
+    await expect(initialLangPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect(initialLangPage.locator('html')).toHaveAttribute('data-lang-pending', '')
+    const preHydrationLangState = await initialLangPage.evaluate(() => {
+      const rootStyle = getComputedStyle(document.documentElement)
+      const langThumb = document.querySelector('.lang-switch-thumb')
+      const main = document.querySelector('main')
+      return {
+        trackingBody: rootStyle.getPropertyValue('--tracking-body').trim(),
+        leadingBody: rootStyle.getPropertyValue('--leading-body').trim(),
+        thumbX: langThumb ? new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41 : null,
+        mainVisibility: main ? getComputedStyle(main).visibility : null,
+      }
+    })
+    assert.equal(preHydrationLangState.trackingBody, '0em', `zh-CN tracking token before hydration: ${JSON.stringify(preHydrationLangState)}`)
+    assert.equal(preHydrationLangState.leadingBody, '1.84', `zh-CN leading token before hydration: ${JSON.stringify(preHydrationLangState)}`)
+    assert.ok(Math.abs(preHydrationLangState.thumbX - 41) < 0.5, `LanguageSwitcher thumb must start on 中文 (x=41) before hydration: ${JSON.stringify(preHydrationLangState)}`)
+    assert.equal(preHydrationLangState.mainVisibility, 'hidden', `body children must be masked while data-lang-pending is active: ${JSON.stringify(preHydrationLangState)}`)
+    pass('saved Chinese language applies lang, typography tokens, switcher position, and paint mask before hydration')
+    await initialLangContext.close()
+
+    const blockedLangContext = await browser.newContext({ colorScheme: 'light' })
+    await blockedLangContext.addInitScript(() => localStorage.setItem('language', 'zh'))
+    const blockedLangPage = await newPage(blockedLangContext)
+    await blockedLangPage.route(/\/_next\/.*\.js(?:\?.*)?$/, (route) => route.abort())
+    await blockedLangPage.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' })
+    await blockedLangPage.waitForTimeout(450)
+    await expect(blockedLangPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
+    await expect(blockedLangPage.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(blockedLangPage.locator('main')).toContainText('I am currently pursuing')
+    const blockedFallbackState = await blockedLangPage.evaluate(() => {
+      const rootStyle = getComputedStyle(document.documentElement)
+      const langThumb = document.querySelector('.lang-switch-thumb')
+      const main = document.querySelector('main')
+      return {
+        lang: document.documentElement.lang,
+        hasPending: document.documentElement.hasAttribute('data-lang-pending'),
+        trackingBody: rootStyle.getPropertyValue('--tracking-body').trim(),
+        leadingBody: rootStyle.getPropertyValue('--leading-body').trim(),
+        thumbX: langThumb ? new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41 : null,
+        mainVisibility: main ? getComputedStyle(main).visibility : null,
+      }
+    })
+    assert.equal(blockedFallbackState.lang, 'en', `failsafe fallback must restore html[lang='en'] to match visible English SSR text: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.hasPending, false, `failsafe timer must clear data-lang-pending after 350ms: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.mainVisibility, 'visible', `failsafe timer must reveal content when client JS does not hydrate: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.trackingBody, '-0.011em', `failsafe fallback must restore English tracking token: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.leadingBody, '1.72', `failsafe fallback must restore English leading token: ${JSON.stringify(blockedFallbackState)}`)
+    assert.ok(Math.abs(blockedFallbackState.thumbX) < 0.5, `failsafe fallback must restore LanguageSwitcher thumb to EN (x=0): ${JSON.stringify(blockedFallbackState)}`)
+    pass('blocked client bundles beyond 350ms reveal English SSR content with restored html[lang="en"]')
+    await blockedLangContext.close()
+
+    const returningZhDarkContext = await browser.newContext({ colorScheme: 'light' })
+    await returningZhDarkContext.addInitScript(() => {
+      localStorage.setItem('language', 'zh')
+      localStorage.setItem('theme', 'dark')
+      window.__mountTransitionEvents = []
+      document.addEventListener('transitionrun', (event) => {
+        const target = event.target
+        if (target instanceof HTMLElement && event.propertyName === 'transform') {
+          window.__mountTransitionEvents.push(target.className)
+        }
+      }, true)
+    })
+    const returningZhDarkPage = await newPage(returningZhDarkContext)
+    collectBrowserErrors(returningZhDarkPage, errors)
+    const hydrationWarnings = []
+    returningZhDarkPage.on('console', (msg) => {
+      if (msg.type() === 'error' || msg.type() === 'warning') {
+        const text = msg.text()
+        if (/hydrat/i.test(text)) hydrationWarnings.push(text)
+      }
+    })
+    for (const checkRoute of ['/', '/blogs/codex-remote-guide']) {
+      await returningZhDarkPage.goto(`${baseURL}${checkRoute}`, { waitUntil: 'networkidle' })
+      await expect(returningZhDarkPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+      await expect(returningZhDarkPage.locator('html')).toHaveClass(/dark/)
+      await expect(returningZhDarkPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
+      const zhLangControls = languageControls(returningZhDarkPage)
+      await expect(zhLangControls.zh).toHaveAttribute('aria-pressed', 'true')
+      await expect(returningZhDarkPage.getByRole('button', { name: '切换明暗主题', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      if (checkRoute === '/') {
+        assert.equal(await returningZhDarkPage.title(), '周世扬')
+      } else {
+        assert.match(await returningZhDarkPage.title(), /周世扬$/)
+      }
+      const mountState = await returningZhDarkPage.evaluate(() => {
+        const themeThumb = document.querySelector('button[aria-label="切换明暗主题"] [aria-hidden="true"] > span')
+        const langThumb = document.querySelector('.lang-switch-thumb')
+        return {
+          themeX: themeThumb ? new DOMMatrixReadOnly(getComputedStyle(themeThumb).transform).m41 : null,
+          langX: langThumb ? new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41 : null,
+          mountTransitions: window.__mountTransitionEvents,
+        }
+      })
+      assert.ok(Math.abs(mountState.themeX) < 0.01, `${checkRoute}: ThemeToggle thumb stays at Moon on mount: ${JSON.stringify(mountState)}`)
+      assert.ok(Math.abs(mountState.langX - 41) < 0.5, `${checkRoute}: LanguageSwitcher thumb stays on 中文 on mount: ${JSON.stringify(mountState)}`)
+      assert.deepEqual(mountState.mountTransitions, [], `${checkRoute}: toggles must not animate transform on initial mount`)
+    }
+    assert.deepEqual(hydrationWarnings, [], `expected zero hydration warnings for returning zh+dark visitor: ${JSON.stringify(hydrationWarnings)}`)
+    pass('returning Chinese dark-mode visitor hydrates cleanly with zero mount slide transitions or hydration warnings')
+    await returningZhDarkContext.close()
+
+    const osSyncContext = await browser.newContext({ colorScheme: 'light' })
+    const osSyncPage = await newPage(osSyncContext)
+    collectBrowserErrors(osSyncPage, errors)
+    await osSyncPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    const osThemeBtn = osSyncPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+    await expect(osSyncPage.locator('html')).not.toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'false')
+
+    await osSyncPage.emulateMedia({ colorScheme: 'dark' })
+    await expect(osSyncPage.locator('html')).toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'true')
+    assert.equal(await osSyncPage.evaluate(() => localStorage.getItem('theme')), null, 'OS sync must not write localStorage.theme')
+
+    await osSyncPage.emulateMedia({ colorScheme: 'light' })
+    await expect(osSyncPage.locator('html')).not.toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'false')
+
+    await osThemeBtn.click()
+    await expect(osSyncPage.locator('html')).toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'true')
+    assert.equal(await osSyncPage.evaluate(() => localStorage.getItem('theme')), 'dark')
+    await osSyncPage.emulateMedia({ colorScheme: 'light' })
+    await expect(osSyncPage.locator('html')).toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'true')
+
+    await osSyncPage.evaluate(() => localStorage.removeItem('theme'))
+    await osSyncPage.emulateMedia({ colorScheme: 'dark' })
+    await osSyncPage.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
+    await osSyncPage.emulateMedia({ colorScheme: 'light' })
+    await expect(osSyncPage.locator('html')).not.toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'false')
+    pass('ThemeProvider follows live OS prefers-color-scheme changes unless overridden in localStorage')
+    await osSyncContext.close()
+
+    const noJsContext = await browser.newContext({ javaScriptEnabled: false })
+    const noJsPage = await newPage(noJsContext)
+    await noJsPage.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' })
+    await expect(noJsPage.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(noJsPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
+    assert.equal(await noJsPage.locator('main').evaluate((el) => getComputedStyle(el).visibility), 'visible')
+    await expect(noJsPage.locator('main')).toContainText('I am currently pursuing')
+    pass('site remains readable with JavaScript disabled')
+    await noJsContext.close()
 
     const pdf = await page.request.get(`${baseURL}/${encodeURIComponent('周世扬_复旦大学_简历.pdf')}`)
     assert.equal(pdf.status(), 200)
