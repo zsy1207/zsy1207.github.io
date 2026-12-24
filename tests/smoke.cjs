@@ -5,7 +5,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const { expect: baseExpect } = require('playwright/test')
-const { blendOver, computeCompositedContrast, contrastRatio, parseRgba } = require('./contrast.cjs')
+const { blendOver, computeCompositedContrast, contrastRatio, parseRgba, relativeLuminance } = require('./contrast.cjs')
 
 // Network idle does not imply React has restored preferences or committed input updates.
 const expect = baseExpect.configure({ timeout: 15000 })
@@ -2957,110 +2957,185 @@ async function main() {
     }
     pass('primitives and CodeBlock pre preserve visible unclipped CSS focus outline, active state indicators, and readable contrast in light and dark forced-colors modes')
 
-    // Blog reading cues: build-time syntax highlighting contrast, scroll fade + wrap toggle, native dialog lightbox, and heading anchors
-    for (const colorScheme of ['light', 'dark']) {
-      const blogCueContext = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme })
+    // Blog reading cues: build-time syntax highlighting contrast, scroll fade + wrap toggle, native dialog lightbox, TOC navigation, and keyboard interactions
+    for (const scenario of [
+      { name: 'desktop light', viewport: { width: 1280, height: 800 }, colorScheme: 'light', forcedColors: 'none' },
+      { name: 'desktop dark', viewport: { width: 1280, height: 800 }, colorScheme: 'dark', forcedColors: 'none' },
+      { name: 'desktop forced-colors', viewport: { width: 1280, height: 800 }, colorScheme: 'dark', forcedColors: 'active' },
+      { name: 'mobile 390px dark', viewport: { width: 390, height: 844 }, colorScheme: 'dark', forcedColors: 'none' },
+    ]) {
+      const { name: scenarioName, viewport, colorScheme, forcedColors } = scenario
+      const blogCueContext = await browser.newContext({ viewport, colorScheme, forcedColors })
       const blogCuePage = await newPage(blogCueContext)
       collectBrowserErrors(blogCuePage, errors)
+      await blogCuePage.addInitScript(() => {
+        window.__copiedTexts = []
+        const mockClipboard = {
+          writeText: async (text) => {
+            window.__copiedTexts.push(text)
+          },
+        }
+        try {
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: mockClipboard,
+          })
+        } catch {
+          // Ignore if non-configurable
+        }
+      })
       await blogCuePage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
       await expect(blogCuePage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
 
-      // Every code block has syntax tokens with distinct colors and >= 4.5:1 contrast
-      const tokenCheck = await blogCuePage.evaluate(() => {
-        const blocks = Array.from(document.querySelectorAll('article pre code'))
-        const plainCodeColor = blocks[0] ? getComputedStyle(blocks[0]).color : null
-        const samples = []
-        for (const cls of ['tok-comment', 'tok-keyword', 'tok-flag', 'tok-string', 'tok-variable', 'tok-number']) {
-          const el = document.querySelector(`article pre code .${cls}`)
-          if (!el) continue
-          const bgColors = []
-          for (let cur = el; cur; cur = cur.parentElement) {
-            bgColors.push(getComputedStyle(cur).backgroundColor)
-          }
-          bgColors.reverse()
-          samples.push({ cls, fgColor: getComputedStyle(el).color, bgColors })
-        }
-        return {
-          blockCount: blocks.length,
-          highlightedBlockCount: blocks.filter((code) => code.querySelector('[class^="tok-"]')).length,
-          plainCodeColor,
-          samples,
-        }
-      })
-      assert.ok(tokenCheck.blockCount >= 10, `${colorScheme}: expected >= 10 code blocks`)
-      assert.equal(tokenCheck.highlightedBlockCount, tokenCheck.blockCount, `${colorScheme}: every fenced code block has syntax tokens`)
-      assert.ok(tokenCheck.samples.length >= 5, `${colorScheme}: expected distinct syntax token classes`)
-      const distinctTokenColors = new Set(tokenCheck.samples.map((s) => s.fgColor))
+      // Verify zero horizontal overflow across desktop, forced-colors, and 390px narrow layouts
+      const overflowCheck = await blogCuePage.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }))
       assert.ok(
-        distinctTokenColors.size >= 5,
-        `${colorScheme}: expected >= 5 distinct syntax token colors, got ${JSON.stringify(Array.from(distinctTokenColors))}`,
+        overflowCheck.scrollWidth <= overflowCheck.clientWidth,
+        `${scenarioName}: expected no horizontal overflow (${overflowCheck.scrollWidth} <= ${overflowCheck.clientWidth})`,
       )
-      for (const sample of tokenCheck.samples) {
-        assert.notEqual(
-          sample.fgColor,
-          tokenCheck.plainCodeColor,
-          `${colorScheme}: ${sample.cls} color must differ from plain code text color`,
-        )
-        const contrastInfo = computeCompositedContrast(sample.fgColor, sample.bgColors)
+
+      if (forcedColors === 'none' && viewport.width >= 1280) {
+        // Every code block has syntax tokens with distinct colors and >= 4.5:1 contrast
+        const tokenCheck = await blogCuePage.evaluate(() => {
+          const blocks = Array.from(document.querySelectorAll('article pre code'))
+          const plainCodeColor = blocks[0] ? getComputedStyle(blocks[0]).color : null
+          const samples = []
+          for (const cls of ['tok-comment', 'tok-keyword', 'tok-flag', 'tok-string', 'tok-variable', 'tok-number']) {
+            const el = document.querySelector(`article pre code .${cls}`)
+            if (!el) continue
+            const bgColors = []
+            for (let cur = el; cur; cur = cur.parentElement) {
+              bgColors.push(getComputedStyle(cur).backgroundColor)
+            }
+            bgColors.reverse()
+            samples.push({ cls, fgColor: getComputedStyle(el).color, bgColors })
+          }
+          return {
+            blockCount: blocks.length,
+            highlightedBlockCount: blocks.filter((code) => code.querySelector('[class^="tok-"]')).length,
+            plainCodeColor,
+            samples,
+          }
+        })
+        assert.ok(tokenCheck.blockCount >= 10, `${scenarioName}: expected >= 10 code blocks`)
+        assert.equal(tokenCheck.highlightedBlockCount, tokenCheck.blockCount, `${scenarioName}: every fenced code block has syntax tokens`)
+        assert.ok(tokenCheck.samples.length >= 5, `${scenarioName}: expected distinct syntax token classes`)
+        const distinctTokenColors = new Set(tokenCheck.samples.map((s) => s.fgColor))
         assert.ok(
-          contrastInfo.ratio >= 4.5,
-          `${colorScheme}: ${sample.cls} contrast ${contrastInfo.ratio}:1 must be >= 4.5:1 (${JSON.stringify(contrastInfo)})`,
+          distinctTokenColors.size >= 5,
+          `${scenarioName}: expected >= 5 distinct syntax token colors, got ${JSON.stringify(Array.from(distinctTokenColors))}`,
         )
+        for (const sample of tokenCheck.samples) {
+          assert.notEqual(
+            sample.fgColor,
+            tokenCheck.plainCodeColor,
+            `${scenarioName}: ${sample.cls} color must differ from plain code text color`,
+          )
+          const contrastInfo = computeCompositedContrast(sample.fgColor, sample.bgColors)
+          assert.ok(
+            contrastInfo.ratio >= 4.5,
+            `${scenarioName}: ${sample.cls} contrast ${contrastInfo.ratio}:1 must be >= 4.5:1 (${JSON.stringify(contrastInfo)})`,
+          )
+        }
       }
 
-      // Overflowing AGENTS.md block displays scroll fade that updates on scroll and clears on Wrap
+      // Overflowing AGENTS.md block displays scroll fade that updates on scroll, clears on Wrap, and supports keyboard Copy
       const mdCard = blogCuePage.locator('main div:has(> pre)').last()
       const mdPre = mdCard.locator('> pre')
       const wrapButton = mdCard.locator('button[aria-pressed]')
+      const copyButton = mdCard.locator('button').last()
       await mdPre.scrollIntoViewIfNeeded()
       await expect(mdPre).toHaveAttribute('data-scroll-fade', 'right')
       await mdPre.evaluate((el) => { el.scrollLeft = 100 })
       await expect(mdPre).toHaveAttribute('data-scroll-fade', 'both')
       await mdPre.evaluate((el) => { el.scrollLeft = el.scrollWidth })
       await expect(mdPre).toHaveAttribute('data-scroll-fade', 'left')
-      await wrapButton.click()
+      await wrapButton.focus()
+      await blogCuePage.keyboard.press('Enter')
       await expect(wrapButton).toHaveAttribute('aria-pressed', 'true')
       await expect(mdPre).toHaveAttribute('data-wrapped', 'true')
       await expect(mdPre).toHaveAttribute('data-scroll-fade', 'none')
-      await wrapButton.click()
+      await blogCuePage.keyboard.press('Enter')
       await expect(wrapButton).toHaveAttribute('aria-pressed', 'false')
       await expect(mdPre).toHaveAttribute('data-wrapped', 'false')
+      await copyButton.focus()
+      await blogCuePage.keyboard.press('Enter')
+      await expect(mdCard.locator('[data-copy-feedback="copied"]')).toBeVisible()
 
-      // Infographic lightbox opens on click, toggles zoom, closes on Escape, and dims in dark mode
+      // Infographic lightbox opens via keyboard, toggles zoom via keyboard, closes on Escape, restores focus, and dims in dark mode
       await expect(
         blogCuePage.locator('article p figure, article p dialog, article a figure, article a button, article a dialog'),
       ).toHaveCount(0)
       const figureImg = blogCuePage.locator('article figure img[src="/blog/blog1.webp"]').first()
-      if (colorScheme === 'dark') {
+      if (colorScheme === 'dark' && forcedColors === 'none') {
         const imgFilter = await figureImg.evaluate((el) => getComputedStyle(el).filter)
-        assert.match(imgFilter, /brightness/, 'dark mode: infographic applies brightness filter to prevent white-box glare')
+        assert.match(imgFilter, /brightness/, `${scenarioName}: infographic applies brightness filter to prevent white-box glare`)
       }
       const lightboxTrigger = blogCuePage.locator('article figure button').first()
-      await lightboxTrigger.click()
+      await lightboxTrigger.scrollIntoViewIfNeeded()
+      await lightboxTrigger.focus()
+      await blogCuePage.keyboard.press('Enter')
       const dialog = blogCuePage.locator('article figure dialog[open]').first()
       await expect(dialog).toBeVisible()
       const dialogZoomBtn = dialog.locator('button[aria-pressed]')
       await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
-      await dialogZoomBtn.click()
+      await dialogZoomBtn.focus()
+      await blogCuePage.keyboard.press('Enter')
       await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'true')
+      if (colorScheme === 'dark' && forcedColors === 'none') {
+        const expandedImgShadow = await dialog.locator('img').evaluate((el) => getComputedStyle(el).boxShadow)
+        const shadowColors = expandedImgShadow.match(/rgba?\([^)]+\)/g) || []
+        assert.ok(shadowColors.length > 0, `${scenarioName}: expanded lightbox image expected semantic box-shadow`)
+        for (const color of shadowColors) {
+          const parsed = parseRgba(color)
+          assert.ok(parsed, `${scenarioName}: failed to parse expanded image shadow color ${color}`)
+          const [r, g, b, a] = parsed
+          if (a === 0) continue
+          const lum = relativeLuminance([r, g, b])
+          assert.ok(lum < 0.1, `${scenarioName}: expanded lightbox image shadow ${color} has luminance ${lum.toFixed(3)} >= 0.1`)
+        }
+      }
       await blogCuePage.keyboard.press('Escape')
       await expect(dialog).toHaveCount(0)
       await expect(lightboxTrigger).toBeFocused()
 
-      // Headings expose deterministic IDs with both a TOC link and a focusable heading anchor link
+      // Headings expose deterministic IDs with both a TOC link and a focusable heading anchor link, and TOC navigation actually scrolls to target
       const headingIds = await blogCuePage.locator('article h2[id], article h3[id]').evaluateAll((els) =>
         els.map((el) => el.id),
       )
-      assert.ok(headingIds.length >= 12, `${colorScheme}: expected h2/h3 headings with deterministic IDs`)
-      assert.equal(new Set(headingIds).size, headingIds.length, `${colorScheme}: heading IDs must be unique`)
+      assert.ok(headingIds.length >= 12, `${scenarioName}: expected h2/h3 headings with deterministic IDs`)
+      assert.equal(new Set(headingIds).size, headingIds.length, `${scenarioName}: heading IDs must be unique`)
       for (const id of headingIds) {
         await expect(blogCuePage.locator(`article nav a[href="#${id}"]`)).toHaveCount(1)
         await expect(blogCuePage.locator(`article div.group > a[href="#${id}"]`)).toHaveCount(1)
       }
+      const targetId = headingIds[Math.min(5, headingIds.length - 1)]
+      const tocLink = blogCuePage.locator(`article nav a[href="#${targetId}"]`)
+      await tocLink.scrollIntoViewIfNeeded()
+      await tocLink.click()
+      await expect(blogCuePage).toHaveURL(new RegExp(`#${encodeURIComponent(targetId)}$`))
+      const targetTop = await blogCuePage.locator(`[id="${targetId}"]`).evaluate((el) => el.getBoundingClientRect().top)
+      assert.ok(
+        targetTop >= -4 && targetTop < viewport.height,
+        `${scenarioName}: TOC navigation to #${targetId} should scroll heading into view (top=${targetTop})`,
+      )
+      const headingAnchor = blogCuePage.locator(`article div.group > a[href="#${headingIds[0]}"]`)
+      await headingAnchor.scrollIntoViewIfNeeded()
+      await headingAnchor.focus()
+      await blogCuePage.keyboard.press('Enter')
+      await expect(blogCuePage).toHaveURL(new RegExp(`#${encodeURIComponent(headingIds[0])}$`))
+      const copiedAnchor = await blogCuePage.evaluate(() => window.__copiedTexts.at(-1) || '')
+      assert.ok(
+        copiedAnchor.endsWith(`#${headingIds[0]}`),
+        `${scenarioName}: keyboard activation of heading anchor should copy section URL ending in #${headingIds[0]}, got ${copiedAnchor}`,
+      )
 
       await blogCueContext.close()
     }
-    pass('blog syntax highlighting contrast, scroll fade + wrap toggle, native dialog lightbox, dark image framing, and heading anchors work in light and dark modes')
+    pass('blog syntax highlighting contrast, scroll fade + wrap toggle, keyboard copy/lightbox/Escape/focus restoration, TOC navigation, and dark image framing work across light, dark, forced-colors, and 390px narrow layouts')
 
     // Browser HTML5 parsing regression: inline and linked markdown images stay phrasing-safe without p/figure repair or interactive-in-link nesting
     {
@@ -3125,6 +3200,87 @@ async function main() {
       await imageNestingContext.close()
     }
     pass('inline and linked markdown images remain phrasing-safe in Chromium without p/figure DOM repair or button/dialog inside links')
+
+    {
+      const darkShadowContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+      const darkShadowPage = await newPage(darkShadowContext)
+      collectBrowserErrors(darkShadowPage, errors)
+      await darkShadowPage.addInitScript(() => localStorage.setItem('theme', 'dark'))
+
+      const extractVisibleShadows = () => {
+        const results = []
+        for (const el of document.querySelectorAll('*')) {
+          const style = getComputedStyle(el)
+          if (!style.boxShadow || style.boxShadow === 'none') continue
+          if (style.display === 'none' || style.visibility === 'hidden' || Number.parseFloat(style.opacity) === 0) continue
+          const rect = el.getBoundingClientRect()
+          if (rect.width === 0 || rect.height === 0) continue
+          const colors = style.boxShadow.match(/rgba?\([^)]+\)/g) || []
+          if (colors.length > 0) {
+            results.push({
+              tag: el.tagName,
+              className: typeof el.className === 'string' ? el.className.slice(0, 120) : '',
+              boxShadow: style.boxShadow,
+              colors,
+            })
+          }
+        }
+        return results
+      }
+
+      const darkShadowRoutes = ['/', '/resume', '/blogs/codex-remote-guide', '/404']
+      let totalShadowElementsChecked = 0
+      for (const route of darkShadowRoutes) {
+        const response = await darkShadowPage.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
+        if (route !== '/404') {
+          assert.equal(response.status(), 200, `dark shadows ${route}: response status`)
+        }
+        await expect(darkShadowPage.locator('html')).toHaveClass(/\bdark\b/)
+        if (route === '/blogs/codex-remote-guide') {
+          await darkShadowPage.evaluate(() => window.scrollTo(0, 200))
+          await darkShadowPage.waitForTimeout(100)
+        }
+        const entries = await darkShadowPage.evaluate(extractVisibleShadows)
+        assert.ok(entries.length > 0, `dark shadows ${route}: expected at least one visible element with box-shadow`)
+        totalShadowElementsChecked += entries.length
+        for (const entry of entries) {
+          for (const color of entry.colors) {
+            const parsed = parseRgba(color)
+            assert.ok(parsed, `dark shadows ${route}: failed to parse shadow color ${color} on ${entry.tag}`)
+            const [r, g, b, a] = parsed
+            if (a === 0) continue
+            const lum = relativeLuminance([r, g, b])
+            assert.ok(
+              lum < 0.1,
+              `dark shadows ${route}: ${entry.tag} (${entry.className}) has light shadow ${color} (luminance ${lum.toFixed(3)} >= 0.1) in "${entry.boxShadow}"`,
+            )
+          }
+        }
+      }
+      await darkShadowContext.close()
+
+      const mobileDarkShadowContext = await browser.newContext({ viewport: { width: 390, height: 844 } })
+      const mobileDarkShadowPage = await newPage(mobileDarkShadowContext)
+      collectBrowserErrors(mobileDarkShadowPage, errors)
+      await mobileDarkShadowPage.addInitScript(() => localStorage.setItem('theme', 'dark'))
+      await mobileDarkShadowPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+      await expect(mobileDarkShadowPage.locator('html')).toHaveClass(/\bdark\b/)
+      await mobileDarkShadowPage.getByRole('button', { name: /Open menu|打开菜单/ }).click()
+      await expect(mobileDarkShadowPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
+      const drawerShadow = await mobileDarkShadowPage.locator('#mobile-navigation').evaluate((el) => getComputedStyle(el).boxShadow)
+      const drawerColors = drawerShadow.match(/rgba?\([^)]+\)/g) || []
+      assert.ok(drawerColors.length > 0, `dark mobile drawer expected box-shadow, got: ${drawerShadow}`)
+      for (const color of drawerColors) {
+        const parsed = parseRgba(color)
+        assert.ok(parsed, `dark mobile drawer: failed to parse shadow color ${color}`)
+        const [r, g, b, a] = parsed
+        if (a === 0) continue
+        const lum = relativeLuminance([r, g, b])
+        assert.ok(lum < 0.1, `dark mobile drawer shadow ${color} has luminance ${lum.toFixed(3)} >= 0.1`)
+      }
+      await mobileDarkShadowContext.close()
+      pass(`dark-mode computed box-shadows resolve to dark RGB values (luminance < 0.1) across ${darkShadowRoutes.join(', ')} and mobile drawer (${totalShadowElementsChecked} elements checked)`)
+    }
 
     for (const theme of ['light', 'dark']) {
       const printContext = await browser.newContext({ viewport: { width: 1280, height: 900 } })

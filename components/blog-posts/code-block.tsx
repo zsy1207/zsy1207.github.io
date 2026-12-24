@@ -157,7 +157,7 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
         : "复制代码失败"
 
   return (
-    <div className="my-5 max-w-full overflow-hidden rounded-xl border border-border/85 bg-card/85 shadow-[0_2px_10px_-6px_hsl(var(--foreground)/0.08)] dark:bg-card/95">
+    <div className="my-5 max-w-full overflow-hidden rounded-xl border border-border/85 bg-card/85 shadow-surface dark:bg-card/95">
       <div className="flex items-center justify-between gap-3 border-b border-border/75 bg-secondary/80 px-4 py-2 text-xs text-muted-foreground dark:bg-secondary/55">
         <span className="min-w-0 select-none truncate font-mono tracking-normal">{label}</span>
         <div className="flex shrink-0 items-center gap-1.5">

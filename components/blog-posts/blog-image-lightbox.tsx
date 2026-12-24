@@ -92,7 +92,7 @@ export function BlogImageLightbox({
         : "放大图片"
 
   return (
-    <figure className="my-6 overflow-hidden rounded-xl border border-border/75 bg-card shadow-[0_2px_10px_-6px_hsl(var(--foreground)/0.08)]">
+    <figure className="my-6 overflow-hidden rounded-xl border border-border/75 bg-card shadow-media">
       <div className="relative bg-secondary">
         <button
           ref={triggerRef}
@@ -105,8 +105,8 @@ export function BlogImageLightbox({
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground"
-            style={{ right: 12, top: 12, boxShadow: "0 1px 2px hsl(var(--foreground)/0.08)" }}
+            className="pointer-events-none absolute z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-control-subtle"
+            style={{ right: 12, top: 12 }}
           >
             <svg
               viewBox="0 0 24 24"
@@ -208,7 +208,7 @@ export function BlogImageLightbox({
                 alt={alt}
                 onClick={() => setIsZoomed((prev) => !prev)}
                 className={cn(
-                  "rounded-lg border border-border/75 bg-card shadow-[0_2px_10px_-6px_hsl(var(--foreground)/0.08)] dark:brightness-[0.9] dark:contrast-[1.03]",
+                  "rounded-lg border border-border/75 bg-card shadow-media dark:brightness-[0.9] dark:contrast-[1.03]",
                   isZoomed ? "h-auto shrink-0" : "max-w-full",
                 )}
                 style={
