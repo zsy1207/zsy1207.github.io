@@ -26,7 +26,6 @@ test("resolves localized titles for all static routes", () => {
     ["/blogs", "Blogs · Shiyang (Zephyr) Zhou", "博客 · 周世扬"],
     ["/projects", "Projects · Shiyang (Zephyr) Zhou", "项目 · 周世扬"],
     ["/news", "Timeline · Shiyang (Zephyr) Zhou", "时间线 · 周世扬"],
-    ["/research", "Research · Shiyang (Zephyr) Zhou", "研究 · 周世扬"],
   ]
 
   for (const [pathname, expectedEn, expectedZh] of cases) {
@@ -66,6 +65,7 @@ test("falls back to the localized not-found title for unknown, missing, or empty
     undefined,
     "",
     "/unknown",
+    "/research",
     "/blogs/does-not-exist",
     "/blogs/codex-remote-guide/extra",
     "/blogs/%E0%A4%A",

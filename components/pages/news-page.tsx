@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useLanguage } from "@/context/language-context"
 import { PageHeader } from "@/components/page-header"
 import { NEWS_ITEMS } from "@/content/academic"
@@ -17,6 +18,7 @@ export function NewsPage() {
           {NEWS_ITEMS.map((item, index) => {
             const isLatest = index === 0
             const isLast = index === NEWS_ITEMS.length - 1
+            const description = item.content?.[language]
             return (
               <li
                 key={item.date}
@@ -54,9 +56,21 @@ export function NewsPage() {
                   <h2 className="text-base font-semibold leading-snug text-foreground">
                     {item.title[language]}
                   </h2>
-                  <p className="mt-1.5 max-w-[60ch] text-base prose-leading text-foreground/75">
-                    {item.content[language]}
-                  </p>
+                  {(description || item.link) && (
+                    <p className="mt-1.5 max-w-[60ch] text-base prose-leading text-foreground/75">
+                      {description}
+                      {description && item.link ? (language === "en" ? " " : "") : null}
+                      {item.link && (
+                        <Link
+                          href={item.link.href}
+                          prefetch={false}
+                          className="interactive-link focus-ring rounded-sm text-foreground"
+                        >
+                          {item.link.label[language]}
+                        </Link>
+                      )}
+                    </p>
+                  )}
                 </div>
               </li>
             )

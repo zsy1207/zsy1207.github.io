@@ -13,7 +13,7 @@ assert.ok(Number.isFinite(cpuThrottle) && cpuThrottle >= 1, 'SMOKE_CPU_THROTTLE 
 
 const baseURL = process.env.HOMEPAGE_TEST_URL || 'http://127.0.0.1:3000'
 const routes = [
-  '/', '/resume', '/research', '/publications', '/blogs',
+  '/', '/resume', '/publications', '/blogs',
   '/blogs/codex-remote-guide', '/projects', '/news',
 ]
 const passed = []

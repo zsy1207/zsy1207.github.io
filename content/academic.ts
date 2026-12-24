@@ -1,10 +1,16 @@
 import type { LocalizedText } from "@/content/types"
 export type { LocalizedText } from "@/content/types"
 
+export interface NewsItemLink {
+  href: string
+  label: LocalizedText
+}
+
 export interface NewsItem {
   date: string
   title: LocalizedText
-  content: LocalizedText
+  content?: LocalizedText
+  link?: NewsItemLink
 }
 
 export const RESUME_COPY = {
@@ -204,14 +210,32 @@ export const RESUME_COPY = {
 
 export const NEWS_ITEMS: readonly NewsItem[] = [
     {
+      date: "2026-05",
+      title: {
+        en: "Published three peer-reviewed climate studies in 2026",
+        zh: "2026年发表三篇气候研究论文"
+      },
+      content: {
+        en: "Co-authored articles in Advances in Atmospheric Sciences, Atmospheric Research, and Atmosphere on vegetation greening climate responses and the 2023 South China Sea summer monsoon onset.",
+        zh: "合作论文发表于 Advances in Atmospheric Sciences、Atmospheric Research 与 Atmosphere，研究植被绿化气候响应与2023年南海夏季风开启过程。"
+      },
+      link: {
+        href: "/publications",
+        label: {
+          en: "View publications",
+          zh: "查看出版物"
+        }
+      }
+    },
+    {
       date: "2025-09-01",
       title: {
         en: "Started Master's program in Meteorology at Fudan University",
         zh: "进入复旦大学攻读气象专业硕士"
       },
       content: {
-        en: "Started the Master's program in Meteorology at Fudan University.",
-        zh: "进入复旦大学攻读气象专业硕士。"
+        en: "Joined Prof. Wen Zhou's group in the Department of Atmospheric and Oceanic Sciences, focusing on ocean-ice-atmosphere interactions and climate dynamics.",
+        zh: "加入大气与海洋科学系周文教授课题组，研究海-冰-气相互作用与气候动力学。"
       }
     },
     {
@@ -219,10 +243,6 @@ export const NEWS_ITEMS: readonly NewsItem[] = [
       title: {
         en: "Resigned from Jinan Tianyu Agricultural Technology Co., Ltd.",
         zh: "从济南天昱农业科技有限公司离职"
-      },
-      content: {
-        en: "Resigned from Jinan Tianyu Agricultural Technology Co., Ltd.",
-        zh: "从济南天昱农业科技有限公司离职。"
       }
     },
     {
@@ -294,12 +314,8 @@ export const NEWS_ITEMS: readonly NewsItem[] = [
     {
       date: "2000-12-07",
       title: {
-        en: "Born in Wulian County, Rizhao City",
+        en: "Born in Wulian County, Rizhao City, Shandong Province",
         zh: "出生于山东省日照市五莲县"
-      },
-      content: {
-        en: "Born in Wulian County, Rizhao City, Shandong Province, China.",
-        zh: "出生于山东省日照市五莲县。"
       }
     }
   ]
