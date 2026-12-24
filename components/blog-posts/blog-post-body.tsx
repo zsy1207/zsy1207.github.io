@@ -3,7 +3,7 @@ import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { CodeBlock } from "@/components/blog-posts/code-block"
 import { ScrollableTable } from "@/components/blog-posts/scrollable-table"
-import { createHeadingSlugger } from "@/lib/blog-toc"
+import { rehypeBlogHeadings, type BlogHeading } from "@/lib/blog-toc"
 import { getPublicImageDimensions, getPublicResponsiveSrcSet } from "@/lib/image-dimensions"
 import { cn } from "@/lib/utils"
 
@@ -25,14 +25,18 @@ function extractText(node: ReactNode): string {
   return ""
 }
 
-export function BlogPostBody({ markdown }: { markdown: string }) {
+export function renderBlogPostBody(markdown: string): {
+  headings: BlogHeading[]
+  content: ReactNode
+} {
   let imageIndex = 0
-  const nextHeadingId = createHeadingSlugger()
+  const headings: BlogHeading[] = []
 
-  return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      components={{
+  const content = ReactMarkdown({
+    children: markdown,
+    remarkPlugins: [remarkGfm],
+    rehypePlugins: [[rehypeBlogHeadings, headings]],
+    components: {
         h1: ({ children }) => (
           <h1 className="mt-2.5 text-balance text-[1.875rem] font-semibold leading-[1.15] tracking-display text-foreground sm:text-[2.25rem]">
             {children}
@@ -40,10 +44,9 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
         ),
         h2: ({ id, className, children }) => {
           const isSrOnly = typeof className === "string" && className.split(/\s+/).includes("sr-only")
-          const resolvedId = id ?? (isSrOnly ? undefined : nextHeadingId(extractText(children)))
           return (
             <h2
-              id={resolvedId}
+              id={id}
               className={
                 isSrOnly
                   ? className
@@ -59,7 +62,7 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
         },
         h3: ({ id, children }) => (
           <h3
-            id={id ?? nextHeadingId(extractText(children))}
+            id={id}
             className="mt-7 scroll-mt-24 text-base font-semibold tracking-tight text-foreground"
           >
             {children}
@@ -67,7 +70,7 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
         ),
         h4: ({ id, children }) => (
           <h4
-            id={id ?? nextHeadingId(extractText(children))}
+            id={id}
             className="mt-5 scroll-mt-24 text-base font-medium text-foreground"
           >
             {children}
@@ -75,7 +78,7 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
         ),
         h5: ({ id, children }) => (
           <h2
-            id={id ?? nextHeadingId(extractText(children))}
+            id={id}
             className="mt-10 scroll-mt-24 border-t border-border/75 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground"
           >
             {children}
@@ -189,9 +192,12 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
           </a>
         ),
         strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
-      }}
-    >
-      {markdown}
-    </ReactMarkdown>
-  )
+    },
+  })
+
+  return { headings, content }
+}
+
+export function BlogPostBody({ markdown }: { markdown: string }) {
+  return <>{renderBlogPostBody(markdown).content}</>
 }

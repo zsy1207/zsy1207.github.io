@@ -1645,10 +1645,16 @@ async function main() {
     const tocLinks = tocNav.locator('a[href^="#"]')
     const tocCount = await tocLinks.count()
     assert.ok(tocCount >= 11, `/blogs/codex-remote-guide: expected at least 11 TOC links, got ${tocCount}`)
-    const firstHref = await tocLinks.first().getAttribute('href')
-    assert.ok(firstHref && firstHref.startsWith('#'), 'TOC link has fragment href')
-    const targetHeading = page.locator(`article h2[id="${firstHref.slice(1)}"]`)
-    await expect(targetHeading).toHaveCount(1)
+    const tocHrefs = await tocLinks.evaluateAll((items) => items.map((item) => item.getAttribute('href')))
+    for (const href of tocHrefs) {
+      assert.ok(href && href.startsWith('#'), `TOC link has fragment href: ${href}`)
+      const targetId = href.slice(1)
+      const targetExists = await page.evaluate((id) => {
+        const el = document.getElementById(id)
+        return Boolean(el && el.closest('article') && /^H[2-4]$/.test(el.tagName))
+      }, targetId)
+      assert.equal(targetExists, true, `/blogs/codex-remote-guide: TOC target #${targetId} exists in article`)
+    }
     await lang.zh.click()
     await expect(tocNav).toHaveAccessibleName('目录')
     assert.equal(await tocList.getAttribute('lang'), null)
@@ -1848,6 +1854,40 @@ async function main() {
     }
     await assertNoNewMobileOverflow(touchPage, '/ (touch)')
     pass('mobile header controls provide at least 44px touch targets')
+    await touchPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+    const touchBlogChips = touchPage.locator('main button[aria-pressed]')
+    if (await touchBlogChips.count() > 0) {
+      const selectedTouchChip = touchPage.locator('main button[aria-pressed="true"]').first()
+      const selectedTouchChipBounds = await selectedTouchChip.boundingBox()
+      assert.ok(
+        selectedTouchChipBounds && selectedTouchChipBounds.height >= 44,
+        `mobile /blogs selected FilterChip: 44px touch target height ${JSON.stringify(selectedTouchChipBounds)}`,
+      )
+      const selectedTouchChipAfter = await selectedTouchChip.evaluate((el) => {
+        const after = getComputedStyle(el, '::after')
+        return {
+          bottom: after.bottom,
+          borderBottomWidth: after.borderBottomWidth,
+        }
+      })
+      assert.equal(
+        selectedTouchChipAfter.bottom,
+        '0px',
+        `mobile /blogs selected FilterChip ::after bottom should be 0px, got ${selectedTouchChipAfter.bottom}`,
+      )
+      assert.equal(
+        selectedTouchChipAfter.borderBottomWidth,
+        '2px',
+        `mobile /blogs selected FilterChip ::after border-bottom-width should be 2px, got ${selectedTouchChipAfter.borderBottomWidth}`,
+      )
+      await assertNoNewMobileOverflow(touchPage, '/blogs (touch)')
+      pass('mobile /blogs FilterChip active underline aligns flush to bottom baseline with 44px touch target')
+    } else {
+      await expect(touchBlogChips).toHaveCount(0)
+      await expect(touchPage.locator('main').getByText('1 post', { exact: true })).toBeVisible()
+      await assertNoNewMobileOverflow(touchPage, '/blogs (touch)')
+      pass('mobile /blogs hides redundant tag filters without horizontal overflow')
+    }
     await touchContext.close()
 
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })

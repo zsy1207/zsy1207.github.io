@@ -311,3 +311,75 @@ test("BlogPostRoute omits the table of contents when an article has fewer than t
     if (index !== -1) BLOG_POSTS.splice(index, 1)
   }
 })
+
+test("BlogPostRoute and extractBlogHeadings match TOC and rendered heading IDs for character references", () => {
+  const slug = "__test-character-references__"
+  const markdown = [
+    "# Character Reference Headings",
+    "",
+    "## A &amp; B",
+    "",
+    "Body 1",
+    "",
+    "### Setup &mdash; Part 1",
+    "",
+    "Body 2",
+    "",
+    "#### Notes &#39;Alpha&#39; &amp; &#x26; Beta",
+    "",
+    "Body 3",
+    "",
+    "##### C&lt;T&gt; &copy; 2026",
+    "",
+    "Body 4",
+  ].join("\n")
+
+  const expectedHeadings = [
+    { id: "a-b", text: "A & B", level: 2 as const },
+    { id: "setup-part-1", text: "Setup \u2014 Part 1", level: 3 as const },
+    { id: "notes-alpha-beta", text: "Notes 'Alpha' & & Beta", level: 4 as const },
+    { id: "c-t-2026", text: "C<T> \u00a9 2026", level: 2 as const },
+  ]
+
+  assert.deepEqual(extractBlogHeadings(markdown), expectedHeadings)
+
+  BLOG_POSTS.push({
+    id: slug,
+    slug,
+    title: { en: "Character Reference Headings", zh: "字符引用标题" },
+    date: "2026-04-19",
+    tags: ["experience"],
+    excerpt: { en: "Character reference test", zh: "字符引用测试" },
+    contentLanguage: "en",
+    markdown,
+  })
+
+  try {
+    const html = renderToStaticMarkup(
+      React.createElement(
+        LanguageProvider,
+        null,
+        React.createElement(BlogPostRoute, { params: { slug } }),
+      ),
+    )
+
+    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?>On this page<\/p>/)
+    for (const heading of expectedHeadings) {
+      assert.match(
+        html,
+        new RegExp(`<a\\b[^>]*href="#${escapeRegExp(heading.id)}"[^>]*>`),
+        `expected TOC link for #${heading.id}`,
+      )
+      const tag = `h${heading.level}`
+      assert.match(
+        html,
+        new RegExp(`<${tag}\\b[^>]*id="${escapeRegExp(heading.id)}"[^>]*class="[^"]*\\bscroll-mt-24\\b[^"]*"`),
+        `expected rendered <${tag} id="${heading.id}">`,
+      )
+    }
+    assert.doesNotMatch(html, /id="a-amp-b"|href="#a-amp-b"/)
+  } finally {
+    const index = BLOG_POSTS.findIndex((post) => post.slug === slug)
+    if (index !== -1) BLOG_POSTS.splice(index, 1)
+  }
+})

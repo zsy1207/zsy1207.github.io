@@ -1,7 +1,18 @@
+import ReactMarkdown from "react-markdown"
+import remarkGfm from "remark-gfm"
+
 export interface BlogHeading {
   id: string
   text: string
   level: 2 | 3 | 4
+}
+
+interface HastNode {
+  type?: string
+  tagName?: string
+  value?: string
+  properties?: Record<string, unknown>
+  children?: HastNode[]
 }
 
 export function slugifyHeading(text: string): string {
@@ -33,66 +44,73 @@ export function createHeadingSlugger() {
   }
 }
 
-function stripInlineMarkdown(raw: string): string {
-  return raw
-    .replace(/\s+#+\s*$/, "")
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/(\*\*|__|~~)(.*?)\1/g, "$2")
-    .replace(/(^|[^\w])\*([^*]+)\*(?=[^\w]|$)/g, "$1$2")
-    .replace(/(^|[^\w])_([^_]+)_(?=[^\w]|$)/g, "$1$2")
-    .replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g, "$1")
-    .trim()
+function mapHeadingTagLevel(tagName: string | undefined): 2 | 3 | 4 | null {
+  if (tagName === "h2" || tagName === "h5") return 2
+  if (tagName === "h3") return 3
+  if (tagName === "h4") return 4
+  return null
 }
 
-function mapHeadingLevel(hashes: number): 2 | 3 | 4 {
-  if (hashes === 2 || hashes === 5) return 2
-  if (hashes === 3) return 3
-  return 4
+function hasSrOnlyClass(className: unknown): boolean {
+  if (Array.isArray(className)) {
+    return className.some((item) => String(item).split(/\s+/).includes("sr-only"))
+  }
+  if (typeof className === "string") {
+    return className.split(/\s+/).includes("sr-only")
+  }
+  return false
+}
+
+function extractHastText(node: HastNode): string {
+  if ((node.type === "text" || node.type === "raw") && typeof node.value === "string") {
+    return node.value
+  }
+  if (Array.isArray(node.children)) {
+    return node.children.map(extractHastText).join("")
+  }
+  return ""
+}
+
+export function rehypeBlogHeadings(headings?: BlogHeading[]) {
+  return function transform(tree: HastNode) {
+    const slugger = createHeadingSlugger()
+
+    function walk(node: HastNode) {
+      if (node.type === "element") {
+        const level = mapHeadingTagLevel(node.tagName)
+        if (level !== null) {
+          const properties = node.properties ?? {}
+          const existingId = properties.id
+          const hasId = existingId !== undefined && existingId !== null && String(existingId) !== ""
+          if (!hasId && !hasSrOnlyClass(properties.className)) {
+            const text = extractHastText(node).trim()
+            if (text) {
+              const id = slugger(text)
+              node.properties = { ...properties, id }
+              headings?.push({ id, text, level })
+            }
+          }
+          return
+        }
+      }
+
+      if (Array.isArray(node.children)) {
+        for (const child of node.children) {
+          walk(child)
+        }
+      }
+    }
+
+    walk(tree)
+  }
 }
 
 export function extractBlogHeadings(markdown: string): BlogHeading[] {
-  const lines = markdown.replace(/\r\n/g, "\n").split("\n")
-  const slugger = createHeadingSlugger()
   const headings: BlogHeading[] = []
-
-  let fenceChar: "`" | "~" | null = null
-  let fenceLength = 0
-
-  for (const line of lines) {
-    if (fenceChar) {
-      const closeMatch = line.match(/^\s{0,3}(`{3,}|~{3,})\s*$/)
-      if (closeMatch && closeMatch[1][0] === fenceChar && closeMatch[1].length >= fenceLength) {
-        fenceChar = null
-        fenceLength = 0
-      }
-      continue
-    }
-
-    const openMatch = line.match(/^\s{0,3}(`{3,}|~{3,})(.*)$/)
-    if (openMatch) {
-      const marker = openMatch[1]
-      const info = openMatch[2]
-      if (marker[0] === "~" || !info.includes("`")) {
-        fenceChar = marker[0] as "`" | "~"
-        fenceLength = marker.length
-        continue
-      }
-    }
-
-    const headingMatch = line.match(/^\s{0,3}(#{2,5})\s+(.+?)\s*$/)
-    if (!headingMatch) continue
-
-    const text = stripInlineMarkdown(headingMatch[2])
-    if (!text) continue
-
-    headings.push({
-      id: slugger(text),
-      text,
-      level: mapHeadingLevel(headingMatch[1].length),
-    })
-  }
-
+  ReactMarkdown({
+    children: markdown,
+    remarkPlugins: [remarkGfm],
+    rehypePlugins: [[rehypeBlogHeadings, headings]],
+  })
   return headings
 }
