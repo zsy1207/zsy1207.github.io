@@ -114,7 +114,7 @@
     visibility: hidden;
   }
   html:lang(zh-CN) .lang-switch-thumb {
-    transform: translateX(41px);
+    transform: translateX(100%);
   }
   body {
     @apply bg-background text-foreground antialiased;

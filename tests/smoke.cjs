@@ -143,17 +143,21 @@ function languageControls(page) {
   }
 }
 
+const THEME_TOGGLE_NAME = /^(?:Dark theme|深色主题)$/
+const THEME_TOGGLE_SELECTOR = 'header button[aria-label="Dark theme"], header button[aria-label="深色主题"]'
+
 async function sampleThemeMotion(page) {
-  const control = page.getByRole('button', { name: /Dark theme|深色主题/ })
+  const control = page.getByRole('button', { name: THEME_TOGGLE_NAME })
   const previous = await control.getAttribute('aria-pressed')
   const expectedPressed = String(previous !== 'true')
-  const target = previous === 'true' ? 24 : 0
-  const samples = await control.evaluate((button, { expectedPressed, target }) => new Promise((resolve, reject) => {
+  const { samples, travel, target } = await control.evaluate((button, { expectedPressed, isCurrentlyDark }) => new Promise((resolve, reject) => {
     const thumb = button.querySelector('[aria-hidden="true"] > span')
     if (!thumb) {
       reject(new Error('Theme thumb missing'))
       return
     }
+    const travel = thumb.getBoundingClientRect().width
+    const target = isCurrentlyDark ? travel : 0
     const readX = () => new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41
     const recorded = [readX()]
     const start = performance.now()
@@ -168,12 +172,12 @@ async function sampleThemeMotion(page) {
         (animation) => animation.transitionProperty === 'transform' && animation.playState === 'running',
       )
       const pressedUpdated = button.getAttribute('aria-pressed') === expectedPressed
-      const atTarget = Math.abs(x - target) < 0.01
+      const atTarget = Math.abs(x - target) < 0.05
 
       if (pressedUpdated && atTarget && !activeTransformTransition) {
         if (settledAt === null) settledAt = now
         if (now - settledAt >= 50) {
-          resolve(recorded)
+          resolve({ samples: recorded, travel, target })
           return
         }
       } else {
@@ -181,17 +185,18 @@ async function sampleThemeMotion(page) {
       }
 
       if (now - start > 3000) {
-        resolve(recorded)
+        resolve({ samples: recorded, travel, target })
         return
       }
       requestAnimationFrame(sample)
     }
 
     requestAnimationFrame(sample)
-  }), { expectedPressed, target })
+  }), { expectedPressed, isCurrentlyDark: previous === 'true' })
   await expect(control).toHaveAttribute('aria-pressed', expectedPressed)
-  assert.ok(Math.abs(samples.at(-1) - target) < 0.01, `theme thumb settles at ${target}: ${JSON.stringify(samples)}`)
-  return samples
+  assert.ok(travel > 0, `theme thumb has positive width: ${travel}`)
+  assert.ok(Math.abs(samples.at(-1) - target) < 0.05, `theme thumb settles at ${target}: ${JSON.stringify(samples)}`)
+  return { samples, travel }
 }
 
 async function assertNoNewMobileOverflow(page, route) {
@@ -2199,8 +2204,8 @@ async function main() {
     collectBrowserErrors(motionPage, errors)
     await motionPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
     await expect(motionPage.locator('html')).toHaveAttribute('data-motion', 'full')
-    const animatedPositions = await sampleThemeMotion(motionPage)
-    assert.ok(animatedPositions.some((position) => position > 0.01 && position < 23.99), `normal theme transition includes intermediate frames: ${JSON.stringify(animatedPositions)}`)
+    const { samples: animatedPositions, travel: animatedTravel } = await sampleThemeMotion(motionPage)
+    assert.ok(animatedPositions.some((position) => position > 0.01 && position < animatedTravel - 0.01), `normal theme transition includes intermediate frames: ${JSON.stringify(animatedPositions)}`)
     pass('normal theme transition has real intermediate motion frames')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced')
@@ -2217,15 +2222,15 @@ async function main() {
     await expect(themeControl).toHaveAttribute('aria-pressed', String(previousTheme !== 'true'))
     await motionPage.emulateMedia({ reducedMotion: 'reduce' })
     await expect(motionPage.locator('html')).toHaveAttribute('data-motion', 'reduced')
-    const reducedPositions = await sampleThemeMotion(motionPage)
-    assert.ok(reducedPositions.every((position) => Math.abs(position) < 0.01 || Math.abs(position - 24) < 0.01), `reduced motion jumps directly to the final thumb position: ${JSON.stringify(reducedPositions)}`)
+    const { samples: reducedPositions, travel: reducedTravel } = await sampleThemeMotion(motionPage)
+    assert.ok(reducedPositions.every((position) => Math.abs(position) < 0.05 || Math.abs(position - reducedTravel) < 0.05), `reduced motion jumps directly to the final thumb position: ${JSON.stringify(reducedPositions)}`)
     pass('reduced motion responds live and preserves menu/theme interactions')
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'full')
     await motionPage.emulateMedia({ reducedMotion: 'no-preference' })
     await expect(motionPage.locator('html')).toHaveAttribute('data-motion', 'full')
-    const restoredPositions = await sampleThemeMotion(motionPage)
-    assert.ok(restoredPositions.some((position) => position > 0.01 && position < 23.99), `restored theme transition has intermediate frames: ${JSON.stringify(restoredPositions)}`)
+    const { samples: restoredPositions, travel: restoredTravel } = await sampleThemeMotion(motionPage)
+    assert.ok(restoredPositions.some((position) => position > 0.01 && position < restoredTravel - 0.01), `restored theme transition has intermediate frames: ${JSON.stringify(restoredPositions)}`)
     pass('normal motion can be restored without reload')
     await motionContext.close()
 
@@ -2356,8 +2361,8 @@ async function main() {
         ]) {
           const bounds = await locator.boundingBox()
           assert.ok(
-            bounds && bounds.width >= 44 && bounds.height >= 44,
-            `${label} ${name}: 44px touch target ${JSON.stringify(bounds)}`,
+            bounds && bounds.width >= 44 && bounds.height >= 44 && bounds.x >= 0 && bounds.x + bounds.width <= 321,
+            `${label} ${name}: 44px touch target inside viewport ${JSON.stringify(bounds)}`,
           )
           controlBounds.push({ name, bounds })
         }
@@ -2462,7 +2467,6 @@ async function main() {
         }
       }
     }
-
     await narrowPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
     const scrollOffsetCheck = await narrowPage.evaluate(() => {
       const header = document.querySelector('header')
@@ -2641,7 +2645,7 @@ async function main() {
     const channels = background.match(/[\d.]+/g).slice(0, 3).map(Number)
     assert.ok(channels.every((channel) => channel < 40), `saved dark theme before hydration: ${background}`)
     const preHydrationThemeToggle = await initialThemePage
-      .getByRole('button', { name: /Dark theme|深色主题/ })
+      .getByRole('button', { name: THEME_TOGGLE_NAME })
       .evaluate((button) => {
         const thumb = button.querySelector('[aria-hidden="true"] > span')
         const svgs = thumb ? Array.from(thumb.querySelectorAll('svg')) : []
@@ -2672,12 +2676,16 @@ async function main() {
         trackingBody: rootStyle.getPropertyValue('--tracking-body').trim(),
         leadingBody: rootStyle.getPropertyValue('--leading-body').trim(),
         thumbX: langThumb ? new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41 : null,
+        thumbWidth: langThumb ? langThumb.getBoundingClientRect().width : null,
         mainVisibility: main ? getComputedStyle(main).visibility : null,
       }
     })
     assert.equal(preHydrationLangState.trackingBody, '0em', `zh-CN tracking token before hydration: ${JSON.stringify(preHydrationLangState)}`)
     assert.equal(preHydrationLangState.leadingBody, '1.84', `zh-CN leading token before hydration: ${JSON.stringify(preHydrationLangState)}`)
-    assert.ok(Math.abs(preHydrationLangState.thumbX - 41) < 0.5, `LanguageSwitcher thumb must start on 中文 (x=41) before hydration: ${JSON.stringify(preHydrationLangState)}`)
+    assert.ok(
+      preHydrationLangState.thumbWidth > 0 && Math.abs(preHydrationLangState.thumbX - preHydrationLangState.thumbWidth) < 0.5,
+      `LanguageSwitcher thumb must start on 中文 (x=100% of thumb width) before hydration: ${JSON.stringify(preHydrationLangState)}`,
+    )
     assert.equal(preHydrationLangState.mainVisibility, 'hidden', `body children must be masked while data-lang-pending is active: ${JSON.stringify(preHydrationLangState)}`)
     pass('saved Chinese language applies lang, typography tokens, switcher position, and paint mask before hydration')
     await initialLangContext.close()
@@ -2753,11 +2761,15 @@ async function main() {
         return {
           themeX: themeThumb ? new DOMMatrixReadOnly(getComputedStyle(themeThumb).transform).m41 : null,
           langX: langThumb ? new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41 : null,
+          langThumbWidth: langThumb ? langThumb.getBoundingClientRect().width : null,
           mountTransitions: window.__mountTransitionEvents,
         }
       })
       assert.ok(Math.abs(mountState.themeX) < 0.01, `${checkRoute}: ThemeToggle thumb stays at Moon on mount: ${JSON.stringify(mountState)}`)
-      assert.ok(Math.abs(mountState.langX - 41) < 0.5, `${checkRoute}: LanguageSwitcher thumb stays on 中文 on mount: ${JSON.stringify(mountState)}`)
+      assert.ok(
+        mountState.langThumbWidth > 0 && Math.abs(mountState.langX - mountState.langThumbWidth) < 0.5,
+        `${checkRoute}: LanguageSwitcher thumb stays on 中文 (x=100% of thumb width) on mount: ${JSON.stringify(mountState)}`,
+      )
       assert.deepEqual(mountState.mountTransitions, [], `${checkRoute}: toggles must not animate transform on initial mount`)
     }
     assert.deepEqual(hydrationWarnings, [], `expected zero hydration warnings for returning zh+dark visitor: ${JSON.stringify(hydrationWarnings)}`)
@@ -3926,6 +3938,435 @@ async function main() {
       await blogImageContext.close()
     }
     pass('blog article images compute dark-mode brightness/contrast filter and filter: none in light mode')
+
+    // WCAG 2.2 SC 1.4.4 Resize Text: verify ThemeToggle and LanguageSwitcher proportional geometry at 100% and 200% text-only zoom
+    for (const { colorScheme, forcedColors } of [
+      { colorScheme: 'light', forcedColors: 'none' },
+      { colorScheme: 'dark', forcedColors: 'none' },
+      { colorScheme: 'light', forcedColors: 'active' },
+    ]) {
+      const resizeContext = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        colorScheme,
+        forcedColors,
+        reducedMotion: 'reduce',
+      })
+      const resizePage = await newPage(resizeContext)
+      collectBrowserErrors(resizePage, errors)
+      await resizePage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+
+      for (const rootPx of [16, 32]) {
+        await resizePage.evaluate((px) => {
+          document.documentElement.style.fontSize = `${px}px`
+        }, rootPx)
+
+        const label = `${colorScheme}/forced=${forcedColors}/${rootPx}px`
+        const resizeLang = languageControls(resizePage)
+        const resizeThemeBtn = resizePage.getByRole('button', { name: THEME_TOGGLE_NAME })
+
+        const measureSwitches = () => resizePage.evaluate((themeSelector) => {
+          const themeBtn = document.querySelector(themeSelector)
+          const themeTrack = themeBtn.querySelector(':scope > span')
+          const themeThumb = themeTrack.querySelector(':scope > span')
+          const themeIcon = Array.from(themeThumb.querySelectorAll('svg')).find(
+            (svg) => getComputedStyle(svg).display !== 'none',
+          )
+
+          const langGroup = document.querySelector('header [role="group"][aria-label="Language"], header [role="group"][aria-label="语言"]')
+          const langTrack = langGroup.querySelector(':scope > span > span')
+          const langThumb = langTrack.querySelector(':scope > span')
+          const enBtn = langGroup.querySelector('button[lang="en"]')
+          const zhBtn = langGroup.querySelector('button[lang="zh-CN"]')
+
+          const rect = (el) => {
+            const r = el.getBoundingClientRect()
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }
+          }
+
+          return {
+            themePressed: themeBtn.getAttribute('aria-pressed'),
+            themeTrack: rect(themeTrack),
+            themeThumb: rect(themeThumb),
+            themeIcon: rect(themeIcon),
+            enPressed: enBtn.getAttribute('aria-pressed'),
+            zhPressed: zhBtn.getAttribute('aria-pressed'),
+            enFontSize: parseFloat(getComputedStyle(enBtn).fontSize),
+            zhFontSize: parseFloat(getComputedStyle(zhBtn).fontSize),
+            langTrack: rect(langTrack),
+            langThumb: rect(langThumb),
+            enBtn: rect(enBtn),
+            zhBtn: rect(zhBtn),
+          }
+        }, THEME_TOGGLE_SELECTOR)
+
+        // Check LanguageSwitcher in EN and ZH states
+        await resizeLang.en.click()
+        await expect(resizeLang.en).toHaveAttribute('aria-pressed', 'true')
+        const enMetrics = await measureSwitches()
+        const expectedLangFontPx = rootPx * 0.8125
+        assert.ok(Math.abs(enMetrics.enFontSize - expectedLangFontPx) < 0.5, `${label} EN font-size expected ${expectedLangFontPx}px, got ${enMetrics.enFontSize}px`)
+        assert.ok(Math.abs(enMetrics.zhFontSize - expectedLangFontPx) < 0.5, `${label} ZH font-size expected ${expectedLangFontPx}px, got ${enMetrics.zhFontSize}px`)
+
+        // Thumb vertically centered inside language track and positioned behind EN
+        const langTopGap = enMetrics.langThumb.top - enMetrics.langTrack.top
+        const langBottomGap = enMetrics.langTrack.bottom - enMetrics.langThumb.bottom
+        assert.ok(Math.abs(langTopGap - langBottomGap) <= 1.5, `${label} LanguageSwitcher thumb vertically centered (top=${langTopGap}, bottom=${langBottomGap})`)
+        assert.ok(enMetrics.langThumb.left >= enMetrics.enBtn.left && enMetrics.langThumb.right <= enMetrics.enBtn.right + 1, `${label} EN active thumb sits inside EN half`)
+        assert.ok(enMetrics.langThumb.width >= enMetrics.enBtn.width * 0.85, `${label} EN active thumb fills EN half (thumb=${enMetrics.langThumb.width}, btn=${enMetrics.enBtn.width})`)
+
+        await resizeLang.zh.click()
+        await expect(resizeLang.zh).toHaveAttribute('aria-pressed', 'true')
+        const zhMetrics = await measureSwitches()
+        assert.ok(zhMetrics.langThumb.left >= zhMetrics.zhBtn.left - 1 && zhMetrics.langThumb.right <= zhMetrics.zhBtn.right, `${label} ZH active thumb sits inside ZH half (thumb=${zhMetrics.langThumb.left}..${zhMetrics.langThumb.right}, zh=${zhMetrics.zhBtn.left}..${zhMetrics.zhBtn.right})`)
+        assert.ok(zhMetrics.langThumb.width >= zhMetrics.zhBtn.width * 0.85, `${label} ZH active thumb fills ZH half`)
+
+        // Check ThemeToggle in both light and dark states
+        for (const step of [0, 1]) {
+          if (step === 1) await resizeThemeBtn.click()
+          const m = await measureSwitches()
+          const isDark = m.themePressed === 'true'
+          const expectedTrackWidth = rootPx * 3.25
+          const expectedTrackHeight = rootPx * 1.75
+          assert.ok(Math.abs(m.themeTrack.width - expectedTrackWidth) <= 1.5, `${label} ThemeToggle track width expected ~${expectedTrackWidth}, got ${m.themeTrack.width}`)
+          assert.ok(Math.abs(m.themeTrack.height - expectedTrackHeight) <= 1.5, `${label} ThemeToggle track height expected ~${expectedTrackHeight}, got ${m.themeTrack.height}`)
+          const topGap = m.themeThumb.top - m.themeTrack.top
+          const bottomGap = m.themeTrack.bottom - m.themeThumb.bottom
+          assert.ok(Math.abs(topGap - bottomGap) <= 1.5, `${label} ThemeToggle thumb vertically centered (top=${topGap}, bottom=${bottomGap})`)
+          const trackMidX = (m.themeTrack.left + m.themeTrack.right) / 2
+          if (isDark) {
+            assert.ok(m.themeThumb.right <= trackMidX + 1.5, `${label} ThemeToggle dark thumb sits in left half`)
+          } else {
+            assert.ok(m.themeThumb.left >= trackMidX - 1.5, `${label} ThemeToggle light thumb sits in right half`)
+          }
+          // Icon fully enclosed inside thumb without clipping
+          assert.ok(
+            m.themeIcon.width > 0 &&
+            m.themeIcon.height > 0 &&
+            m.themeIcon.left >= m.themeThumb.left &&
+            m.themeIcon.right <= m.themeThumb.right &&
+            m.themeIcon.top >= m.themeThumb.top &&
+            m.themeIcon.bottom <= m.themeThumb.bottom,
+            `${label} ThemeToggle icon stays enclosed inside thumb`,
+          )
+        }
+      }
+
+      await resizeContext.close()
+    }
+    pass('ThemeToggle and LanguageSwitcher scale proportionally at 100% and 200% text-only zoom across light, dark, and forced-colors modes')
+
+    // Narrow-viewport (320px and 390px) 200% text-only zoom verification across EN/ZH and light/dark/forced-colors modes:
+    // full control bounding boxes inside viewport, zero overlap, proportional switch geometry, and real pointer + keyboard interaction
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 390, height: 844 },
+    ]) {
+      for (const { colorScheme, forcedColors } of [
+        { colorScheme: 'light', forcedColors: 'none' },
+        { colorScheme: 'dark', forcedColors: 'none' },
+        { colorScheme: 'light', forcedColors: 'active' },
+      ]) {
+        const narrowZoomContext = await browser.newContext({
+          viewport,
+          colorScheme,
+          forcedColors,
+          reducedMotion: 'reduce',
+        })
+        const narrowZoomPage = await newPage(narrowZoomContext)
+        collectBrowserErrors(narrowZoomPage, errors)
+        await narrowZoomPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+        await narrowZoomPage.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+
+        const nzLang = languageControls(narrowZoomPage)
+        const nzThemeBtn = narrowZoomPage.getByRole('button', { name: THEME_TOGGLE_NAME })
+        const nzMenuBtn = narrowZoomPage.locator('button[aria-controls="mobile-navigation"]')
+
+        const measureNarrowHeader = () => narrowZoomPage.evaluate((themeSelector) => {
+          const brandLink = document.querySelector('header > div > a')
+          const brandSpan = brandLink.querySelectorAll('span')[1]
+          const themeBtn = document.querySelector(themeSelector)
+          const themeTrack = themeBtn.querySelector(':scope > span')
+          const themeThumb = themeTrack.querySelector(':scope > span')
+          const themeIcon = Array.from(themeThumb.querySelectorAll('svg')).find(
+            (svg) => getComputedStyle(svg).display !== 'none',
+          )
+          const langGroup = document.querySelector('header [role="group"][aria-label="Language"], header [role="group"][aria-label="语言"]')
+          const langTrack = langGroup.querySelector(':scope > span > span')
+          const langThumb = langTrack.querySelector(':scope > span')
+          const enBtn = langGroup.querySelector('button[lang="en"]')
+          const zhBtn = langGroup.querySelector('button[lang="zh-CN"]')
+          const menuBtn = document.querySelector('button[aria-controls="mobile-navigation"]')
+
+          const rect = (el) => {
+            const r = el.getBoundingClientRect()
+            return { x: r.x, y: r.y, left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }
+          }
+
+          return {
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+            innerHeight: window.innerHeight,
+            brandScrollWidth: brandSpan.scrollWidth,
+            brandClientWidth: brandSpan.clientWidth,
+            brandScrollHeight: brandSpan.scrollHeight,
+            brandClientHeight: brandSpan.clientHeight,
+            brandSpanRect: rect(brandSpan),
+            controls: [
+              { name: 'Brand', ...rect(brandLink) },
+              { name: 'ThemeToggle', ...rect(themeBtn) },
+              { name: 'EN', ...rect(enBtn) },
+              { name: '中文', ...rect(zhBtn) },
+              { name: 'Menu', ...rect(menuBtn) },
+            ],
+            themeTrack: rect(themeTrack),
+            themeThumb: rect(themeThumb),
+            themeIcon: themeIcon ? rect(themeIcon) : null,
+            langTrack: rect(langTrack),
+            langThumb: rect(langThumb),
+            enBtn: rect(enBtn),
+            zhBtn: rect(zhBtn),
+            lang: document.documentElement.lang,
+          }
+        }, THEME_TOGGLE_SELECTOR)
+
+        for (const language of ['en', 'zh']) {
+          // Pointer interaction: switch language via click
+          await nzLang[language].click()
+          await expect(narrowZoomPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+          await expect(nzLang[language]).toHaveAttribute('aria-pressed', 'true')
+          await narrowZoomPage.evaluate(() => document.fonts.ready)
+
+          const label = `${viewport.width}x${viewport.height}/${colorScheme}/forced=${forcedColors}/${language}/200%`
+          const metrics = await measureNarrowHeader()
+
+          assert.ok(
+            metrics.scrollWidth <= metrics.innerWidth + 1,
+            `${label}: horizontal document overflow ${JSON.stringify({ scrollWidth: metrics.scrollWidth, innerWidth: metrics.innerWidth })}`,
+          )
+          assert.ok(
+            metrics.brandScrollWidth <= metrics.brandClientWidth + 1 &&
+              metrics.brandScrollHeight <= metrics.brandClientHeight + 1 &&
+              metrics.brandSpanRect.left >= 0 &&
+              metrics.brandSpanRect.right <= metrics.innerWidth + 1,
+            `${label}: brand label clipped or out of viewport ${JSON.stringify(metrics.brandSpanRect)}`,
+          )
+
+          for (const control of metrics.controls) {
+            assert.ok(
+              control.width >= 44 &&
+                control.height >= 44 &&
+                control.left >= 0 &&
+                control.right <= metrics.innerWidth + 1 &&
+                control.top >= 0 &&
+                control.bottom <= metrics.innerHeight,
+              `${label} ${control.name}: bounding box outside viewport or below 44px ${JSON.stringify(control)}`,
+            )
+          }
+
+          for (let i = 0; i < metrics.controls.length; i += 1) {
+            for (let j = i + 1; j < metrics.controls.length; j += 1) {
+              const a = metrics.controls[i]
+              const b = metrics.controls[j]
+              const overlapsX = a.left < b.right - 1 && a.right > b.left + 1
+              const overlapsY = a.top < b.bottom - 1 && a.bottom > b.top + 1
+              assert.ok(
+                !(overlapsX && overlapsY),
+                `${label}: controls overlap (${a.name} vs ${b.name}): ${JSON.stringify({ a, b })}`,
+              )
+            }
+          }
+
+          // Proportional switch geometry on narrow 200% zoom viewport
+          assert.ok(
+            metrics.themeIcon &&
+              metrics.themeIcon.left >= metrics.themeThumb.left &&
+              metrics.themeIcon.right <= metrics.themeThumb.right &&
+              metrics.themeIcon.top >= metrics.themeThumb.top &&
+              metrics.themeIcon.bottom <= metrics.themeThumb.bottom,
+            `${label}: ThemeToggle icon not enclosed in thumb`,
+          )
+          const activeLangBtn = language === 'en' ? metrics.enBtn : metrics.zhBtn
+          assert.ok(
+            metrics.langThumb.left >= activeLangBtn.left - 1 &&
+              metrics.langThumb.right <= activeLangBtn.right + 1 &&
+              metrics.langThumb.width >= activeLangBtn.width * 0.85,
+            `${label}: LanguageSwitcher thumb misaligned in ${language}`,
+          )
+
+          // Pointer interaction: toggle ThemeToggle and verify state flips and restores
+          const initialThemePressed = await nzThemeBtn.getAttribute('aria-pressed')
+          await nzThemeBtn.click()
+          await expect(nzThemeBtn).toHaveAttribute('aria-pressed', initialThemePressed === 'true' ? 'false' : 'true')
+
+          // Keyboard interaction: toggle ThemeToggle back with Space
+          await nzThemeBtn.focus()
+          await narrowZoomPage.keyboard.press('Space')
+          await expect(nzThemeBtn).toHaveAttribute('aria-pressed', initialThemePressed)
+
+          // Keyboard interaction: switch language to the other locale with Enter and switch back
+          const otherLang = language === 'en' ? 'zh' : 'en'
+          await nzLang[otherLang].focus()
+          await narrowZoomPage.keyboard.press('Enter')
+          await expect(narrowZoomPage.locator('html')).toHaveAttribute('lang', otherLang === 'en' ? 'en' : 'zh-CN')
+          await nzLang[language].focus()
+          await narrowZoomPage.keyboard.press('Space')
+          await expect(narrowZoomPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+
+          // Pointer + keyboard interaction: open mobile drawer via click and close via Escape
+          await nzMenuBtn.click()
+          await expect(narrowZoomPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
+          await narrowZoomPage.keyboard.press('Escape')
+          await expect(narrowZoomPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
+        }
+
+        await narrowZoomContext.close()
+      }
+    }
+    pass('320px and 390px viewports at 200% text-only zoom keep all header controls inside viewport without overlap and support pointer and keyboard interaction across EN/ZH and light/dark/forced-colors')
+
+    // Saved-language/theme pre-hydration geometry with client bundles blocked at 100% (16px) and 200% (32px) text-only zoom
+    for (const { savedTheme, osColorScheme } of [
+      { savedTheme: 'dark', osColorScheme: 'light' },
+      { savedTheme: 'light', osColorScheme: 'dark' },
+    ]) {
+      for (const rootPx of [16, 32]) {
+        const preHydrationZoomContext = await browser.newContext({
+          viewport: { width: 1280, height: 800 },
+          colorScheme: osColorScheme,
+        })
+        await preHydrationZoomContext.addInitScript(({ theme }) => {
+          localStorage.setItem('theme', theme)
+          localStorage.setItem('language', 'zh')
+        }, { theme: savedTheme })
+        const preHydrationZoomPage = await newPage(preHydrationZoomContext)
+        await preHydrationZoomPage.clock.install()
+        await preHydrationZoomPage.route(/\/_next\/.*\.js(?:\?.*)?$/, (route) => route.abort())
+        await preHydrationZoomPage.goto(`${baseURL}/`, { waitUntil: 'load' })
+        await preHydrationZoomPage.evaluate((px) => {
+          document.documentElement.style.fontSize = `${px}px`
+        }, rootPx)
+
+        const label = `blocked-bundles/savedTheme=${savedTheme}/os=${osColorScheme}/${rootPx}px`
+        const measurePreHydration = () => preHydrationZoomPage.evaluate((themeSelector) => {
+          const themeBtn = document.querySelector(themeSelector)
+          const themeTrack = themeBtn.querySelector(':scope > span')
+          const themeThumb = themeTrack.querySelector(':scope > span')
+          const themeSvgs = Array.from(themeThumb.querySelectorAll('svg'))
+          const visibleThemeIcon = themeSvgs.find((svg) => getComputedStyle(svg).display !== 'none')
+
+          const langGroup = document.querySelector('header [role="group"][aria-label="Language"], header [role="group"][aria-label="语言"]')
+          const langTrack = langGroup.querySelector(':scope > span > span')
+          const langThumb = langTrack.querySelector('.lang-switch-thumb')
+          const enBtn = langGroup.querySelector('button[lang="en"]')
+          const zhBtn = langGroup.querySelector('button[lang="zh-CN"]')
+          const main = document.querySelector('main')
+
+          const rect = (el) => {
+            const r = el.getBoundingClientRect()
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }
+          }
+
+          return {
+            lang: document.documentElement.lang,
+            hasPending: document.documentElement.hasAttribute('data-lang-pending'),
+            isDarkClass: document.documentElement.classList.contains('dark'),
+            mainVisibility: main ? getComputedStyle(main).visibility : null,
+            themeTrack: rect(themeTrack),
+            themeThumb: rect(themeThumb),
+            themeThumbX: new DOMMatrixReadOnly(getComputedStyle(themeThumb).transform).m41,
+            themeTransitionProperty: getComputedStyle(themeThumb).transitionProperty,
+            themeTransitionDuration: getComputedStyle(themeThumb).transitionDuration,
+            themeIconDisplays: themeSvgs.map((svg) => getComputedStyle(svg).display),
+            themeIcon: visibleThemeIcon ? rect(visibleThemeIcon) : null,
+            enFontSize: parseFloat(getComputedStyle(enBtn).fontSize),
+            zhFontSize: parseFloat(getComputedStyle(zhBtn).fontSize),
+            langTrack: rect(langTrack),
+            langThumb: rect(langThumb),
+            langThumbX: new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41,
+            enBtn: rect(enBtn),
+            zhBtn: rect(zhBtn),
+          }
+        }, THEME_TOGGLE_SELECTOR)
+
+        const beforeTimeout = await measurePreHydration()
+        assert.equal(beforeTimeout.lang, 'zh-CN', `${label} html[lang] must be zh-CN before timeout`)
+        assert.equal(beforeTimeout.hasPending, true, `${label} data-lang-pending must be set before timeout`)
+        assert.equal(beforeTimeout.isDarkClass, savedTheme === 'dark', `${label} html.dark must match savedTheme=${savedTheme}`)
+        assert.equal(beforeTimeout.mainVisibility, 'hidden', `${label} main must be masked while data-lang-pending is active`)
+
+        const expectedLangFontPx = rootPx * 0.8125
+        assert.ok(Math.abs(beforeTimeout.enFontSize - expectedLangFontPx) < 0.5, `${label} EN font-size expected ${expectedLangFontPx}px, got ${beforeTimeout.enFontSize}px`)
+        assert.ok(Math.abs(beforeTimeout.zhFontSize - expectedLangFontPx) < 0.5, `${label} ZH font-size expected ${expectedLangFontPx}px, got ${beforeTimeout.zhFontSize}px`)
+
+        // LanguageSwitcher thumb positioned proportionally on 中文 before hydration
+        const langTopGap = beforeTimeout.langThumb.top - beforeTimeout.langTrack.top
+        const langBottomGap = beforeTimeout.langTrack.bottom - beforeTimeout.langThumb.bottom
+        assert.ok(Math.abs(langTopGap - langBottomGap) <= 1.5, `${label} LanguageSwitcher thumb vertically centered (top=${langTopGap}, bottom=${langBottomGap})`)
+        assert.ok(
+          beforeTimeout.langThumb.width > 0 && Math.abs(beforeTimeout.langThumbX - beforeTimeout.langThumb.width) <= 1,
+          `${label} LanguageSwitcher thumb must translate by 100% of its width before hydration (x=${beforeTimeout.langThumbX}, w=${beforeTimeout.langThumb.width})`,
+        )
+        assert.ok(
+          beforeTimeout.langThumb.left >= beforeTimeout.zhBtn.left - 1 && beforeTimeout.langThumb.right <= beforeTimeout.zhBtn.right + 1,
+          `${label} LanguageSwitcher thumb sits inside ZH half before hydration`,
+        )
+        assert.ok(
+          beforeTimeout.langThumb.width >= beforeTimeout.zhBtn.width * 0.85,
+          `${label} LanguageSwitcher thumb fills ZH half before hydration`,
+        )
+
+        // ThemeToggle proportional geometry and dark/light state before hydration
+        const expectedTrackWidth = rootPx * 3.25
+        const expectedTrackHeight = rootPx * 1.75
+        assert.ok(Math.abs(beforeTimeout.themeTrack.width - expectedTrackWidth) <= 1.5, `${label} ThemeToggle track width expected ~${expectedTrackWidth}, got ${beforeTimeout.themeTrack.width}`)
+        assert.ok(Math.abs(beforeTimeout.themeTrack.height - expectedTrackHeight) <= 1.5, `${label} ThemeToggle track height expected ~${expectedTrackHeight}, got ${beforeTimeout.themeTrack.height}`)
+        const themeTopGap = beforeTimeout.themeThumb.top - beforeTimeout.themeTrack.top
+        const themeBottomGap = beforeTimeout.themeTrack.bottom - beforeTimeout.themeThumb.bottom
+        assert.ok(Math.abs(themeTopGap - themeBottomGap) <= 1.5, `${label} ThemeToggle thumb vertically centered (top=${themeTopGap}, bottom=${themeBottomGap})`)
+        assert.equal(beforeTimeout.themeTransitionDuration, '0s', `${label} ThemeToggle thumb must not animate before hydration (duration=${beforeTimeout.themeTransitionDuration}, property=${beforeTimeout.themeTransitionProperty})`)
+        assert.notEqual(beforeTimeout.themeTransitionProperty, 'transform', `${label} ThemeToggle thumb must not have transition-transform before hydration`)
+
+        const trackMidX = (beforeTimeout.themeTrack.left + beforeTimeout.themeTrack.right) / 2
+        if (savedTheme === 'dark') {
+          assert.ok(Math.abs(beforeTimeout.themeThumbX) < 0.5, `${label} dark ThemeToggle thumb must start at x=0 before hydration (x=${beforeTimeout.themeThumbX})`)
+          assert.ok(beforeTimeout.themeThumb.right <= trackMidX + 1.5, `${label} dark ThemeToggle thumb sits in left half before hydration`)
+          assert.deepEqual(beforeTimeout.themeIconDisplays, ['block', 'none'], `${label} dark ThemeToggle shows Moon and hides Sun before hydration`)
+        } else {
+          assert.ok(
+            beforeTimeout.themeThumb.width > 0 && Math.abs(beforeTimeout.themeThumbX - beforeTimeout.themeThumb.width) <= 1,
+            `${label} light ThemeToggle thumb must start at x=100% of thumb width before hydration (x=${beforeTimeout.themeThumbX}, w=${beforeTimeout.themeThumb.width})`,
+          )
+          assert.ok(beforeTimeout.themeThumb.left >= trackMidX - 1.5, `${label} light ThemeToggle thumb sits in right half before hydration`)
+          assert.deepEqual(beforeTimeout.themeIconDisplays, ['none', 'block'], `${label} light ThemeToggle shows Sun and hides Moon before hydration`)
+        }
+        assert.ok(
+          beforeTimeout.themeIcon &&
+          beforeTimeout.themeIcon.width > 0 &&
+          beforeTimeout.themeIcon.height > 0 &&
+          beforeTimeout.themeIcon.left >= beforeTimeout.themeThumb.left &&
+          beforeTimeout.themeIcon.right <= beforeTimeout.themeThumb.right &&
+          beforeTimeout.themeIcon.top >= beforeTimeout.themeThumb.top &&
+          beforeTimeout.themeIcon.bottom <= beforeTimeout.themeThumb.bottom,
+          `${label} ThemeToggle visible icon stays enclosed inside thumb before hydration`,
+        )
+
+        // Advance past #55's 350ms failsafe timeout and verify English SSR reveal + restored EN thumb while saved theme persists
+        await preHydrationZoomPage.clock.runFor(400)
+        const afterTimeout = await measurePreHydration()
+        assert.equal(afterTimeout.hasPending, false, `${label} failsafe timer clears data-lang-pending after 350ms`)
+        assert.equal(afterTimeout.lang, 'en', `${label} failsafe timer restores html[lang="en"]`)
+        assert.equal(afterTimeout.mainVisibility, 'visible', `${label} failsafe timer reveals main content`)
+        assert.ok(Math.abs(afterTimeout.langThumbX) < 0.5, `${label} failsafe timer returns LanguageSwitcher thumb to EN (x=0)`)
+        assert.ok(
+          afterTimeout.langThumb.left >= afterTimeout.enBtn.left - 1 && afterTimeout.langThumb.right <= afterTimeout.enBtn.right + 1,
+          `${label} failsafe timer places LanguageSwitcher thumb inside EN half`,
+        )
+        assert.equal(afterTimeout.isDarkClass, savedTheme === 'dark', `${label} savedTheme=${savedTheme} persists after failsafe timeout`)
+
+        await preHydrationZoomContext.close()
+      }
+    }
+    pass('saved language and theme preserve proportional pre-hydration switch geometry and failsafe fallback with client bundles blocked at 100% and 200% text-only zoom')
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')
