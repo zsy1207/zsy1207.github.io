@@ -139,34 +139,37 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
   return (
     <div className="my-5 max-w-full overflow-hidden rounded-xl border border-border/85 bg-card/85 shadow-[0_2px_10px_-6px_hsl(var(--foreground)/0.08)] dark:bg-card/95">
       <div className="flex items-center justify-between gap-3 border-b border-border/75 bg-secondary/80 px-4 py-2 text-xs text-muted-foreground dark:bg-secondary/55">
-        <span className="select-none truncate font-mono tracking-normal">{label}</span>
-        <button
-          type="button"
-          lang={toBcp47LanguageTag(uiLanguage)}
-          onClick={handleCopy}
-          aria-label={copyActionLabel}
-          className={cn(
-            "focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors duration-150",
-            copyStatus === "error"
-              ? "text-destructive-ink hover:text-destructive-ink"
-              : "text-muted-foreground hover:text-foreground",
+        <span className="min-w-0 select-none truncate font-mono tracking-normal">{label}</span>
+        <div className="flex shrink-0 items-center gap-2">
+          {copyStatus !== "idle" && (
+            <span
+              aria-hidden="true"
+              lang={toBcp47LanguageTag(uiLanguage)}
+              data-copy-feedback={copyStatus}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 text-xs font-medium",
+                copyStatus === "error" ? "text-destructive-ink" : "text-muted-foreground",
+              )}
+            >
+              {copyStatus === "copied" ? (
+                <Check className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="h-3.5 w-3.5 text-destructive-ink" aria-hidden="true" />
+              )}
+              <span>{copyStatus === "copied" ? copiedLabel : copyErrorLabel}</span>
+            </span>
           )}
-        >
-          {copyStatus === "copied" ? (
-            <Check className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
-          ) : copyStatus === "error" ? (
-            <AlertCircle className="h-3.5 w-3.5 text-destructive-ink" aria-hidden="true" />
-          ) : (
+          <button
+            type="button"
+            lang={toBcp47LanguageTag(uiLanguage)}
+            onClick={handleCopy}
+            aria-label={copyActionLabel}
+            className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground"
+          >
             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-          <span>
-            {copyStatus === "copied"
-              ? copiedLabel
-              : copyStatus === "error"
-                ? copyErrorLabel
-                : copyLabel}
-          </span>
-        </button>
+            <span>{copyLabel}</span>
+          </button>
+        </div>
       </div>
       <span id={labelId} lang={toBcp47LanguageTag(uiLanguage)} hidden>
         {codeBlockLabel}
@@ -184,7 +187,7 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
         tabIndex={0}
         role="group"
         aria-labelledby={labelId}
-        className="focus-ring max-w-full overflow-x-auto overscroll-x-contain whitespace-pre px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground/[0.92] [overflow-wrap:normal]"
+        className="focus-ring focus-ring-inset max-w-full overflow-x-auto overscroll-x-contain whitespace-pre rounded-b-[11px] px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground/[0.92] [overflow-wrap:normal]"
       >
         <code className={cn("font-mono", language && `language-${language}`)}>{code}</code>
       </pre>

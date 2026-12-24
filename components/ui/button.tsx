@@ -8,7 +8,7 @@ import { useAnimation } from "@/context/animation-context"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "focus-ring inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-[background-color,border-color,box-shadow,color] disabled:pointer-events-none disabled:opacity-50 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
+  "focus-ring inline-flex items-center justify-center whitespace-nowrap text-sm font-medium disabled:pointer-events-none disabled:opacity-50 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
   {
     variants: {
       variant: {
@@ -25,14 +25,21 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-10 px-4 py-2",
-        sm: "h-9 rounded-md px-3",
-        lg: "h-11 rounded-md px-8",
+        sm: "h-9 px-3",
+        compact: "h-9 px-3.5",
+        compactWide: "h-9 px-4",
+        lg: "h-11 px-8",
         icon: "h-10 w-10",
+      },
+      radius: {
+        md: "rounded-md",
+        lg: "rounded-lg",
       },
     },
     defaultVariants: {
       variant: "default",
       size: "default",
+      radius: "md",
     },
   }
 )
@@ -44,15 +51,17 @@ export interface ButtonProps
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, radius, asChild = false, ...props }, ref) => {
     const { enabled } = useAnimation()
     const Comp = asChild ? Slot : "button"
 
     return (
       <Comp
         className={cn(
-          buttonVariants({ variant, size, className }),
-          enabled ? "duration-150 ease-out motion-reduce:transition-none" : "transition-none",
+          buttonVariants({ variant, size, radius, className }),
+          enabled
+            ? "transition-[background-color,border-color,box-shadow,color] duration-150 ease-out motion-reduce:transition-none"
+            : "transition-none",
         )}
         ref={ref}
         {...props}

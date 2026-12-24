@@ -20,6 +20,7 @@
     --accent: 214 20% 94.5%;
     --accent-foreground: 220 22% 11%;
     --accent-ink: 213 52% 33%;
+    --link-underline: 213 46% 50%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 98%;
     --destructive-ink: 0 72% 42%;
@@ -48,6 +49,7 @@
     --accent: 222 16% 16%;
     --accent-foreground: 213 20% 94.5%;
     --accent-ink: 211 66% 70%;
+    --link-underline: 211 56% 50%;
     --destructive: 0 62.8% 36%;
     --destructive-foreground: 0 0% 98%;
     --destructive-ink: 0 84% 72%;
@@ -108,19 +110,23 @@
     outline: 2px solid hsl(var(--ring));
     outline-offset: 3px;
   }
+  .focus-ring-inset:focus-visible {
+    outline-offset: -2px;
+  }
   /* One horizontal measure for the header and every page. */
   .site-container { @apply mx-auto w-full max-w-4xl px-5 sm:px-6 lg:px-8; }
   .section-label { @apply text-sm font-medium text-muted-foreground; }
   .interactive-link {
     text-decoration-line: underline;
     text-decoration-thickness: 1px;
-    text-decoration-color: hsl(var(--accent-ink) / 0.35);
+    text-decoration-color: hsl(var(--link-underline));
     text-underline-offset: 0.25em;
     transition: color var(--motion-fast) ease-out, text-decoration-color var(--motion-fast) ease-out;
   }
-  .interactive-link:hover {
+  .interactive-link:hover,
+  .interactive-link:focus-visible {
     color: hsl(var(--accent-ink));
-    text-decoration-color: hsl(var(--accent-ink) / 0.85);
+    text-decoration-color: hsl(var(--accent-ink));
   }
   .skip-link {
     @apply fixed left-4 top-3 z-[60] -translate-y-24 rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground;

@@ -4,6 +4,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const { expect: baseExpect } = require('playwright/test')
+const { blendOver, computeCompositedContrast, contrastRatio, parseRgba } = require('./contrast.cjs')
 
 // Network idle does not imply React has restored preferences or committed input updates.
 const expect = baseExpect.configure({ timeout: 15000 })
@@ -1384,6 +1385,18 @@ async function main() {
     await assertNoCjkSystemFontRendering(errors)
     await assertPartialCjkSystemFontRendering(errors)
 
+    async function assertCopyButtonLabelInName(button, expectedVisibleText, context) {
+      await expect(button).toHaveText(expectedVisibleText)
+      const ariaLabel = await button.getAttribute('aria-label')
+      assert.ok(ariaLabel, `${context}: copy button must have an aria-label`)
+      const visible = (await button.innerText()).trim().replace(/\s+/g, ' ').toLowerCase()
+      const accessibleName = ariaLabel.trim().replace(/\s+/g, ' ').toLowerCase()
+      assert.ok(
+        accessibleName.startsWith(visible),
+        `${context}: aria-label "${ariaLabel}" must start with visible text "${visible}" (WCAG 2.5.3 Label in Name)`,
+      )
+    }
+
     const codeCopyContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
     await codeCopyContext.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', {
@@ -1399,20 +1412,50 @@ async function main() {
     const codeBlock = codeCopyPage.locator('main div:has(> pre)').first()
     const codeCopyButton = codeBlock.locator('button[aria-label^="Copy "]')
     const statusRegion = codeBlock.locator('[role="status"]')
+    const copyFeedback = codeBlock.locator('[data-copy-feedback]')
     await expect(statusRegion).toHaveCount(1)
     await expect(statusRegion).toHaveAttribute('aria-live', 'polite')
     await expect(statusRegion).toHaveAttribute('aria-atomic', 'true')
     await expect(statusRegion).toHaveText('')
+    await expect(copyFeedback).toHaveCount(0)
     const copyActionLabel = await codeCopyButton.getAttribute('aria-label')
     assert.ok(copyActionLabel, 'code block copy button has an aria-label')
+    await assertCopyButtonLabelInName(codeCopyButton, 'Copy', 'en idle')
     await codeCopyButton.click()
     await expect(statusRegion).toHaveText('Code copied to clipboard')
     await expect(codeCopyButton).toBeFocused()
     await expect(codeCopyButton).toHaveAttribute('aria-label', copyActionLabel)
-    await expect(codeCopyButton).toContainText('Copied')
+    await assertCopyButtonLabelInName(codeCopyButton, 'Copy', 'en copied')
+    await expect(copyFeedback).toHaveAttribute('aria-hidden', 'true')
+    await expect(copyFeedback).toHaveAttribute('data-copy-feedback', 'copied')
+    await expect(copyFeedback).toHaveText('Copied')
     await expect(statusRegion).toHaveText('')
-    await expect(codeCopyButton).toContainText('Copy')
-    pass('code block copy announces status, keeps focus and aria-label stable, and resets')
+    await expect(copyFeedback).toHaveCount(0)
+    await assertCopyButtonLabelInName(codeCopyButton, 'Copy', 'en reset')
+
+    await languageControls(codeCopyPage).zh.click()
+    const zhCodeCopyButton = codeBlock.locator('button[aria-label^="复制 "]')
+    const zhCopyActionLabel = await zhCodeCopyButton.getAttribute('aria-label')
+    assert.ok(zhCopyActionLabel, 'Chinese code block copy button has an aria-label')
+    await assertCopyButtonLabelInName(zhCodeCopyButton, '复制', 'zh idle')
+    await zhCodeCopyButton.click()
+    await expect(statusRegion).toHaveText('代码已复制到剪贴板')
+    await expect(zhCodeCopyButton).toBeFocused()
+    await expect(zhCodeCopyButton).toHaveAttribute('aria-label', zhCopyActionLabel)
+    await assertCopyButtonLabelInName(zhCodeCopyButton, '复制', 'zh copied')
+    await expect(copyFeedback).toHaveAttribute('aria-hidden', 'true')
+    await expect(copyFeedback).toHaveAttribute('data-copy-feedback', 'copied')
+    await expect(copyFeedback).toHaveText('已复制')
+    await expect(statusRegion).toHaveText('')
+    await expect(copyFeedback).toHaveCount(0)
+    await assertCopyButtonLabelInName(zhCodeCopyButton, '复制', 'zh reset')
+
+    await languageControls(codeCopyPage).en.click()
+    await codeCopyPage.setViewportSize({ width: 390, height: 844 })
+    await codeCopyButton.click()
+    await expect(copyFeedback).toHaveText('Copied')
+    await assertNoNewMobileOverflow(codeCopyPage, '/blogs/codex-remote-guide (copy feedback visible)')
+    pass('code block copy announces status, keeps focus/label/aria-label stable in EN and ZH, renders adjacent feedback, and avoids mobile overflow')
     await codeCopyContext.close()
 
     for (const colorScheme of ['light', 'dark']) {
@@ -1433,6 +1476,7 @@ async function main() {
       const failCodeBlock = codeCopyFailPage.locator('main div:has(> pre)').first()
       const failCopyButton = failCodeBlock.locator('button[aria-label^="Copy "]')
       const failStatusRegion = failCodeBlock.locator('[role="status"]')
+      const failFeedback = failCodeBlock.locator('[data-copy-feedback="error"]')
       await expect(failStatusRegion).toHaveAttribute('lang', 'en')
       const failActionLabel = await failCopyButton.getAttribute('aria-label')
       assert.ok(failActionLabel, `${colorScheme}: failing code block copy button has an aria-label`)
@@ -1440,10 +1484,259 @@ async function main() {
       await expect(failStatusRegion).toHaveText('Failed to copy code to clipboard')
       await expect(failCopyButton).toBeFocused()
       await expect(failCopyButton).toHaveAttribute('aria-label', failActionLabel)
-      await expect(failCopyButton).toContainText('Copy failed')
-      await expect(failCopyButton).toHaveClass(/text-destructive-ink/)
-      await failCopyButton.evaluate((btn) => Promise.allSettled(btn.getAnimations().map((animation) => animation.finished)))
-      const contrastInfo = await failCopyButton.locator('span').evaluate((el) => {
+      await assertCopyButtonLabelInName(failCopyButton, 'Copy', `${colorScheme} en error`)
+      await expect(failFeedback).toHaveAttribute('aria-hidden', 'true')
+      await expect(failFeedback).toHaveText('Copy failed')
+      await expect(failFeedback).toHaveClass(/text-destructive-ink/)
+      await failFeedback.evaluate((el) => Promise.allSettled(el.getAnimations().map((animation) => animation.finished)))
+      const colorSample = await failFeedback.locator('span').evaluate((el) => {
+        const bgColors = []
+        for (let cur = el; cur; cur = cur.parentElement) {
+          bgColors.push(getComputedStyle(cur).backgroundColor)
+        }
+        bgColors.reverse()
+        return {
+          fgColor: getComputedStyle(el).color,
+          bgColors,
+        }
+      })
+      const contrastInfo = computeCompositedContrast(colorSample.fgColor, colorSample.bgColors)
+      assert.ok(
+        contrastInfo.ratio >= 4.5,
+        `${colorScheme}: Copy failed text contrast ${contrastInfo.ratio}:1 must be >= 4.5:1 (${JSON.stringify(contrastInfo)})`,
+      )
+      await expect(failStatusRegion).toHaveText('')
+      await expect(failFeedback).toHaveCount(0)
+      await assertCopyButtonLabelInName(failCopyButton, 'Copy', `${colorScheme} en error reset`)
+
+      await languageControls(codeCopyFailPage).zh.click()
+      const zhFailCopyButton = failCodeBlock.locator('button[aria-label^="复制 "]')
+      const zhFailActionLabel = await zhFailCopyButton.getAttribute('aria-label')
+      assert.ok(zhFailActionLabel, `${colorScheme}: failing Chinese code block copy button has an aria-label`)
+      await zhFailCopyButton.click()
+      await expect(failStatusRegion).toHaveText('复制代码失败')
+      await expect(zhFailCopyButton).toBeFocused()
+      await expect(zhFailCopyButton).toHaveAttribute('aria-label', zhFailActionLabel)
+      await assertCopyButtonLabelInName(zhFailCopyButton, '复制', `${colorScheme} zh error`)
+      await expect(failFeedback).toHaveAttribute('aria-hidden', 'true')
+      await expect(failFeedback).toHaveText('复制失败')
+      await expect(failStatusRegion).toHaveText('')
+      await expect(failFeedback).toHaveCount(0)
+      await codeCopyFailContext.close()
+    }
+    pass('code block copy failure announces error status, keeps button label stable in EN and ZH, meets 4.5:1 contrast in light and dark modes, and preserves focus')
+
+    const codeCopyRaceContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+    await codeCopyRaceContext.addInitScript(() => {
+      const pending = []
+      window.__copyAttempts = pending
+      window.__execCommandCalls = 0
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: () => new Promise((resolve, reject) => {
+            pending.push({ resolve, reject })
+          }),
+        },
+      })
+      document.execCommand = () => {
+        window.__execCommandCalls += 1
+        return false
+      }
+    })
+    const codeCopyRacePage = await newPage(codeCopyRaceContext)
+    collectBrowserErrors(codeCopyRacePage, errors)
+    await codeCopyRacePage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+    const raceCodeBlock = codeCopyRacePage.locator('main div:has(> pre)').first()
+    const raceCopyButton = raceCodeBlock.locator('button[aria-label^="Copy "]')
+    const raceStatusRegion = raceCodeBlock.locator('[role="status"]')
+    const raceFeedback = raceCodeBlock.locator('[data-copy-feedback]')
+
+    // Second click succeeds first, then older first click fails: latest success must not be overwritten.
+    await raceCopyButton.click()
+    await raceCopyButton.click()
+    await codeCopyRacePage.waitForFunction(() => window.__copyAttempts.length === 2)
+
+    await codeCopyRacePage.evaluate(() => {
+      window.__copyAttempts[1].resolve()
+    })
+    await expect(raceStatusRegion).toHaveText('Code copied to clipboard')
+    await expect(raceFeedback).toHaveText('Copied')
+    await expect(raceCopyButton).toHaveText('Copy')
+
+    await codeCopyRacePage.evaluate(() => {
+      window.__copyAttempts[0].reject(new DOMException('Stale clipboard failure', 'NotAllowedError'))
+    })
+    await codeCopyRacePage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    await expect(raceStatusRegion).toHaveText('Code copied to clipboard')
+    await expect(raceFeedback).toHaveText('Copied')
+    await expect(raceCopyButton).toHaveText('Copy')
+    assert.equal(
+      await codeCopyRacePage.evaluate(() => window.__execCommandCalls),
+      0,
+      'stale rejected copy attempt does not fall back to document.execCommand',
+    )
+    await expect(raceStatusRegion).toHaveText('')
+    await expect(raceFeedback).toHaveCount(0)
+    await expect(raceCopyButton).toHaveText('Copy')
+
+    // Reverse order: second click fails first, then older first click succeeds: latest failure must not be overwritten.
+    await raceCopyButton.click()
+    await raceCopyButton.click()
+    await codeCopyRacePage.waitForFunction(() => window.__copyAttempts.length === 4)
+
+    await codeCopyRacePage.evaluate(() => {
+      window.__copyAttempts[3].reject(new DOMException('Latest clipboard failure', 'NotAllowedError'))
+    })
+    await expect(raceStatusRegion).toHaveText('Failed to copy code to clipboard')
+    await expect(raceFeedback).toHaveText('Copy failed')
+    await expect(raceCopyButton).toHaveText('Copy')
+
+    await codeCopyRacePage.evaluate(() => {
+      window.__copyAttempts[2].resolve()
+    })
+    await codeCopyRacePage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    await expect(raceStatusRegion).toHaveText('Failed to copy code to clipboard')
+    await expect(raceFeedback).toHaveText('Copy failed')
+    await expect(raceCopyButton).toHaveText('Copy')
+    await expect(raceStatusRegion).toHaveText('')
+    await expect(raceFeedback).toHaveCount(0)
+    await expect(raceCopyButton).toHaveText('Copy')
+
+    pass('code block copy ignores stale out-of-order completions for live status, visible feedback, and reset timer')
+    await codeCopyRaceContext.close()
+
+    async function assertKeyboardFocusOutline(targetPage, locator, label) {
+      await targetPage.keyboard.press('Tab')
+      await locator.focus()
+      const style = await locator.evaluate((element) => {
+        const computed = getComputedStyle(element)
+        return {
+          focusVisible: element.matches(':focus-visible'),
+          outlineStyle: computed.outlineStyle,
+          outlineWidth: computed.outlineWidth,
+          outlineOffset: computed.outlineOffset,
+          outlineColor: computed.outlineColor,
+        }
+      })
+      assert.equal(style.focusVisible, true, `${label}: matches :focus-visible on keyboard focus`)
+      assert.equal(style.outlineStyle, 'solid', `${label}: solid focus outline`)
+      assert.equal(style.outlineWidth, '2px', `${label}: 2px focus outline`)
+      assert.equal(style.outlineOffset, '3px', `${label}: 3px outline offset`)
+      return style
+    }
+
+    async function assertCodeBlockFocusOutline(targetPage, label) {
+      await targetPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      const pre = targetPage.locator('main pre[tabindex="0"]').first()
+      await pre.scrollIntoViewIfNeeded()
+      const copyButton = pre.locator('xpath=..').locator('button').first()
+      await copyButton.focus()
+      await targetPage.keyboard.press('Tab')
+
+      const metrics = await pre.evaluate((element) => {
+        const wrapper = element.parentElement
+        const header = wrapper ? wrapper.firstElementChild : null
+        const computed = getComputedStyle(element)
+        const wrapperComputed = wrapper ? getComputedStyle(wrapper) : null
+        const preRect = element.getBoundingClientRect()
+        const wrapperRect = wrapper ? wrapper.getBoundingClientRect() : null
+        const headerRect = header ? header.getBoundingClientRect() : null
+        const outlineWidth = parseFloat(computed.outlineWidth) || 0
+        const outlineOffset = parseFloat(computed.outlineOffset) || 0
+        const outerExpand = outlineOffset + outlineWidth
+        const borderTop = wrapperComputed ? parseFloat(wrapperComputed.borderTopWidth) || 0 : 0
+        const borderRight = wrapperComputed ? parseFloat(wrapperComputed.borderRightWidth) || 0 : 0
+        const borderBottom = wrapperComputed ? parseFloat(wrapperComputed.borderBottomWidth) || 0 : 0
+        const borderLeft = wrapperComputed ? parseFloat(wrapperComputed.borderLeftWidth) || 0 : 0
+        return {
+          isActive: document.activeElement === element,
+          focusVisible: element.matches(':focus-visible'),
+          outlineStyle: computed.outlineStyle,
+          outlineWidth: computed.outlineWidth,
+          outlineOffset: computed.outlineOffset,
+          outlineBox: {
+            top: preRect.top - outerExpand,
+            right: preRect.right + outerExpand,
+            bottom: preRect.bottom + outerExpand,
+            left: preRect.left - outerExpand,
+          },
+          clipBox: wrapperRect
+            ? {
+                top: wrapperRect.top + borderTop,
+                right: wrapperRect.right - borderRight,
+                bottom: wrapperRect.bottom - borderBottom,
+                left: wrapperRect.left + borderLeft,
+              }
+            : null,
+          headerBottom: headerRect ? headerRect.bottom : null,
+        }
+      })
+
+      assert.equal(metrics.isActive, true, `${label}: Tab from copy button focuses code block pre`)
+      assert.equal(metrics.focusVisible, true, `${label}: matches :focus-visible on keyboard Tab`)
+      assert.equal(metrics.outlineStyle, 'solid', `${label}: solid focus outline`)
+      assert.equal(metrics.outlineWidth, '2px', `${label}: 2px focus outline`)
+      assert.equal(metrics.outlineOffset, '-2px', `${label}: -2px inset outline offset`)
+      assert.ok(metrics.clipBox, `${label}: parent wrapper clip box exists`)
+      assert.ok(metrics.headerBottom !== null, `${label}: header bar exists`)
+      const tolerance = 0.5
+      assert.ok(
+        metrics.outlineBox.top >= metrics.clipBox.top - tolerance,
+        `${label}: top outline edge (${metrics.outlineBox.top}) stays inside wrapper clip top (${metrics.clipBox.top})`,
+      )
+      assert.ok(
+        metrics.outlineBox.right <= metrics.clipBox.right + tolerance,
+        `${label}: right outline edge (${metrics.outlineBox.right}) stays inside wrapper clip right (${metrics.clipBox.right})`,
+      )
+      assert.ok(
+        metrics.outlineBox.bottom <= metrics.clipBox.bottom + tolerance,
+        `${label}: bottom outline edge (${metrics.outlineBox.bottom}) stays inside wrapper clip bottom (${metrics.clipBox.bottom})`,
+      )
+      assert.ok(
+        metrics.outlineBox.left >= metrics.clipBox.left - tolerance,
+        `${label}: left outline edge (${metrics.outlineBox.left}) stays inside wrapper clip left (${metrics.clipBox.left})`,
+      )
+      assert.ok(
+        metrics.outlineBox.top >= metrics.headerBottom - tolerance,
+        `${label}: top outline edge (${metrics.outlineBox.top}) does not overlap header bar bottom (${metrics.headerBottom})`,
+      )
+      return metrics
+    }
+
+    for (const colorScheme of ['light', 'dark']) {
+      const focusContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
+      const focusPage = await newPage(focusContext)
+      collectBrowserErrors(focusPage, errors)
+      await focusPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+      const themeBtn = focusPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
+      const focusLang = languageControls(focusPage)
+      // Pointer click on an unfocused button should not activate :focus-visible
+      await focusLang.zh.click()
+      await expect(focusLang.zh).toHaveAttribute('aria-pressed', 'true')
+      const langAfterClick = await focusLang.zh.evaluate((el) => ({
+        focusVisible: el.matches(':focus-visible'),
+        outlineStyle: getComputedStyle(el).outlineStyle,
+      }))
+      assert.equal(langAfterClick.focusVisible, false, `${colorScheme} LanguageSwitcher: pointer click does not trigger :focus-visible`)
+      assert.equal(langAfterClick.outlineStyle, 'none', `${colorScheme} LanguageSwitcher: no outline on pointer click`)
+      await assertKeyboardFocusOutline(focusPage, themeBtn, `${colorScheme} ThemeToggle`)
+      await assertKeyboardFocusOutline(focusPage, focusLang.en, `${colorScheme} LanguageSwitcher EN`)
+      await assertKeyboardFocusOutline(focusPage, focusLang.zh, `${colorScheme} LanguageSwitcher ZH`)
+
+      await focusPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
+      await assertKeyboardFocusOutline(focusPage, focusPage.getByRole('button', { name: /^(All|全部)$/ }), `${colorScheme} blog tag filter`)
+
+      await focusPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+      await assertKeyboardFocusOutline(focusPage, focusPage.locator('main a[download]'), `${colorScheme} Button`)
+
+      await assertCodeBlockFocusOutline(focusPage, `${colorScheme} CodeBlock pre`)
+      await focusContext.close()
+    }
+    pass('Buttons, blog tag filters, and language and theme controls use 2px solid 3px-offset .focus-ring and CodeBlock pre uses unclipped 2px inset outline in light and dark modes')
+
+    async function measureLinkUnderlineContrast(locator) {
+      return locator.evaluate((el) => {
         function parseRgba(cssColor) {
           const match = cssColor.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/)
           if (!match) return null
@@ -1476,180 +1769,94 @@ async function main() {
             bg = blendOver(rgba, bg)
           }
         }
-        const fgRgba = parseRgba(getComputedStyle(el).color)
-        const fg = fgRgba ? blendOver(fgRgba, bg) : [0, 0, 0]
-        const l1 = relativeLuminance(fg)
+        const computed = getComputedStyle(el)
+        const decRgba = parseRgba(computed.textDecorationColor)
+        const dec = decRgba ? blendOver(decRgba, bg) : [0, 0, 0]
+        const l1 = relativeLuminance(dec)
         const l2 = relativeLuminance(bg)
         const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
         return {
-          fgColor: getComputedStyle(el).color,
+          text: (el.textContent || '').trim(),
+          decorationLine: computed.textDecorationLine,
+          decorationColor: computed.textDecorationColor,
           compositedBg: bg.map((v) => Math.round(v * 10) / 10),
           ratio: Math.round(ratio * 100) / 100,
         }
       })
-      assert.ok(
-        contrastInfo.ratio >= 4.5,
-        `${colorScheme}: Copy failed text contrast ${contrastInfo.ratio}:1 must be >= 4.5:1 (${JSON.stringify(contrastInfo)})`,
-      )
-      await expect(failStatusRegion).toHaveText('')
-      await expect(failCopyButton).toContainText('Copy')
-      await codeCopyFailContext.close()
-    }
-    pass('code block copy failure announces error status, meets 4.5:1 contrast in light and dark modes, and preserves focus')
-
-    const codeCopyRaceContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
-    await codeCopyRaceContext.addInitScript(() => {
-      const pending = []
-      window.__copyAttempts = pending
-      window.__execCommandCalls = 0
-      Object.defineProperty(navigator, 'clipboard', {
-        configurable: true,
-        value: {
-          writeText: () => new Promise((resolve, reject) => {
-            pending.push({ resolve, reject })
-          }),
-        },
-      })
-      document.execCommand = () => {
-        window.__execCommandCalls += 1
-        return false
-      }
-    })
-    const codeCopyRacePage = await newPage(codeCopyRaceContext)
-    collectBrowserErrors(codeCopyRacePage, errors)
-    await codeCopyRacePage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
-    const raceCodeBlock = codeCopyRacePage.locator('main div:has(> pre)').first()
-    const raceCopyButton = raceCodeBlock.locator('button[aria-label^="Copy "]')
-    const raceStatusRegion = raceCodeBlock.locator('[role="status"]')
-
-    // Second click succeeds first, then older first click fails: latest success must not be overwritten.
-    await raceCopyButton.click()
-    await raceCopyButton.click()
-    await codeCopyRacePage.waitForFunction(() => window.__copyAttempts.length === 2)
-
-    await codeCopyRacePage.evaluate(() => {
-      window.__copyAttempts[1].resolve()
-    })
-    await expect(raceStatusRegion).toHaveText('Code copied to clipboard')
-    await expect(raceCopyButton).toContainText('Copied')
-
-    await codeCopyRacePage.evaluate(() => {
-      window.__copyAttempts[0].reject(new DOMException('Stale clipboard failure', 'NotAllowedError'))
-    })
-    await codeCopyRacePage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
-    await expect(raceStatusRegion).toHaveText('Code copied to clipboard')
-    await expect(raceCopyButton).toContainText('Copied')
-    assert.equal(
-      await codeCopyRacePage.evaluate(() => window.__execCommandCalls),
-      0,
-      'stale rejected copy attempt does not fall back to document.execCommand',
-    )
-    await expect(raceStatusRegion).toHaveText('')
-    await expect(raceCopyButton).toContainText('Copy')
-
-    // Reverse order: second click fails first, then older first click succeeds: latest failure must not be overwritten.
-    await raceCopyButton.click()
-    await raceCopyButton.click()
-    await codeCopyRacePage.waitForFunction(() => window.__copyAttempts.length === 4)
-
-    await codeCopyRacePage.evaluate(() => {
-      window.__copyAttempts[3].reject(new DOMException('Latest clipboard failure', 'NotAllowedError'))
-    })
-    await expect(raceStatusRegion).toHaveText('Failed to copy code to clipboard')
-    await expect(raceCopyButton).toContainText('Copy failed')
-
-    await codeCopyRacePage.evaluate(() => {
-      window.__copyAttempts[2].resolve()
-    })
-    await codeCopyRacePage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
-    await expect(raceStatusRegion).toHaveText('Failed to copy code to clipboard')
-    await expect(raceCopyButton).toContainText('Copy failed')
-    await expect(raceStatusRegion).toHaveText('')
-    await expect(raceCopyButton).toContainText('Copy')
-
-    pass('code block copy ignores stale out-of-order completions for live status, visible state, and reset timer')
-    await codeCopyRaceContext.close()
-
-    async function assertKeyboardFocusOutline(targetPage, locator, label) {
-      await targetPage.keyboard.press('Tab')
-      await locator.focus()
-      const style = await locator.evaluate((element) => {
-        const computed = getComputedStyle(element)
-        return {
-          focusVisible: element.matches(':focus-visible'),
-          outlineStyle: computed.outlineStyle,
-          outlineWidth: computed.outlineWidth,
-          outlineOffset: computed.outlineOffset,
-          outlineColor: computed.outlineColor,
-        }
-      })
-      assert.equal(style.focusVisible, true, `${label}: matches :focus-visible on keyboard focus`)
-      assert.equal(style.outlineStyle, 'solid', `${label}: solid focus outline`)
-      assert.equal(style.outlineWidth, '2px', `${label}: 2px focus outline`)
-      assert.equal(style.outlineOffset, '3px', `${label}: 3px outline offset`)
-      return style
     }
 
     for (const colorScheme of ['light', 'dark']) {
-      const focusContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
-      const focusPage = await newPage(focusContext)
-      collectBrowserErrors(focusPage, errors)
-      await focusPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-      const themeBtn = focusPage.getByRole('button', { name: /Toggle color theme|切换明暗主题/ })
-      const focusLang = languageControls(focusPage)
-      // Pointer click on an unfocused button should not activate :focus-visible
-      await focusLang.zh.click()
-      await expect(focusLang.zh).toHaveAttribute('aria-pressed', 'true')
-      const langAfterClick = await focusLang.zh.evaluate((el) => ({
-        focusVisible: el.matches(':focus-visible'),
-        outlineStyle: getComputedStyle(el).outlineStyle,
-      }))
-      assert.equal(langAfterClick.focusVisible, false, `${colorScheme} LanguageSwitcher: pointer click does not trigger :focus-visible`)
-      assert.equal(langAfterClick.outlineStyle, 'none', `${colorScheme} LanguageSwitcher: no outline on pointer click`)
-      await assertKeyboardFocusOutline(focusPage, themeBtn, `${colorScheme} ThemeToggle`)
-      await assertKeyboardFocusOutline(focusPage, focusLang.en, `${colorScheme} LanguageSwitcher EN`)
-      await assertKeyboardFocusOutline(focusPage, focusLang.zh, `${colorScheme} LanguageSwitcher ZH`)
+      const linkContrastContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
+      const linkContrastPage = await newPage(linkContrastContext)
+      collectBrowserErrors(linkContrastPage, errors)
 
-      await focusPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
-      await assertKeyboardFocusOutline(focusPage, focusPage.getByRole('button', { name: /^(All|全部)$/ }), `${colorScheme} blog tag filter`)
+      for (const { route, minLinks } of [
+        { route: '/', minLinks: 2 },
+        { route: '/publications', minLinks: 3 },
+      ]) {
+        await linkContrastPage.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
+        await expect(linkContrastPage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
+        const links = linkContrastPage.locator('a.interactive-link')
+        const count = await links.count()
+        assert.ok(count >= minLinks, `${colorScheme} ${route}: expected at least ${minLinks} a.interactive-link elements, found ${count}`)
 
-      await focusPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
-      await assertKeyboardFocusOutline(focusPage, focusPage.locator('main a[download]'), `${colorScheme} Button`)
-      await focusContext.close()
+        for (let i = 0; i < count; i += 1) {
+          const link = links.nth(i)
+          const resting = await measureLinkUnderlineContrast(link)
+          assert.ok(
+            resting.decorationLine.includes('underline'),
+            `${colorScheme} ${route} link #${i} (${resting.text}): expected underline, got ${resting.decorationLine}`,
+          )
+          assert.ok(
+            resting.ratio >= 3.0,
+            `${colorScheme} ${route} link #${i} (${resting.text}): resting underline contrast ${resting.ratio}:1 must be >= 3.0:1 (${JSON.stringify(resting)})`,
+          )
+        }
+
+        const firstLink = links.first()
+        const resting = await measureLinkUnderlineContrast(firstLink)
+        await firstLink.hover()
+        await firstLink.evaluate((el) => Promise.allSettled(el.getAnimations().map((animation) => animation.finished)))
+        const hovered = await measureLinkUnderlineContrast(firstLink)
+        assert.notEqual(
+          hovered.decorationColor,
+          resting.decorationColor,
+          `${colorScheme} ${route}: hover underline color must differ from resting (${hovered.decorationColor})`,
+        )
+        assert.ok(
+          hovered.ratio >= 7.0,
+          `${colorScheme} ${route}: hover underline contrast ${hovered.ratio}:1 must be >= 7.0:1 (${JSON.stringify(hovered)})`,
+        )
+
+        await linkContrastPage.mouse.move(0, 0)
+        await firstLink.evaluate((el) => Promise.allSettled(el.getAnimations().map((animation) => animation.finished)))
+        await assertKeyboardFocusOutline(linkContrastPage, firstLink, `${colorScheme} ${route} a.interactive-link`)
+        await firstLink.evaluate((el) => Promise.allSettled(el.getAnimations().map((animation) => animation.finished)))
+        const focused = await measureLinkUnderlineContrast(firstLink)
+        assert.notEqual(
+          focused.decorationColor,
+          resting.decorationColor,
+          `${colorScheme} ${route}: focus-visible underline color must differ from resting (${focused.decorationColor})`,
+        )
+        assert.ok(
+          focused.ratio >= 7.0,
+          `${colorScheme} ${route}: focus-visible underline contrast ${focused.ratio}:1 must be >= 7.0:1 (${JSON.stringify(focused)})`,
+        )
+      }
+
+      await linkContrastContext.close()
     }
-    pass('Buttons, blog tag filters, and language and theme controls use 2px solid 3px-offset .focus-ring in light and dark modes')
+    pass('inline .interactive-link underlines meet >= 3:1 resting contrast and strengthen on hover and keyboard focus in light and dark modes')
 
     function computeForcedColorsContrast(fgCss, bgCss, canvasCss) {
-      const parseRgba = (cssColor) => {
-        const match = cssColor && cssColor.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/)
-        if (!match) return null
-        return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? 1 : Number(match[4])]
-      }
-      const blendOver = (fg, bg) => {
-        const a = fg[3]
-        return [
-          fg[0] * a + bg[0] * (1 - a),
-          fg[1] * a + bg[1] * (1 - a),
-          fg[2] * a + bg[2] * (1 - a),
-        ]
-      }
-      const relativeLuminance = ([r, g, b]) => {
-        const toLin = (v) => {
-          const c = v / 255
-          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b)
-      }
-      const canvasRgba = parseRgba(canvasCss) || [255, 255, 255, 1]
+      const canvasRgba = (canvasCss && parseRgba(canvasCss)) || [255, 255, 255, 1]
       const base = [canvasRgba[0], canvasRgba[1], canvasRgba[2]]
-      const bgRgba = parseRgba(bgCss)
+      const bgRgba = bgCss ? parseRgba(bgCss) : null
       const bg = bgRgba && bgRgba[3] > 0 ? blendOver(bgRgba, base) : base
-      const fgRgba = parseRgba(fgCss)
+      const fgRgba = fgCss ? parseRgba(fgCss) : null
       assert.ok(fgRgba, `failed to parse foreground color: ${fgCss}`)
       const fg = blendOver(fgRgba, bg)
-      const l1 = relativeLuminance(fg)
-      const l2 = relativeLuminance(bg)
-      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+      return contrastRatio(fg, bg)
     }
 
     async function assertDesktopActiveNavIndicator(page, routePath, colorScheme) {
@@ -1786,6 +1993,7 @@ async function main() {
       await forcedColorsPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
       await assertDesktopActiveNavIndicator(forcedColorsPage, '/resume', colorScheme)
       await assertKeyboardFocusOutline(forcedColorsPage, forcedColorsPage.locator('main a[download]'), `forced-colors ${colorScheme} Button`)
+      await assertCodeBlockFocusOutline(forcedColorsPage, `forced-colors ${colorScheme} CodeBlock pre`)
       await forcedColorsContext.close()
 
       const mobileForcedContext = await browser.newContext({
@@ -1829,7 +2037,7 @@ async function main() {
       )
       await mobileForcedContext.close()
     }
-    pass('primitives preserve visible CSS focus outline, active state indicators, and readable contrast in light and dark forced-colors modes')
+    pass('primitives and CodeBlock pre preserve visible unclipped CSS focus outline, active state indicators, and readable contrast in light and dark forced-colors modes')
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')
