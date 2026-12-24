@@ -50,8 +50,55 @@ function assertClientChunksExcludeArticleMarkdown() {
   console.log(`PASS built client JS chunks exclude server-only blog article Markdown (${jsFiles.length} chunks scanned)`)
 }
 
+function chunkContainsNextLink(rootDir, chunkRelativePath) {
+  const chunkPath = path.join(rootDir, '.next', chunkRelativePath)
+  assert.ok(
+    fs.existsSync(chunkPath),
+    `expected built chunk at ${chunkPath}; run "npm run build" before "npm run test:bundle"`,
+  )
+  const content = fs.readFileSync(chunkPath, 'utf8')
+  return ['useIntersection', 'resolveHref', 'isLocalURL'].every((marker) => content.includes(marker))
+}
+
+function assertHomePageExcludesNextLink() {
+  const rootDir = path.join(__dirname, '..')
+  const homePagePath = path.join(rootDir, 'components', 'pages', 'home-page.tsx')
+  const homePageSource = fs.readFileSync(homePagePath, 'utf8')
+  assert.doesNotMatch(
+    homePageSource,
+    /\bfrom\s+["']next\/link["']|\bimport\s*\(\s*["']next\/link["']\s*\)|\brequire\s*\(\s*["']next\/link["']\s*\)/,
+    'components/pages/home-page.tsx must not import next/link for external anchors',
+  )
+
+  const manifestPath = path.join(rootDir, '.next', 'app-build-manifest.json')
+  assert.ok(
+    fs.existsSync(manifestPath),
+    `expected Next.js app build manifest at ${manifestPath}; run "npm run build" before "npm run test:bundle"`,
+  )
+
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+  const layoutChunks = (manifest.pages?.['/layout'] ?? []).filter((file) => file.endsWith('.js'))
+  const homePageChunks = (manifest.pages?.['/page'] ?? []).filter((file) => file.endsWith('.js'))
+  assert.ok(homePageChunks.length > 0, 'expected /page JS chunks in .next/app-build-manifest.json')
+
+  const layoutNextLinkChunks = layoutChunks.filter((chunk) => chunkContainsNextLink(rootDir, chunk))
+  assert.ok(
+    layoutNextLinkChunks.length > 0,
+    'expected /layout in .next/app-build-manifest.json to include a next/link chunk',
+  )
+
+  const homeNextLinkChunks = homePageChunks.filter((chunk) => chunkContainsNextLink(rootDir, chunk))
+  assert.deepEqual(
+    homeNextLinkChunks,
+    [],
+    `/page in .next/app-build-manifest.json must not include the next/link chunk: ${JSON.stringify(homeNextLinkChunks)}`,
+  )
+  console.log(`PASS /page excludes next/link chunk (${homePageChunks.length} /page chunks checked)`)
+}
+
 try {
   assertClientChunksExcludeArticleMarkdown()
+  assertHomePageExcludesNextLink()
 } catch (error) {
   if (process.env.GITHUB_ACTIONS === 'true') {
     const message = error.message
