@@ -13,7 +13,7 @@ npm run dev
 
 Development runs on port 3000. It uses the normal Next.js router, including dynamic blog routes. Production uses `output: 'export'`; `.next/` holds build internals and `out/` holds the deployable site. Do not run development and production builds concurrently in the same checkout.
 
-Inter (Latin) is bundled locally through `@fontsource-variable/inter`, so builds make no Google Fonts requests. Chinese text prefers native system CJK sans-serif fonts (`PingFang SC`, `Hiragino Sans GB`, `Source Han Sans SC`, `Noto Sans CJK SC`, `Microsoft YaHei`, and generic system fallbacks) with locally bundled `@fontsource-variable/noto-sans-sc` (`unicode-range` subsets) as the final per-glyph CSS fallback. No Noto `.woff2` subsets are needed when the browser renders every glyph using fonts earlier in that stack. Otherwise it can fetch the required subsets from this site, even with JavaScript disabled. Font licensing is included in the packages. No application secrets or backend services are required.
+Inter (Latin) is bundled locally through `@fontsource-variable/inter`, so builds make no Google Fonts requests. Chinese text prefers native system CJK sans-serif fonts (`PingFang SC`, `Hiragino Sans GB`, `Source Han Sans SC`, `Noto Sans CJK SC`, `Microsoft YaHei`, and generic system fallbacks) with a single locally bundled, site-subsetted `Noto Sans SC Variable` font (`app/fonts/noto-sans-sc-subset-wght-normal.woff2` and `app/noto-sans-sc-subset.css`) as the final per-glyph CSS fallback. No Noto `.woff2` file is downloaded when the browser renders every glyph using fonts earlier in that stack. Otherwise it fetches the single self-hosted subset from this site, even with JavaScript disabled. Font licensing is included in the packages and in `app/fonts/OFL-Noto-Sans-SC.txt` (SIL Open Font License 1.1). No application secrets or backend services are required.
 
 ## Project structure
 
@@ -87,6 +87,7 @@ Browser regression checks cover keyboard filtering, native theme controls, touch
 - Add a typed post under `content/blog-posts/` and register it in `index.ts`. Keep its slug stable so existing links continue to work.
 - Update profile links in `content/home.ts` and navigation in `content/navigation.ts`.
 - Replace the CV PDF in `public/` while keeping its path in the resume view synchronized.
+- When adding or editing Chinese text in `app/`, `components/`, `content/`, `context/`, or `lib/`, regenerate the self-hosted CJK fallback font subset with `npm run font:subset` (requires Python 3 with `fonttools` and `brotli`; pass `--source /path/to/NotoSansSC[wght].ttf` to use a local copy). Both `npm test` and `npm run test:bundle` fail if any site CJK or fullwidth character is missing from `app/noto-sans-sc-subset.css`.
 
 ## Deployment
 

@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
-import "@fontsource-variable/noto-sans-sc/wght.css"
+import "./noto-sans-sc-subset.css"
 import "./globals.css"
 import { THEME_INIT_SCRIPT } from "@/lib/theme-init"
 import { ThemeProvider } from "@/context/theme-context"

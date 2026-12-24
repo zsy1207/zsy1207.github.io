@@ -1,0 +1,186 @@
+#!/usr/bin/env node
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import zlib from 'node:zlib'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const ROOT_DIR = path.resolve(__dirname, '..')
+
+const SCAN_DIRS = ['app', 'components', 'content', 'context', 'lib']
+const SCAN_EXTENSIONS = new Set([
+  '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.md', '.mdx', '.json', '.css',
+])
+const GENERATED_CSS_REL = path.join('app', 'noto-sans-sc-subset.css')
+const OUTPUT_FONT_PATH = path.join(ROOT_DIR, 'app', 'fonts', 'noto-sans-sc-subset-wght-normal.woff2')
+const OUTPUT_CSS_PATH = path.join(ROOT_DIR, GENERATED_CSS_REL)
+const DEFAULT_CACHE_TTF = path.join(ROOT_DIR, '.cache', 'fonts', 'NotoSansSC[wght].ttf')
+const UPSTREAM_TTF_URL =
+  'https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf'
+
+// Matches CJK symbols/punctuation, CJK Unified Ideographs (BMP + Ext A/B),
+// CJK Compatibility Ideographs/Forms, and Halfwidth/Fullwidth Forms.
+const CJK_FULLWIDTH_RE =
+  /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u{20000}-\u{2a6df}]/gu
+
+function walkSourceFiles(dir) {
+  const results = []
+  if (!fs.existsSync(dir)) return results
+  const entries = fs.readdirSync(dir, { withFileTypes: true })
+  entries.sort((a, b) => a.name.localeCompare(b.name))
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      results.push(...walkSourceFiles(fullPath))
+    } else if (entry.isFile() && SCAN_EXTENSIONS.has(path.extname(entry.name))) {
+      const rel = path.relative(ROOT_DIR, fullPath)
+      if (rel !== GENERATED_CSS_REL) {
+        results.push(fullPath)
+      }
+    }
+  }
+  return results
+}
+
+function collectCjkCodepoints() {
+  const files = SCAN_DIRS.flatMap((dir) => walkSourceFiles(path.join(ROOT_DIR, dir)))
+  const codepoints = new Set()
+  for (const file of files) {
+    const content = fs.readFileSync(file, 'utf8')
+    for (const match of content.matchAll(CJK_FULLWIDTH_RE)) {
+      codepoints.add(match[0].codePointAt(0))
+    }
+  }
+  return {
+    files,
+    codepoints: Array.from(codepoints).sort((a, b) => a - b),
+  }
+}
+
+function formatHex(cp) {
+  return cp.toString(16).toUpperCase().padStart(4, '0')
+}
+
+function toUnicodeRanges(sortedCodepoints) {
+  if (sortedCodepoints.length === 0) return []
+  const ranges = []
+  let start = sortedCodepoints[0]
+  let prev = sortedCodepoints[0]
+  for (let i = 1; i < sortedCodepoints.length; i += 1) {
+    const cp = sortedCodepoints[i]
+    if (cp === prev + 1) {
+      prev = cp
+    } else {
+      ranges.push(start === prev ? `U+${formatHex(start)}` : `U+${formatHex(start)}-${formatHex(prev)}`)
+      start = cp
+      prev = cp
+    }
+  }
+  ranges.push(start === prev ? `U+${formatHex(start)}` : `U+${formatHex(start)}-${formatHex(prev)}`)
+  return ranges
+}
+
+function parseSourceArg() {
+  const args = process.argv.slice(2)
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === '--source' && args[i + 1]) {
+      return path.resolve(args[i + 1])
+    }
+    if (args[i].startsWith('--source=')) {
+      return path.resolve(args[i].slice('--source='.length))
+    }
+  }
+  if (process.env.NOTO_SANS_SC_TTF) {
+    return path.resolve(process.env.NOTO_SANS_SC_TTF)
+  }
+  return null
+}
+
+async function resolveSourceTtf() {
+  const explicit = parseSourceArg()
+  if (explicit) {
+    if (!fs.existsSync(explicit)) {
+      throw new Error(`Specified source font does not exist: ${explicit}`)
+    }
+    return explicit
+  }
+
+  if (fs.existsSync(DEFAULT_CACHE_TTF)) {
+    return DEFAULT_CACHE_TTF
+  }
+
+  fs.mkdirSync(path.dirname(DEFAULT_CACHE_TTF), { recursive: true })
+  console.log(`Downloading Noto Sans SC Variable TTF from ${UPSTREAM_TTF_URL}...`)
+  const response = await fetch(UPSTREAM_TTF_URL)
+  if (!response.ok) {
+    throw new Error(`Failed to download Noto Sans SC TTF: HTTP ${response.status} ${response.statusText}`)
+  }
+  const buffer = Buffer.from(await response.arrayBuffer())
+  fs.writeFileSync(DEFAULT_CACHE_TTF, buffer)
+  console.log(`Cached source font at ${path.relative(ROOT_DIR, DEFAULT_CACHE_TTF)} (${buffer.length} bytes)`)
+  return DEFAULT_CACHE_TTF
+}
+
+function runFontSubset(sourceTtf, unicodeRange) {
+  fs.mkdirSync(path.dirname(OUTPUT_FONT_PATH), { recursive: true })
+  const args = [
+    '-m', 'fontTools.subset',
+    sourceTtf,
+    `--output-file=${OUTPUT_FONT_PATH}`,
+    '--flavor=woff2',
+    `--unicodes=${unicodeRange}`,
+    '--layout-features=*',
+    '--no-recalc-timestamp',
+  ]
+  try {
+    execFileSync('python3', args, { stdio: 'inherit' })
+  } catch (error) {
+    throw new Error(
+      `fontTools.subset failed. Ensure Python 3 with "fonttools" and "brotli" is installed (pip install fonttools brotli).\n${error.message}`,
+    )
+  }
+}
+
+function writeSubsetCss(unicodeRange) {
+  const css = [
+    '/* Generated by scripts/build-cjk-font-subset.mjs — do not edit manually. */',
+    '/* Font: Noto Sans SC Variable (SIL Open Font License 1.1; see app/fonts/OFL-Noto-Sans-SC.txt) */',
+    '@font-face {',
+    "  font-family: 'Noto Sans SC Variable';",
+    '  font-style: normal;',
+    '  font-display: swap;',
+    '  font-weight: 100 900;',
+    "  src: url(./fonts/noto-sans-sc-subset-wght-normal.woff2) format('woff2');",
+    `  unicode-range: ${unicodeRange};`,
+    '}',
+    '',
+  ].join('\n')
+  fs.writeFileSync(OUTPUT_CSS_PATH, css, 'utf8')
+  return Buffer.from(css, 'utf8')
+}
+
+async function main() {
+  const { files, codepoints } = collectCjkCodepoints()
+  if (codepoints.length === 0) {
+    throw new Error('No CJK or fullwidth characters found in source directories.')
+  }
+
+  const ranges = toUnicodeRanges(codepoints)
+  const unicodeRange = ranges.join(',')
+  const sourceTtf = await resolveSourceTtf()
+
+  runFontSubset(sourceTtf, unicodeRange)
+  const cssBuf = writeSubsetCss(unicodeRange)
+  const woff2Size = fs.statSync(OUTPUT_FONT_PATH).size
+  const cssGzSize = zlib.gzipSync(cssBuf).length
+
+  console.log(`Scanned ${files.length} files -> ${codepoints.length} unique CJK/fullwidth characters (${ranges.length} unicode-range tokens)`)
+  console.log(`Wrote ${path.relative(ROOT_DIR, OUTPUT_FONT_PATH)} (${woff2Size} bytes)`)
+  console.log(`Wrote ${path.relative(ROOT_DIR, OUTPUT_CSS_PATH)} (${cssBuf.length} bytes raw, ${cssGzSize} bytes gzip)`)
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error)
+  process.exit(1)
+})
