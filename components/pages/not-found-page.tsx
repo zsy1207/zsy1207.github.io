@@ -12,7 +12,7 @@ export function NotFoundPage() {
     <div className="flex min-h-[calc(100dvh-15rem)] flex-col items-center justify-center py-8 text-center">
       <p
         aria-hidden="true"
-        className="select-none text-5xl font-semibold tabular-nums tracking-display text-muted-foreground/35"
+        className="select-none text-5xl font-semibold tabular-nums tracking-display text-muted-foreground"
       >
         404
       </p>

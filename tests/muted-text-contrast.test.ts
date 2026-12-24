@@ -55,16 +55,65 @@ function hasAriaHiddenTrue(
   return false
 }
 
-function isInsideAriaHiddenElement(node: ts.Node): boolean {
+const ALPHANUMERIC_RE = /[\p{L}\p{N}]/u
+
+function expressionHasVisibleAlphanumericText(expr: ts.Expression): boolean {
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return ALPHANUMERIC_RE.test(expr.text)
+  }
+  if (ts.isTemplateExpression(expr)) {
+    if (ALPHANUMERIC_RE.test(expr.head.text)) return true
+    return expr.templateSpans.some(
+      (span) =>
+        expressionHasVisibleAlphanumericText(span.expression) ||
+        ALPHANUMERIC_RE.test(span.literal.text)
+    )
+  }
+  if (ts.isNumericLiteral(expr)) {
+    return true
+  }
+  if (ts.isParenthesizedExpression(expr)) {
+    return expressionHasVisibleAlphanumericText(expr.expression)
+  }
+  return true
+}
+
+function jsxChildrenHaveAlphanumericText(
+  children: ts.NodeArray<ts.JsxChild>
+): boolean {
+  for (const child of children) {
+    if (ts.isJsxText(child)) {
+      if (ALPHANUMERIC_RE.test(child.text)) return true
+    } else if (ts.isJsxExpression(child)) {
+      if (child.expression && expressionHasVisibleAlphanumericText(child.expression)) {
+        return true
+      }
+    } else if (ts.isJsxElement(child)) {
+      if (jsxChildrenHaveAlphanumericText(child.children)) return true
+    } else if (ts.isJsxFragment(child)) {
+      if (jsxChildrenHaveAlphanumericText(child.children)) return true
+    }
+  }
+  return false
+}
+
+function isInsideDecorativeAriaHiddenElement(node: ts.Node): boolean {
   let current: ts.Node | undefined = node.parent
   while (current) {
-    if (ts.isJsxOpeningElement(current) || ts.isJsxSelfClosingElement(current)) {
+    if (ts.isJsxSelfClosingElement(current)) {
       if (hasAriaHiddenTrue(current.attributes)) {
         return true
       }
+    } else if (ts.isJsxOpeningElement(current)) {
+      if (hasAriaHiddenTrue(current.attributes)) {
+        return (
+          !ts.isJsxElement(current.parent) ||
+          !jsxChildrenHaveAlphanumericText(current.parent.children)
+        )
+      }
     } else if (ts.isJsxElement(current)) {
       if (hasAriaHiddenTrue(current.openingElement.attributes)) {
-        return true
+        return !jsxChildrenHaveAlphanumericText(current.children)
       }
     }
     current = current.parent
@@ -106,7 +155,7 @@ function findMutedTextOpacityViolations(
 
         if (!isSubFullOpacity(rawOpacity)) continue
         if (hasMarkerVariant(token)) continue
-        if (isInsideAriaHiddenElement(node)) continue
+        if (isInsideDecorativeAriaHiddenElement(node)) continue
 
         const { line } = sourceFile.getLineAndCharacterOfPosition(
           node.getStart(sourceFile)
@@ -162,7 +211,7 @@ test("readable text in app/ and components/ does not use sub-100% opacity on tex
   )
 })
 
-test("guard rejects sub-100% opacity modifiers on readable text and placeholders", () => {
+test("guard rejects sub-100% opacity modifiers on readable text, placeholders, and aria-hidden alphanumeric text", () => {
   const sample = `
     export function Example() {
       return (
@@ -171,6 +220,12 @@ test("guard rejects sub-100% opacity modifiers on readable text and placeholders
           <input className="placeholder:text-muted-foreground/85" />
           <span className="text-muted-foreground/[0.85]">Arbitrary</span>
           <span className="dark:text-muted-foreground/70">Dark muted</span>
+          <p
+            aria-hidden={true}
+            className="select-none text-5xl text-muted-foreground/35"
+          >
+            404
+          </p>
         </div>
       )
     }
@@ -184,6 +239,7 @@ test("guard rejects sub-100% opacity modifiers on readable text and placeholders
       "placeholder:text-muted-foreground/85",
       "text-muted-foreground/[0.85]",
       "dark:text-muted-foreground/70",
+      "text-muted-foreground/35",
     ]
   )
 })
@@ -194,12 +250,7 @@ test("guard allows aria-hidden decorative elements, list markers, and 100% opaci
       return (
         <div>
           <span aria-hidden="true" className="text-muted-foreground/50">·</span>
-          <p
-            aria-hidden={true}
-            className="select-none text-5xl text-muted-foreground/35"
-          >
-            404
-          </p>
+          <svg aria-hidden="true" className="text-muted-foreground/50"><path d="M0 0" /></svg>
           <ul className="list-disc marker:text-muted-foreground/60">
             <li className="text-muted-foreground/100">Opaque</li>
             <li className="text-muted-foreground/[1]">Opaque decimal</li>
