@@ -2199,12 +2199,23 @@ async function main() {
     await expect(osSyncPage.locator('html')).toHaveClass(/dark/)
     await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'true')
 
-    await osSyncPage.evaluate(() => localStorage.removeItem('theme'))
+    // A real storage event from another same-origin tab clears the manual override.
+    const clearThemePage = await newPage(osSyncContext)
+    await clearThemePage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    await clearThemePage.evaluate(() => localStorage.removeItem('theme'))
+    await expect.poll(() => osSyncPage.evaluate(() => localStorage.getItem('theme'))).toBe(null)
+    await expect(osSyncPage.locator('html')).not.toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'false')
+    await clearThemePage.close()
+
     await osSyncPage.emulateMedia({ colorScheme: 'dark' })
-    await osSyncPage.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
+    await expect(osSyncPage.locator('html')).toHaveClass(/dark/)
+    await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'true')
+    assert.equal(await osSyncPage.evaluate(() => localStorage.getItem('theme')), null, 'OS sync must not recreate the cleared theme override')
     await osSyncPage.emulateMedia({ colorScheme: 'light' })
     await expect(osSyncPage.locator('html')).not.toHaveClass(/dark/)
     await expect(osThemeBtn).toHaveAttribute('aria-pressed', 'false')
+    assert.equal(await osSyncPage.evaluate(() => localStorage.getItem('theme')), null, 'OS sync must not recreate the cleared theme override')
     pass('ThemeProvider follows live OS prefers-color-scheme changes unless overridden in localStorage')
     await osSyncContext.close()
 
