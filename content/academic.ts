@@ -100,6 +100,14 @@ export const RESUME_COPY = {
     en: "Based on NASA GIMMS LAI data, quantifies global vegetation change characteristics over the past three decades; uses the CAM-CLM coupled model to conduct vegetation increase and control experiments, evaluating the impacts of Indian vegetation change on temperature and precipitation; reveals the mechanisms by which Indian vegetation change affects climate from the perspectives of circulation adjustment and local thermal exchange.",
     zh: "基于 NASA GIMMS LAI 数据，量化近三十年全球植被变化特征；利用 CAM-CLM 耦合模式开展植被增加与控制实验，评估印度植被变化对气温和降水的影响；从环流调整与局地热力交换两方面，揭示印度植被变化影响气候的机制。",
   },
+  publicationsTitle: {
+    en: "Selected Publications",
+    zh: "代表性论文",
+  },
+  viewAllPublications: {
+    en: "View all publications",
+    zh: "查看全部出版物",
+  },
   honorsTitle: {
     en: "Honors & Awards",
     zh: "荣誉获奖",
