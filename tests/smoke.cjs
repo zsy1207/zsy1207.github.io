@@ -1384,6 +1384,18 @@ async function main() {
     await assertNoCjkSystemFontRendering(errors)
     await assertPartialCjkSystemFontRendering(errors)
 
+    async function assertCopyButtonLabelInName(button, expectedVisibleText, context) {
+      await expect(button).toHaveText(expectedVisibleText)
+      const ariaLabel = await button.getAttribute('aria-label')
+      assert.ok(ariaLabel, `${context}: copy button must have an aria-label`)
+      const visible = (await button.innerText()).trim().replace(/\s+/g, ' ').toLowerCase()
+      const accessibleName = ariaLabel.trim().replace(/\s+/g, ' ').toLowerCase()
+      assert.ok(
+        accessibleName.startsWith(visible),
+        `${context}: aria-label "${ariaLabel}" must start with visible text "${visible}" (WCAG 2.5.3 Label in Name)`,
+      )
+    }
+
     const codeCopyContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
     await codeCopyContext.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', {
@@ -1399,20 +1411,50 @@ async function main() {
     const codeBlock = codeCopyPage.locator('main div:has(> pre)').first()
     const codeCopyButton = codeBlock.locator('button[aria-label^="Copy "]')
     const statusRegion = codeBlock.locator('[role="status"]')
+    const copyFeedback = codeBlock.locator('[data-copy-feedback]')
     await expect(statusRegion).toHaveCount(1)
     await expect(statusRegion).toHaveAttribute('aria-live', 'polite')
     await expect(statusRegion).toHaveAttribute('aria-atomic', 'true')
     await expect(statusRegion).toHaveText('')
+    await expect(copyFeedback).toHaveCount(0)
     const copyActionLabel = await codeCopyButton.getAttribute('aria-label')
     assert.ok(copyActionLabel, 'code block copy button has an aria-label')
+    await assertCopyButtonLabelInName(codeCopyButton, 'Copy', 'en idle')
     await codeCopyButton.click()
     await expect(statusRegion).toHaveText('Code copied to clipboard')
     await expect(codeCopyButton).toBeFocused()
     await expect(codeCopyButton).toHaveAttribute('aria-label', copyActionLabel)
-    await expect(codeCopyButton).toContainText('Copied')
+    await assertCopyButtonLabelInName(codeCopyButton, 'Copy', 'en copied')
+    await expect(copyFeedback).toHaveAttribute('aria-hidden', 'true')
+    await expect(copyFeedback).toHaveAttribute('data-copy-feedback', 'copied')
+    await expect(copyFeedback).toHaveText('Copied')
     await expect(statusRegion).toHaveText('')
-    await expect(codeCopyButton).toContainText('Copy')
-    pass('code block copy announces status, keeps focus and aria-label stable, and resets')
+    await expect(copyFeedback).toHaveCount(0)
+    await assertCopyButtonLabelInName(codeCopyButton, 'Copy', 'en reset')
+
+    await languageControls(codeCopyPage).zh.click()
+    const zhCodeCopyButton = codeBlock.locator('button[aria-label^="复制 "]')
+    const zhCopyActionLabel = await zhCodeCopyButton.getAttribute('aria-label')
+    assert.ok(zhCopyActionLabel, 'Chinese code block copy button has an aria-label')
+    await assertCopyButtonLabelInName(zhCodeCopyButton, '复制', 'zh idle')
+    await zhCodeCopyButton.click()
+    await expect(statusRegion).toHaveText('代码已复制到剪贴板')
+    await expect(zhCodeCopyButton).toBeFocused()
+    await expect(zhCodeCopyButton).toHaveAttribute('aria-label', zhCopyActionLabel)
+    await assertCopyButtonLabelInName(zhCodeCopyButton, '复制', 'zh copied')
+    await expect(copyFeedback).toHaveAttribute('aria-hidden', 'true')
+    await expect(copyFeedback).toHaveAttribute('data-copy-feedback', 'copied')
+    await expect(copyFeedback).toHaveText('已复制')
+    await expect(statusRegion).toHaveText('')
+    await expect(copyFeedback).toHaveCount(0)
+    await assertCopyButtonLabelInName(zhCodeCopyButton, '复制', 'zh reset')
+
+    await languageControls(codeCopyPage).en.click()
+    await codeCopyPage.setViewportSize({ width: 390, height: 844 })
+    await codeCopyButton.click()
+    await expect(copyFeedback).toHaveText('Copied')
+    await assertNoNewMobileOverflow(codeCopyPage, '/blogs/codex-remote-guide (copy feedback visible)')
+    pass('code block copy announces status, keeps focus/label/aria-label stable in EN and ZH, renders adjacent feedback, and avoids mobile overflow')
     await codeCopyContext.close()
 
     for (const colorScheme of ['light', 'dark']) {
@@ -1433,6 +1475,7 @@ async function main() {
       const failCodeBlock = codeCopyFailPage.locator('main div:has(> pre)').first()
       const failCopyButton = failCodeBlock.locator('button[aria-label^="Copy "]')
       const failStatusRegion = failCodeBlock.locator('[role="status"]')
+      const failFeedback = failCodeBlock.locator('[data-copy-feedback="error"]')
       await expect(failStatusRegion).toHaveAttribute('lang', 'en')
       const failActionLabel = await failCopyButton.getAttribute('aria-label')
       assert.ok(failActionLabel, `${colorScheme}: failing code block copy button has an aria-label`)
@@ -1440,10 +1483,12 @@ async function main() {
       await expect(failStatusRegion).toHaveText('Failed to copy code to clipboard')
       await expect(failCopyButton).toBeFocused()
       await expect(failCopyButton).toHaveAttribute('aria-label', failActionLabel)
-      await expect(failCopyButton).toContainText('Copy failed')
-      await expect(failCopyButton).toHaveClass(/text-destructive-ink/)
-      await failCopyButton.evaluate((btn) => Promise.allSettled(btn.getAnimations().map((animation) => animation.finished)))
-      const contrastInfo = await failCopyButton.locator('span').evaluate((el) => {
+      await assertCopyButtonLabelInName(failCopyButton, 'Copy', `${colorScheme} en error`)
+      await expect(failFeedback).toHaveAttribute('aria-hidden', 'true')
+      await expect(failFeedback).toHaveText('Copy failed')
+      await expect(failFeedback).toHaveClass(/text-destructive-ink/)
+      await failFeedback.evaluate((el) => Promise.allSettled(el.getAnimations().map((animation) => animation.finished)))
+      const contrastInfo = await failFeedback.locator('span').evaluate((el) => {
         function parseRgba(cssColor) {
           const match = cssColor.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/)
           if (!match) return null
@@ -1462,7 +1507,7 @@ async function main() {
             const c = v / 255
             return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
           }
-          return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b)
+          return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.722 * toLin(b)
         }
         const chain = []
         for (let cur = el; cur; cur = cur.parentElement) {
@@ -1492,10 +1537,25 @@ async function main() {
         `${colorScheme}: Copy failed text contrast ${contrastInfo.ratio}:1 must be >= 4.5:1 (${JSON.stringify(contrastInfo)})`,
       )
       await expect(failStatusRegion).toHaveText('')
-      await expect(failCopyButton).toContainText('Copy')
+      await expect(failFeedback).toHaveCount(0)
+      await assertCopyButtonLabelInName(failCopyButton, 'Copy', `${colorScheme} en error reset`)
+
+      await languageControls(codeCopyFailPage).zh.click()
+      const zhFailCopyButton = failCodeBlock.locator('button[aria-label^="复制 "]')
+      const zhFailActionLabel = await zhFailCopyButton.getAttribute('aria-label')
+      assert.ok(zhFailActionLabel, `${colorScheme}: failing Chinese code block copy button has an aria-label`)
+      await zhFailCopyButton.click()
+      await expect(failStatusRegion).toHaveText('复制代码失败')
+      await expect(zhFailCopyButton).toBeFocused()
+      await expect(zhFailCopyButton).toHaveAttribute('aria-label', zhFailActionLabel)
+      await assertCopyButtonLabelInName(zhFailCopyButton, '复制', `${colorScheme} zh error`)
+      await expect(failFeedback).toHaveAttribute('aria-hidden', 'true')
+      await expect(failFeedback).toHaveText('复制失败')
+      await expect(failStatusRegion).toHaveText('')
+      await expect(failFeedback).toHaveCount(0)
       await codeCopyFailContext.close()
     }
-    pass('code block copy failure announces error status, meets 4.5:1 contrast in light and dark modes, and preserves focus')
+    pass('code block copy failure announces error status, keeps button label stable in EN and ZH, meets 4.5:1 contrast in light and dark modes, and preserves focus')
 
     const codeCopyRaceContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
     await codeCopyRaceContext.addInitScript(() => {
@@ -1521,6 +1581,7 @@ async function main() {
     const raceCodeBlock = codeCopyRacePage.locator('main div:has(> pre)').first()
     const raceCopyButton = raceCodeBlock.locator('button[aria-label^="Copy "]')
     const raceStatusRegion = raceCodeBlock.locator('[role="status"]')
+    const raceFeedback = raceCodeBlock.locator('[data-copy-feedback]')
 
     // Second click succeeds first, then older first click fails: latest success must not be overwritten.
     await raceCopyButton.click()
@@ -1531,21 +1592,24 @@ async function main() {
       window.__copyAttempts[1].resolve()
     })
     await expect(raceStatusRegion).toHaveText('Code copied to clipboard')
-    await expect(raceCopyButton).toContainText('Copied')
+    await expect(raceFeedback).toHaveText('Copied')
+    await expect(raceCopyButton).toHaveText('Copy')
 
     await codeCopyRacePage.evaluate(() => {
       window.__copyAttempts[0].reject(new DOMException('Stale clipboard failure', 'NotAllowedError'))
     })
     await codeCopyRacePage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
     await expect(raceStatusRegion).toHaveText('Code copied to clipboard')
-    await expect(raceCopyButton).toContainText('Copied')
+    await expect(raceFeedback).toHaveText('Copied')
+    await expect(raceCopyButton).toHaveText('Copy')
     assert.equal(
       await codeCopyRacePage.evaluate(() => window.__execCommandCalls),
       0,
       'stale rejected copy attempt does not fall back to document.execCommand',
     )
     await expect(raceStatusRegion).toHaveText('')
-    await expect(raceCopyButton).toContainText('Copy')
+    await expect(raceFeedback).toHaveCount(0)
+    await expect(raceCopyButton).toHaveText('Copy')
 
     // Reverse order: second click fails first, then older first click succeeds: latest failure must not be overwritten.
     await raceCopyButton.click()
@@ -1556,18 +1620,21 @@ async function main() {
       window.__copyAttempts[3].reject(new DOMException('Latest clipboard failure', 'NotAllowedError'))
     })
     await expect(raceStatusRegion).toHaveText('Failed to copy code to clipboard')
-    await expect(raceCopyButton).toContainText('Copy failed')
+    await expect(raceFeedback).toHaveText('Copy failed')
+    await expect(raceCopyButton).toHaveText('Copy')
 
     await codeCopyRacePage.evaluate(() => {
       window.__copyAttempts[2].resolve()
     })
     await codeCopyRacePage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
     await expect(raceStatusRegion).toHaveText('Failed to copy code to clipboard')
-    await expect(raceCopyButton).toContainText('Copy failed')
+    await expect(raceFeedback).toHaveText('Copy failed')
+    await expect(raceCopyButton).toHaveText('Copy')
     await expect(raceStatusRegion).toHaveText('')
-    await expect(raceCopyButton).toContainText('Copy')
+    await expect(raceFeedback).toHaveCount(0)
+    await expect(raceCopyButton).toHaveText('Copy')
 
-    pass('code block copy ignores stale out-of-order completions for live status, visible state, and reset timer')
+    pass('code block copy ignores stale out-of-order completions for live status, visible feedback, and reset timer')
     await codeCopyRaceContext.close()
 
     async function assertKeyboardFocusOutline(targetPage, locator, label) {
