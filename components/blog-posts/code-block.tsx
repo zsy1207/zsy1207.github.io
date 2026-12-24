@@ -187,7 +187,7 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
             onClick={() => setIsWrapped((prev) => !prev)}
             className={cn(
               "focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors duration-150 hover:text-foreground",
-              isWrapped ? "bg-background/80 text-foreground" : "text-muted-foreground",
+              isWrapped ? "bg-background text-foreground" : "text-muted-foreground",
             )}
           >
             <WrapText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -226,7 +226,7 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
         data-wrapped={isWrapped ? "true" : "false"}
         className={cn(
           "focus-ring focus-ring-inset scroll-fade-x max-w-full overflow-x-auto overscroll-x-contain rounded-b-[11px] px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground/[0.92]",
-          isWrapped ? "whitespace-pre-wrap break-words" : "whitespace-pre [overflow-wrap:normal]",
+          isWrapped ? "whitespace-pre-wrap break-words" : "whitespace-pre",
         )}
       >
         <code className={cn("font-mono", language && `language-${language}`)}>{children ?? code}</code>

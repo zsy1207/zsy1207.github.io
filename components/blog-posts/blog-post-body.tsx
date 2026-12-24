@@ -69,7 +69,7 @@ export function BlogPostBody({ markdown }: { markdown: string }) {
               <HeadingAnchorLink
                 id={resolvedId}
                 headingText={headingText}
-                className="absolute right-0 top-[1.85rem] md:-left-7 md:right-auto"
+                className="absolute right-0 top-7 md:-left-7 md:right-auto"
               />
               <h2
                 id={resolvedId}

@@ -20,7 +20,7 @@ export function NewsPage() {
             return (
               <li
                 key={item.date}
-                className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3.5 md:grid-cols-[9rem_1.5rem_minmax(0,1fr)] md:gap-x-5"
+                className="grid break-inside-avoid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3.5 md:grid-cols-[9rem_1.5rem_minmax(0,1fr)] md:gap-x-5"
               >
                 <time
                   dateTime={item.date}

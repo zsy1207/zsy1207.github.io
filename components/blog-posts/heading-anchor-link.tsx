@@ -59,7 +59,7 @@ export function HeadingAnchorLink({ id, headingText, className }: HeadingAnchorL
       aria-label={label}
       onClick={handleClick}
       className={cn(
-        "focus-ring inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground opacity-60 transition-opacity transition-colors duration-150 hover:text-accent-ink hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100",
+        "focus-ring inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground opacity-60 transition-colors duration-150 hover:text-accent-ink hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100",
         className,
       )}
     >

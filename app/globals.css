@@ -30,12 +30,6 @@
     --control-surface: 214 16% 94%;
     --ring: 213 52% 33%;
     --radius: 0.5rem;
-    --syntax-comment: 215 16% 42%;
-    --syntax-keyword: 221 72% 44%;
-    --syntax-flag: 175 72% 28%;
-    --syntax-string: 28 80% 34%;
-    --syntax-variable: 268 58% 45%;
-    --syntax-number: 335 68% 42%;
   }
 
   .dark {
@@ -64,12 +58,6 @@
     --control-border: 220 15% 52%;
     --control-surface: 222 16% 14.5%;
     --ring: 211 66% 70%;
-    --syntax-comment: 215 18% 62%;
-    --syntax-keyword: 213 90% 72%;
-    --syntax-flag: 172 64% 60%;
-    --syntax-string: 36 86% 68%;
-    --syntax-variable: 270 80% 76%;
-    --syntax-number: 342 82% 74%;
   }
 }
 
@@ -77,17 +65,20 @@
   * {
     @apply border-border;
   }
-  :root {
+  :where(:root, [lang="en"]) {
     --tracking-body: -0.011em;
     --tracking-tight: -0.02em;
     --tracking-display: -0.035em;
     --leading-body: 1.72;
   }
-  html:lang(zh-CN) {
+  :where([lang="zh-CN"]) {
     --tracking-body: 0em;
     --tracking-tight: 0em;
     --tracking-display: 0em;
     --leading-body: 1.84;
+  }
+  :where([lang="en"], [lang="zh-CN"]) {
+    letter-spacing: var(--tracking-body);
   }
   body {
     @apply bg-background text-foreground antialiased;
@@ -177,18 +168,12 @@
   }
   .brand-icon-motion { transition: transform var(--motion-normal) var(--motion-ease); }
   .page-enter { min-width: 0; animation: page-enter var(--motion-normal) var(--motion-ease) both; }
-  .scroll-fade-x[data-scroll-fade="right"] {
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.25rem), transparent 100%);
-    mask-image: linear-gradient(to right, #000 calc(100% - 2.25rem), transparent 100%);
+  .scroll-fade-x[data-scroll-fade]:not([data-scroll-fade="none"]) {
+    -webkit-mask-image: linear-gradient(90deg, var(--sf-l, #000), #000 2.25rem, #000 calc(100% - 2.25rem), var(--sf-r, #000));
+    mask-image: linear-gradient(90deg, var(--sf-l, #000), #000 2.25rem, #000 calc(100% - 2.25rem), var(--sf-r, #000));
   }
-  .scroll-fade-x[data-scroll-fade="left"] {
-    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 2.25rem);
-    mask-image: linear-gradient(to right, transparent 0%, #000 2.25rem);
-  }
-  .scroll-fade-x[data-scroll-fade="both"] {
-    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 2.25rem, #000 calc(100% - 2.25rem), transparent 100%);
-    mask-image: linear-gradient(to right, transparent 0%, #000 2.25rem, #000 calc(100% - 2.25rem), transparent 100%);
-  }
+  .scroll-fade-x[data-scroll-fade="right"], .scroll-fade-x[data-scroll-fade="both"] { --sf-r: transparent; }
+  .scroll-fade-x[data-scroll-fade="left"], .scroll-fade-x[data-scroll-fade="both"] { --sf-l: transparent; }
   .blog-lightbox-dialog::backdrop {
     background: hsl(222 22% 6% / 0.82);
   }
@@ -201,12 +186,18 @@
   .prose-leading { line-height: var(--leading-body); }
 }
 
-.tok-comment { color: hsl(var(--syntax-comment)); font-style: italic; }
-.tok-keyword { color: hsl(var(--syntax-keyword)); font-weight: 500; }
-.tok-flag { color: hsl(var(--syntax-flag)); }
-.tok-string { color: hsl(var(--syntax-string)); }
-.tok-variable { color: hsl(var(--syntax-variable)); }
-.tok-number { color: hsl(var(--syntax-number)); }
+.tok-comment { color: hsl(215 16% 42%); font-style: italic; }
+.tok-keyword { color: hsl(221 72% 44%); font-weight: 500; }
+.tok-flag { color: hsl(175 72% 28%); }
+.tok-string { color: hsl(28 80% 34%); }
+.tok-variable { color: hsl(268 58% 45%); }
+.tok-number { color: hsl(335 68% 42%); }
+.dark .tok-comment { color: hsl(215 18% 62%); }
+.dark .tok-keyword { color: hsl(213 90% 72%); }
+.dark .tok-flag { color: hsl(172 64% 60%); }
+.dark .tok-string { color: hsl(36 86% 68%); }
+.dark .tok-variable { color: hsl(270 80% 76%); }
+.dark .tok-number { color: hsl(342 82% 74%); }
 
 @keyframes page-enter {
   from { opacity: 0.7; }
@@ -243,4 +234,62 @@ html[data-motion="reduced"] *::after {
   animation: none !important;
   transition: none !important;
   scroll-behavior: auto !important;
+}
+
+@media print {
+  @page {
+    margin: 1.5cm;
+  }
+
+  :root,
+  .dark {
+    color-scheme: light;
+    --background: 0 0% 100%;
+    --foreground: 220 22% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 220 22% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 22% 11%;
+    --primary: 220 22% 13%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 214 16% 96%;
+    --secondary-foreground: 220 22% 13%;
+    --muted: 214 16% 96%;
+    --muted-foreground: 218 11% 42%;
+    --accent: 214 20% 94.5%;
+    --accent-foreground: 220 22% 11%;
+    --accent-ink: 213 52% 33%;
+    --link-underline: 213 46% 50%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+    --destructive-ink: 0 72% 42%;
+    --border: 216 14% 90%;
+    --input: 216 14% 87%;
+    --control-border: 216 14% 52%;
+    --control-surface: 214 16% 94%;
+    --ring: 213 52% 33%;
+  }
+
+  html,
+  body,
+  .dark,
+  .dark body {
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: hsl(var(--foreground)) !important;
+  }
+
+  main {
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
 }

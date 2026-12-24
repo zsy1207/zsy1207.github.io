@@ -92,8 +92,8 @@ export function BlogImageLightbox({
         : "放大图片"
 
   return (
-    <figure className="my-6 overflow-hidden rounded-xl border border-border/75 bg-card shadow-[0_8px_24px_-14px_hsl(var(--foreground)/0.12)]">
-      <div className="relative bg-secondary/50">
+    <figure className="my-6 overflow-hidden rounded-xl border border-border/75 bg-card shadow-sm">
+      <div className="relative bg-secondary">
         <button
           ref={triggerRef}
           type="button"
@@ -104,7 +104,7 @@ export function BlogImageLightbox({
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background/90 px-2.5 py-1 text-xs font-medium text-foreground shadow-sm transition-colors duration-150 group-hover:bg-background"
+            className="pointer-events-none absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-sm"
           >
             <svg
               viewBox="0 0 24 24"
@@ -132,13 +132,13 @@ export function BlogImageLightbox({
             loading={isLeadImage ? undefined : "lazy"}
             decoding="async"
             alt={alt}
-            className="blog-figure-img block h-auto w-full object-cover p-1.5"
+            className="blog-figure-img block h-auto w-full object-cover p-2"
           />
         </button>
       </div>
       <figcaption
         lang={langTag}
-        className="border-t border-border/60 bg-secondary/50 px-4 py-2 text-center text-xs text-muted-foreground"
+        className="border-t border-border/75 bg-secondary px-4 py-2 text-center text-xs text-muted-foreground"
       >
         {captionHint}
       </figcaption>
@@ -156,7 +156,7 @@ export function BlogImageLightbox({
       >
         {isOpen && (
           <div className="flex h-full w-full flex-col">
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/75 bg-background px-4 py-2.5">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/75 bg-background px-4 py-2">
               <p className="min-w-0 truncate text-xs font-medium text-muted-foreground">
                 {alt || captionHint}
               </p>
@@ -165,7 +165,7 @@ export function BlogImageLightbox({
                   type="button"
                   aria-pressed={isZoomed}
                   onClick={() => setIsZoomed((prev) => !prev)}
-                  className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/80 px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
+                  className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
                 >
                   {isZoomed ? (
                     <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
@@ -177,7 +177,7 @@ export function BlogImageLightbox({
                 <button
                   type="button"
                   onClick={closeLightbox}
-                  className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/80 px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
+                  className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{closeLabel}</span>
@@ -186,7 +186,7 @@ export function BlogImageLightbox({
             </div>
             <div
               className={cn(
-                "flex-1 overflow-auto overscroll-contain p-4 sm:p-6",
+                "flex-1 overflow-auto p-4 sm:p-6",
                 isZoomed ? "flex items-start justify-start" : "flex items-center justify-center",
               )}
               onClick={(event) => {
