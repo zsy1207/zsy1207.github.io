@@ -8,10 +8,12 @@ import sitemap, { dynamic as sitemapDynamic } from "../app/sitemap"
 import { BLOG_POSTS } from "../content/blog-posts"
 import { getPublicImageDimensions } from "../lib/image-dimensions"
 import {
+  DEFAULT_SITE_URL,
   DEFAULT_SOCIAL_IMAGE,
   SITE_NAME,
   SITE_URL,
   STATIC_ROUTES,
+  resolveSiteUrl,
   resolveSocialImage,
 } from "../lib/site-metadata"
 
@@ -61,11 +63,30 @@ test("resolveSocialImage resolves local dimensions and falls back to default ima
   assert.deepEqual(resolveSocialImage(undefined, "Fallback"), { ...DEFAULT_SOCIAL_IMAGE })
 })
 
-test("all static routes define canonical, OpenGraph, and Twitter metadata", async () => {
+test("resolveSiteUrl defaults to shiyangzhou.com and normalizes deployment env overrides", () => {
+  assert.equal(DEFAULT_SITE_URL, "https://shiyangzhou.com")
+  assert.equal(resolveSiteUrl({}), "https://shiyangzhou.com")
+  assert.equal(resolveSiteUrl({ SITE_URL: "https://shiyangzhou.com/" }), "https://shiyangzhou.com")
+  assert.equal(
+    resolveSiteUrl({ NEXT_PUBLIC_SITE_URL: "https://preview.shiyangzhou.com///" }),
+    "https://preview.shiyangzhou.com",
+  )
+  assert.equal(
+    resolveSiteUrl({
+      SITE_URL: "https://shiyangzhou.com",
+      NEXT_PUBLIC_SITE_URL: "https://other.example.com",
+    }),
+    "https://shiyangzhou.com",
+  )
+  assert.throws(() => resolveSiteUrl({ SITE_URL: "not-a-url" }), /Invalid SITE_URL/)
+  assert.throws(() => resolveSiteUrl({ SITE_URL: "ftp://shiyangzhou.com" }), /protocol must be/)
+  assert.throws(() => resolveSiteUrl({ SITE_URL: "https://shiyangzhou.com/?foo=bar" }), /query strings/)
+})
+
+test("all active static routes define canonical, OpenGraph, and Twitter metadata", async () => {
   const [
     { metadata: homeMetadata },
     { metadata: resumeMetadata },
-    { metadata: researchMetadata },
     { metadata: publicationsMetadata },
     { metadata: blogsMetadata },
     { metadata: projectsMetadata },
@@ -73,7 +94,6 @@ test("all static routes define canonical, OpenGraph, and Twitter metadata", asyn
   ] = await Promise.all([
     import("../app/page"),
     import("../app/(routes)/resume/page"),
-    import("../app/(routes)/research/page"),
     import("../app/(routes)/publications/page"),
     import("../app/(routes)/blogs/page"),
     import("../app/(routes)/projects/page"),
@@ -83,7 +103,6 @@ test("all static routes define canonical, OpenGraph, and Twitter metadata", asyn
   const routeEntries = [
     ["/", homeMetadata],
     ["/resume", resumeMetadata],
-    ["/research", researchMetadata],
     ["/publications", publicationsMetadata],
     ["/blogs", blogsMetadata],
     ["/projects", projectsMetadata],
@@ -134,7 +153,7 @@ test("blog post generateMetadata includes article social image and Twitter card"
   assert.equal((twitterImages[0] as { url: string }).url, "/blog/blog1.png")
 })
 
-test("sitemap and robots routes are force-static and emit expected crawl entries", () => {
+test("sitemap and robots routes are force-static, exclude /research, and derive URLs from SITE_URL", () => {
   assert.equal(sitemapDynamic, "force-static")
   assert.equal(robotsDynamic, "force-static")
 
@@ -144,6 +163,10 @@ test("sitemap and robots routes are force-static and emit expected crawl entries
     const expectedUrl = route === "/" ? SITE_URL : `${SITE_URL}${route}`
     assert.ok(urls.includes(expectedUrl), `sitemap missing static route ${expectedUrl}`)
   }
+  assert.ok(
+    !urls.some((url) => url.endsWith("/research")),
+    "sitemap must not advertise retired /research route",
+  )
   for (const post of BLOG_POSTS) {
     const postUrl = `${SITE_URL}/blogs/${post.slug}`
     const match = entries.find((entry) => entry.url === postUrl)
@@ -154,4 +177,22 @@ test("sitemap and robots routes are force-static and emit expected crawl entries
   const robotsConfig = robots()
   assert.equal(robotsConfig.sitemap, `${SITE_URL}/sitemap.xml`)
   assert.deepEqual(robotsConfig.rules, { userAgent: "*", allow: "/" })
+
+  const previousSiteUrl = process.env.SITE_URL
+  try {
+    process.env.SITE_URL = "https://preview.shiyangzhou.com/"
+    const overrideEntries = sitemap()
+    assert.equal(overrideEntries[0]?.url, "https://preview.shiyangzhou.com")
+    assert.ok(
+      overrideEntries.every((entry) => entry.url.startsWith("https://preview.shiyangzhou.com")),
+      "sitemap entries must derive from SITE_URL override",
+    )
+    assert.equal(robots().sitemap, "https://preview.shiyangzhou.com/sitemap.xml")
+  } finally {
+    if (previousSiteUrl === undefined) {
+      delete process.env.SITE_URL
+    } else {
+      process.env.SITE_URL = previousSiteUrl
+    }
+  }
 })

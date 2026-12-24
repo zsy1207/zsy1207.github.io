@@ -251,9 +251,11 @@ function assertExportedOflNotice(rootDir) {
   console.log('PASS exported site includes verified upstream Adobe 2014-2021 SIL OFL 1.1 notice at out/fonts/OFL-Noto-Sans-SC.txt')
 }
 
+const { resolveSiteUrl } = require('../lib/site-url.cjs')
+
 function assertStaticSeoOutputs(rootDir) {
   const outDir = path.join(rootDir, 'out')
-  const siteUrl = 'https://zsy1207.github.io'
+  const siteUrl = resolveSiteUrl()
 
   const faviconPath = path.join(outDir, 'favicon.svg')
   assert.ok(fs.existsSync(faviconPath), `expected exported adaptive favicon at ${faviconPath}`)
@@ -288,19 +290,22 @@ function assertStaticSeoOutputs(rootDir) {
   const expectedSitemapUrls = [
     siteUrl,
     `${siteUrl}/resume`,
-    `${siteUrl}/research`,
     `${siteUrl}/publications`,
     `${siteUrl}/blogs`,
     `${siteUrl}/projects`,
     `${siteUrl}/news`,
     `${siteUrl}/blogs/codex-remote-guide`,
   ]
-  for (const url of expectedSitemapUrls) {
-    assert.ok(
-      sitemapXml.includes(`<loc>${url}</loc>`),
-      `out/sitemap.xml missing <loc>${url}</loc>`,
-    )
-  }
+  const actualLocs = Array.from(sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g), (match) => match[1])
+  assert.deepEqual(
+    actualLocs,
+    expectedSitemapUrls,
+    `out/sitemap.xml <loc> entries must exactly match active routes under ${siteUrl}`,
+  )
+  assert.ok(
+    !sitemapXml.includes('/research'),
+    'out/sitemap.xml must not advertise retired /research route',
+  )
   assert.match(
     sitemapXml,
     /<lastmod>2026-04-17<\/lastmod>/,
@@ -310,7 +315,6 @@ function assertStaticSeoOutputs(rootDir) {
   const routeChecks = [
     { file: 'index.html', canonical: siteUrl, image: `${siteUrl}/og-image.jpg` },
     { file: 'resume.html', canonical: `${siteUrl}/resume`, image: `${siteUrl}/og-image.jpg` },
-    { file: 'research.html', canonical: `${siteUrl}/research`, image: `${siteUrl}/og-image.jpg` },
     { file: 'publications.html', canonical: `${siteUrl}/publications`, image: `${siteUrl}/og-image.jpg` },
     { file: 'blogs.html', canonical: `${siteUrl}/blogs`, image: `${siteUrl}/og-image.jpg` },
     { file: 'projects.html', canonical: `${siteUrl}/projects`, image: `${siteUrl}/og-image.jpg` },
@@ -336,6 +340,10 @@ function assertStaticSeoOutputs(rootDir) {
       html.includes(`rel="canonical" href="${canonical}"`) || html.includes(`href="${canonical}" rel="canonical"`),
       `${file}: missing canonical link for ${canonical}`,
     )
+    assert.ok(
+      html.includes(`property="og:url" content="${canonical}"`),
+      `${file}: missing og:url=${canonical}`,
+    )
     assert.match(html, /property="og:title"/, `${file}: missing og:title`)
     assert.match(html, /property="og:description"/, `${file}: missing og:description`)
     assert.ok(
@@ -352,7 +360,7 @@ function assertStaticSeoOutputs(rootDir) {
     )
   }
 
-  console.log(`PASS exported SEO files (favicon.svg, apple-touch-icon.png, og-image.jpg, robots.txt, sitemap.xml) and head metadata verified across ${routeChecks.length} routes`)
+  console.log(`PASS exported SEO files (favicon.svg, apple-touch-icon.png, og-image.jpg, robots.txt, sitemap.xml) and head metadata verified for ${siteUrl} across ${routeChecks.length} routes`)
 }
 
 try {

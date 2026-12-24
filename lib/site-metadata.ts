@@ -1,7 +1,9 @@
 import type { Metadata } from "next"
 import { getPublicImageDimensions } from "./image-dimensions"
+import { DEFAULT_SITE_URL, resolveSiteUrl } from "./site-url.cjs"
 
-export const SITE_URL = "https://zsy1207.github.io"
+export { DEFAULT_SITE_URL, resolveSiteUrl }
+export const SITE_URL = resolveSiteUrl()
 export const SITE_NAME = "Shiyang (Zephyr) Zhou"
 export const SITE_DESCRIPTION =
   "M.Sc. student in Meteorology at Fudan University; ocean-ice-atmosphere interactions, climate dynamics, monsoons, and extreme weather research."
@@ -16,7 +18,6 @@ export const DEFAULT_SOCIAL_IMAGE = {
 export const STATIC_ROUTES = [
   "/",
   "/resume",
-  "/research",
   "/publications",
   "/blogs",
   "/projects",
