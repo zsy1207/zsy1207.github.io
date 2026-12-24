@@ -30,7 +30,7 @@ export function NotFoundPage() {
         size="sm"
         className="group mt-8 gap-2 rounded-lg px-4 text-sm font-medium"
       >
-        <Link href="/">
+        <Link href="/" prefetch={false}>
           <ArrowLeft
             className="h-4 w-4 transition-transform duration-150 motion-safe:group-hover:-translate-x-0.5"
             aria-hidden="true"

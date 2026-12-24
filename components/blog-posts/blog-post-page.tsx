@@ -19,6 +19,7 @@ function BackToPostsLink({ label }: { label: string }) {
   return (
     <Link
       href="/blogs"
+      prefetch={false}
       className="focus-ring group inline-flex min-h-11 items-center gap-2 rounded-sm text-sm text-muted-foreground transition-colors duration-150 hover:text-accent-ink"
     >
       <ArrowLeft

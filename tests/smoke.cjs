@@ -951,6 +951,91 @@ async function assertPartialCjkSystemFontRendering(errors) {
   }
 }
 
+async function assertNoEagerInternalPrefetch(browser, errors) {
+  const coldLoadCases = [
+    {
+      route: '/',
+      activePageChunkRe: /^\/_next\/static\/chunks\/app\/page-[^/]+\.js$/,
+    },
+    {
+      route: '/blogs',
+      activePageChunkRe: /^\/_next\/static\/chunks\/app\/\(routes\)\/blogs\/page-[^/]+\.js$/,
+    },
+  ]
+
+  for (const { route, activePageChunkRe } of coldLoadCases) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+    try {
+      const page = await newPage(context)
+      collectBrowserErrors(page, errors)
+      const cdp = await context.newCDPSession(page)
+      await cdp.send('Network.enable')
+      await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+
+      const requestedUrls = []
+      const onRequest = (request) => {
+        requestedUrls.push(request.url())
+      }
+      page.on('request', onRequest)
+      try {
+        const response = await page.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
+        assert.equal(response.status(), 200, `cold prefetch check ${route}: response status`)
+      } finally {
+        page.off('request', onRequest)
+      }
+
+      const rscPrefetches = requestedUrls.filter((url) => /\.txt\?(?:.*&)?_rsc=/i.test(url))
+      assert.deepEqual(
+        rscPrefetches,
+        [],
+        `cold load ${route}: unexpected .txt?_rsc= prefetch requests: ${JSON.stringify(rscPrefetches)}`,
+      )
+
+      const pageChunks = requestedUrls
+        .map((url) => decodeURIComponent(new URL(url).pathname))
+        .filter((pathname) => /^\/_next\/static\/chunks\/app\/(?:.+\/)?page-[^/]+\.js$/.test(pathname))
+      assert.ok(
+        pageChunks.some((pathname) => activePageChunkRe.test(pathname)),
+        `cold load ${route}: expected active route chunk matching ${activePageChunkRe}, got ${JSON.stringify(pageChunks)}`,
+      )
+      const nonActivePageChunks = pageChunks.filter((pathname) => !activePageChunkRe.test(pathname))
+      assert.deepEqual(
+        nonActivePageChunks,
+        [],
+        `cold load ${route}: unexpected non-active route page chunks: ${JSON.stringify(nonActivePageChunks)}`,
+      )
+
+      if (route === '/') {
+        await page.evaluate(() => {
+          window.__spaNavMarker = 'prefetch-check'
+        })
+        await page.locator('header nav:visible a[href="/blogs"]').click()
+        await page.waitForURL('**/blogs')
+        const postLink = page.locator('#blogs-results a[href="/blogs/codex-remote-guide"]')
+        await expect(postLink).toBeVisible()
+        assert.equal(
+          await page.evaluate(() => window.__spaNavMarker),
+          'prefetch-check',
+          'navigating from / to /blogs should use client-side routing',
+        )
+
+        await postLink.click()
+        await page.waitForURL('**/blogs/codex-remote-guide')
+        await expect(page.locator('article')).toBeVisible()
+        assert.equal(
+          await page.evaluate(() => window.__spaNavMarker),
+          'prefetch-check',
+          'navigating from /blogs to /blogs/codex-remote-guide should use client-side routing',
+        )
+      }
+    } finally {
+      await context.close()
+    }
+  }
+
+  pass('cold loads skip eager internal link prefetches while click navigation stays client-side')
+}
+
 async function main() {
   const browser = await chromium.launch({
     headless: true,
@@ -1379,6 +1464,7 @@ async function main() {
     pass('preferences synchronize across tabs, including storage clearing')
     await sharedStorage.close()
 
+    await assertNoEagerInternalPrefetch(browser, errors)
     const homepageCjkChars = await assertRouteCjkFontUsage(browser, errors)
     await assertControlledFullNativeCjkSkipsWebfontDownloads(homepageCjkChars, errors)
     await assertNoCjkSystemFontRendering(errors)

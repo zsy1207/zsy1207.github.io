@@ -40,7 +40,7 @@ export function ListEntry({ href, external = false, title, meta, summary, action
     <li className="border-b border-border/75">
       {external
         ? <a href={href} target="_blank" rel="noopener noreferrer" className={className}>{content}</a>
-        : <Link href={href} className={className}>{content}</Link>}
+        : <Link href={href} prefetch={false} className={className}>{content}</Link>}
     </li>
   )
 }
