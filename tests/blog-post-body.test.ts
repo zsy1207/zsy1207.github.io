@@ -11,7 +11,7 @@ import { BLOG_POSTS } from "../content/blog-posts"
 import { codexRemoteHpcGuidePost } from "../content/blog-posts/codex-remote-guide"
 import { LanguageProvider } from "../context/language-context"
 import { createHeadingSlugger, extractBlogHeadings, slugifyHeading } from "../lib/blog-toc"
-import { tokenizeCode } from "../lib/syntax-highlight"
+import { renderHighlightedCode, tokenizeCode } from "../lib/syntax-highlight"
 
 ;(globalThis as typeof globalThis & { React?: typeof React }).React = React
 
@@ -240,6 +240,95 @@ test("build-time syntax highlighter tokenizes powershell, bash, ssh-config, and 
   for (const [, inner] of codeBlocks) {
     assert.match(inner, /class="tok-/, `expected highlighted syntax tokens inside code block: ${inner.slice(0, 120)}`)
   }
+})
+
+test("renderHighlightedCode emits flat strings and spans without Fragment wrappers and preserves exact text", () => {
+  function collectTextAndAssertNoFragments(node: React.ReactNode): string {
+    if (typeof node === "string" || typeof node === "number") return String(node)
+    if (node == null || typeof node === "boolean") return ""
+    if (Array.isArray(node)) {
+      return node.map(collectTextAndAssertNoFragments).join("")
+    }
+    if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+      assert.notEqual(node.type, React.Fragment, "renderHighlightedCode must not emit React.Fragment nodes")
+      assert.equal(node.type, "span", "renderHighlightedCode elements must be <span> token wrappers")
+      assert.notEqual(node.key, null, "highlighted <span> elements must have an explicit key")
+      return collectTextAndAssertNoFragments(node.props.children)
+    }
+    return ""
+  }
+
+  const samples: Array<{ language: string; code: string }> = [
+    {
+      language: "powershell",
+      code: [
+        'ssh-keygen -t ed25519 -C "my-pc"',
+        "",
+        "Get-Service ssh-agent | Set-Service -StartupType Automatic",
+        "ssh-add $env:USERPROFILE\\.ssh\\id_ed25519",
+      ].join("\n"),
+    },
+    {
+      language: "bash",
+      code: [
+        "# proxy setup",
+        "export http_proxy=http://127.0.0.1:1080",
+        'export HTTP_PROXY="$http_proxy"',
+        "",
+        "chmod 700 ~/.ssh",
+      ].join("\n"),
+    },
+    {
+      language: "ssh-config",
+      code: [
+        "Host xxx",
+        "  HostName 10.1.2.3",
+        "  Port 22",
+        "  TCPKeepAlive yes",
+        '  IdentityFile "C:\\Users\\me\\.ssh\\id_ed25519"',
+      ].join("\n"),
+    },
+    {
+      language: "md",
+      code: [
+        "## Slurm workflow",
+        "",
+        "- Use `srun` with **GPU** nodes",
+        "```bash",
+        "#SBATCH --nodes=1",
+        "srun hostname",
+        "```",
+        "",
+        "<note>",
+      ].join("\n"),
+    },
+  ]
+
+  for (const { language, code } of samples) {
+    const rendered = renderHighlightedCode(code, language)
+    assert.ok(Array.isArray(rendered), `expected flat ReactNode[] for ${language}`)
+    const spanKeys = new Set<string>()
+    for (const item of rendered) {
+      assert.ok(
+        typeof item === "string" || (React.isValidElement(item) && item.type === "span"),
+        `expected top-level string or <span> in ${language} output`,
+      )
+      if (React.isValidElement(item) && item.key !== null) {
+        assert.ok(!spanKeys.has(item.key), `duplicate span key ${item.key} in ${language}`)
+        spanKeys.add(item.key)
+      }
+    }
+    assert.equal(
+      collectTextAndAssertNoFragments(rendered),
+      code,
+      `concatenated text mismatch for ${language}`,
+    )
+  }
+
+  // Plain or unknown languages return the raw string directly
+  assert.equal(renderHighlightedCode("plain\ntext"), "plain\ntext")
+  assert.equal(renderHighlightedCode("plain\ntext", "unknown-lang"), "plain\ntext")
+  assert.equal(renderHighlightedCode("", "bash"), "")
 })
 
 test("computeScrollFadeState reports none, right, both, and left states accurately", () => {

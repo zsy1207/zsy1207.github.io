@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react"
+import type { ReactNode } from "react"
 
 export type SyntaxTokenType =
   | "plain"
@@ -420,18 +420,35 @@ export function renderHighlightedCode(code: string, language?: string): ReactNod
   const hasStyledTokens = lines.some((line) => line.some((token) => token.type !== "plain"))
   if (!hasStyledTokens) return code
 
-  return lines.map((lineTokens, lineIndex) => (
-    <Fragment key={lineIndex}>
-      {lineTokens.map((token, tokenIndex) =>
-        token.type === "plain" ? (
-          <Fragment key={tokenIndex}>{token.value}</Fragment>
-        ) : (
-          <span key={tokenIndex} className={TOKEN_CLASS[token.type]}>
+  const nodes: ReactNode[] = []
+  let plainBuffer = ""
+  let spanKey = 0
+
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const lineTokens = lines[lineIndex]
+    for (const token of lineTokens) {
+      if (token.type === "plain") {
+        plainBuffer += token.value
+      } else {
+        if (plainBuffer) {
+          nodes.push(plainBuffer)
+          plainBuffer = ""
+        }
+        nodes.push(
+          <span key={spanKey++} className={TOKEN_CLASS[token.type]}>
             {token.value}
-          </span>
-        ),
-      )}
-      {lineIndex < lines.length - 1 ? "\n" : null}
-    </Fragment>
-  ))
+          </span>,
+        )
+      }
+    }
+    if (lineIndex < lines.length - 1) {
+      plainBuffer += "\n"
+    }
+  }
+
+  if (plainBuffer) {
+    nodes.push(plainBuffer)
+  }
+
+  return nodes
 }

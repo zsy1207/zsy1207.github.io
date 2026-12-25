@@ -239,7 +239,7 @@ export function renderBlogPostBody(markdown: string): {
           const highlighted = renderHighlightedCode(normalizedCode, language)
 
           return (
-            <CodeBlock code={normalizedCode} language={language}>
+            <CodeBlock language={language}>
               {highlighted}
             </CodeBlock>
           )
