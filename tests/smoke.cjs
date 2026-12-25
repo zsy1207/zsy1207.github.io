@@ -183,12 +183,6 @@ async function buildEnglishBlogFixture() {
     import { LanguageProvider } from "@/context/language-context"
     import { AnimationProvider } from "@/context/animation-context"
 
-    const HEADINGS = [
-      { id: "overview", text: "Overview", level: 2 as const },
-      { id: "workflow", text: "Workflow", level: 2 as const },
-      { id: "diagram", text: "Diagram", level: 2 as const },
-    ]
-
     export function EnglishBlogFixtureApp() {
       return (
         <ThemeProvider>
@@ -200,13 +194,12 @@ async function buildEnglishBlogFixture() {
                   date="2026-04-20"
                   tags={["experience"]}
                   contentLanguage="en"
-                  headings={HEADINGS}
                 >
                   <h1>English Climate Notes</h1>
                   <h2 id="overview">Overview</h2>
                   <p>This article explains ocean-atmosphere coupling in English.</p>
                   <h2 id="workflow">Workflow</h2>
-                  <CodeBlock code="echo climate-run" language="bash" />
+                  <CodeBlock language="bash">echo climate-run</CodeBlock>
                   <h2 id="diagram">Diagram</h2>
                   <BlogImageLightbox src="/blog/blog1.webp" alt="English diagram" width={800} height={450} isLeadImage />
                 </BlogPostPage>
@@ -2195,54 +2188,38 @@ async function main() {
     await page.waitForURL('**/blogs/codex-remote-guide')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
 
-    const languageNotice = page.locator('article aside[role="note"]')
-    await expect(languageNotice).toBeVisible()
-    await expect(languageNotice).toContainText('This article is currently available in Chinese only.')
-    const switchToChineseBtn = languageNotice.getByRole('button', { name: 'Switch site to Chinese' })
-    await expect(switchToChineseBtn).toBeVisible()
-    const tocNav = page.locator('article nav')
-    await expect(tocNav).toHaveCount(1)
-    await expect(tocNav).toHaveAccessibleName('On this page')
-    const tocList = tocNav.locator('ol')
-    await expect(tocList).toHaveAttribute('lang', 'zh-CN')
-    const tocLinks = tocNav.locator('a[href^="#"]')
-    const tocCount = await tocLinks.count()
-    assert.ok(tocCount >= 11, `/blogs/codex-remote-guide: expected at least 11 TOC links, got ${tocCount}`)
+    const directArticleBody = page.locator('article > div')
+    const articleHeadings = page.locator('article h2[id], article h3[id], article h4[id]')
+    const initialHeadingIds = await articleHeadings.evaluateAll((items) => items.map((item) => item.id))
+    assert.ok(initialHeadingIds.length >= 12, '/blogs/codex-remote-guide: expected heading IDs')
+    assert.equal(new Set(initialHeadingIds).size, initialHeadingIds.length, 'heading IDs must be unique')
 
-    const assertTocTargetsLinked = async (phase) => {
-      const tocHrefs = await tocLinks.evaluateAll((items) => items.map((item) => item.getAttribute('href')))
-      assert.equal(tocHrefs.length, tocCount, `/blogs/codex-remote-guide (${phase}): TOC link count preserved`)
-      for (const href of tocHrefs) {
-        assert.ok(href && href.startsWith('#'), `TOC link has fragment href (${phase}): ${href}`)
-        const targetId = href.slice(1)
-        const targetExists = await page.evaluate((id) => {
-          const el = document.getElementById(id)
-          return Boolean(el && el.closest('article') && /^H[2-4]$/.test(el.tagName))
-        }, targetId)
-        assert.equal(targetExists, true, `/blogs/codex-remote-guide (${phase}): TOC target #${targetId} exists in article`)
-      }
+    const assertArticlePresentation = async (phase, expectedBodyLang) => {
+      await expect(page.locator('article aside[role="note"], article nav')).toHaveCount(0)
+      await expect(page.locator('article div.group > a[href^="#"]')).toHaveCount(0)
+      await expect(page.getByRole('link', { name: /Copy link to section:|复制章节链接：/ })).toHaveCount(0)
+      await expect(directArticleBody).toHaveCount(1)
+      assert.equal(await directArticleBody.getAttribute('lang'), expectedBodyLang, `/blogs/codex-remote-guide (${phase}): body language boundary`)
+      assert.deepEqual(
+        await articleHeadings.evaluateAll((items) => items.map((item) => item.id)),
+        initialHeadingIds,
+        `/blogs/codex-remote-guide (${phase}): deep-link IDs remain stable`,
+      )
     }
 
-    await assertTocTargetsLinked('EN initial')
+    await assertArticlePresentation('EN initial', 'zh-CN')
 
-    await switchToChineseBtn.click()
-    assert.equal(new URL(page.url()).pathname, '/blogs/codex-remote-guide', 'Switch site to Chinese stays on the same article')
+    await lang.zh.click()
+    assert.equal(new URL(page.url()).pathname, '/blogs/codex-remote-guide', 'Global language switch stays on the same article')
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
     await expect(lang.zh).toHaveAttribute('aria-pressed', 'true')
-    await expect(languageNotice).toHaveCount(0)
-    await expect(tocNav).toHaveAccessibleName('目录')
-    assert.equal(await tocList.getAttribute('lang'), null)
-    await assertTocTargetsLinked('ZH after notice switch')
+    await assertArticlePresentation('ZH after global language switch', null)
 
     await lang.en.click()
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await expect(lang.en).toHaveAttribute('aria-pressed', 'true')
-    await expect(languageNotice).toBeVisible()
-    await expect(switchToChineseBtn).toBeVisible()
-    await expect(tocNav).toHaveAccessibleName('On this page')
-    await expect(tocList).toHaveAttribute('lang', 'zh-CN')
-    await assertTocTargetsLinked('EN after switching back')
-    pass('blog list badge, inline Chinese-only notice switch button, and linked TOC work end-to-end across EN/ZH')
+    await assertArticlePresentation('EN after switching back', 'zh-CN')
+    pass('blog list badge stays intact; articles omit language notices, TOC and heading icon controls while preserving body language boundaries and deep-link IDs')
 
     await page.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     await expect(page.locator('article pre[role="region"]')).toHaveCount(0)
@@ -3069,12 +3046,9 @@ async function main() {
     )
     await blockedLangPage.goto(`${baseURL}/publications`, { waitUntil: 'domcontentloaded' })
     assert.equal(await blockedLangPage.title(), '出版物 · 周世扬', 'blocked JS publications route must localize document.title to Chinese')
-    await expect(blockedLangPage.getByRole('button', { name: '复制 [1] 的引用', exact: true })).toBeVisible()
-    await expect(blockedLangPage.getByRole('button', { name: '复制 [1] 的 BibTeX', exact: true })).toBeVisible()
     const blockedPubsState = await blockedLangPage.evaluate(() => {
       const citations = Array.from(document.querySelectorAll('main ol > li p'))
-      const zhCopySpans = Array.from(document.querySelectorAll('[data-publication-copy] .lang-zh'))
-      const enCopySpans = Array.from(document.querySelectorAll('[data-publication-copy] .lang-en'))
+      const doiLinks = citations.flatMap((p) => Array.from(p.querySelectorAll('a[href^="https://doi.org/"]')))
       const firstCitationStyle = citations[0] ? getComputedStyle(citations[0]) : null
       const fontSize = firstCitationStyle ? parseFloat(firstCitationStyle.fontSize) : 0
       return {
@@ -3086,10 +3060,11 @@ async function main() {
         expectedLatinTracking: fontSize * -0.011,
         firstCitationLineHeight: firstCitationStyle ? parseFloat(firstCitationStyle.lineHeight) : null,
         expectedLatinLineHeight: fontSize * 1.72,
-        allZhCopyVisible: zhCopySpans.length > 0 && zhCopySpans.every((el) => getComputedStyle(el).display !== 'none'),
-        allEnCopyHidden: enCopySpans.length > 0 && enCopySpans.every((el) => getComputedStyle(el).display === 'none'),
-        allZhCopyResolvedLangZh: zhCopySpans.length > 0 && zhCopySpans.every((el) => el.closest('[lang]')?.getAttribute('lang') === 'zh-CN'),
-        noZhCopyUnderLangEn: zhCopySpans.length > 0 && zhCopySpans.every((el) => !el.parentElement?.closest('[lang="en"]')),
+        doiCount: doiLinks.length,
+        oneDoiPerCitation: citations.every((p) => p.querySelectorAll('a[href^="https://doi.org/"]').length === 1),
+        allDoiVisible: doiLinks.every((el) => el.getClientRects().length > 0 && el.innerText.trim() === el.getAttribute('href')),
+        allDoiLangEn: doiLinks.every((el) => el.closest('[lang]')?.getAttribute('lang') === 'en'),
+        extraActions: document.querySelectorAll('main ol > li button, main [data-publication-actions], main ol > li [role="status"]').length,
       }
     })
     assert.equal(blockedPubsState.lang, 'zh-CN', `blocked publications route must keep html[lang='zh-CN']: ${JSON.stringify(blockedPubsState)}`)
@@ -3103,24 +3078,28 @@ async function main() {
       Math.abs(blockedPubsState.firstCitationLineHeight - blockedPubsState.expectedLatinLineHeight) < 0.05,
       `English citation must keep 1.72 Latin line-height before hydration: ${JSON.stringify(blockedPubsState)}`,
     )
-    assert.equal(blockedPubsState.allZhCopyVisible, true, `Chinese publication copy labels must be visible: ${JSON.stringify(blockedPubsState)}`)
-    assert.equal(blockedPubsState.allEnCopyHidden, true, `English publication copy labels must be display:none: ${JSON.stringify(blockedPubsState)}`)
-    assert.equal(blockedPubsState.allZhCopyResolvedLangZh, true, `Chinese publication copy labels must resolve lang='zh-CN': ${JSON.stringify(blockedPubsState)}`)
-    assert.equal(blockedPubsState.noZhCopyUnderLangEn, true, `Chinese publication copy labels must not sit under lang='en': ${JSON.stringify(blockedPubsState)}`)
+    assert.equal(blockedPubsState.citationCount, 3, 'blocked publications shows all three citations')
+    assert.equal(blockedPubsState.doiCount, 3, 'blocked publications includes all DOI links')
+    assert.equal(blockedPubsState.oneDoiPerCitation, true, 'blocked publications includes one DOI per citation')
+    assert.equal(blockedPubsState.allDoiVisible, true, 'full inline DOI URLs must remain visible before hydration')
+    assert.equal(blockedPubsState.allDoiLangEn, true, 'DOI links inherit English citation language')
+    assert.equal(blockedPubsState.extraActions, 0, 'compact citations contain no supplemental action rows')
     await blockedLangPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'domcontentloaded' })
     assert.equal(await blockedLangPage.title(), 'Codex APP 远程连接HPC指南 · 周世扬', 'blocked JS blog route must localize document.title to Chinese')
-    const blockedBlogState = await blockedLangPage.evaluate(() => {
-      const note = document.querySelector('aside[role="note"]')
-      const tocHeading = document.querySelector('article nav p')
-      return {
-        lang: document.documentElement.lang,
-        noteDisplay: note ? getComputedStyle(note).display : null,
-        tocText: tocHeading ? tocHeading.innerText.trim() : null,
-      }
-    })
+    const blockedBlogState = await blockedLangPage.evaluate(() => ({
+      lang: document.documentElement.lang,
+      noteCount: document.querySelectorAll('article aside[role="note"]').length,
+      tocCount: document.querySelectorAll('article nav').length,
+      headingIconCount: document.querySelectorAll('article div.group > a[href^="#"]').length,
+      contentBoundaryLang: document.querySelector('article > div')?.getAttribute('lang') ?? null,
+      headingCount: document.querySelectorAll('article h2[id], article h3[id]').length,
+    }))
     assert.equal(blockedBlogState.lang, 'zh-CN', `blocked blog route must keep html[lang='zh-CN']: ${JSON.stringify(blockedBlogState)}`)
-    assert.equal(blockedBlogState.noteDisplay, 'none', `English mismatch banner must be display:none before hydration on zh blog post: ${JSON.stringify(blockedBlogState)}`)
-    assert.equal(blockedBlogState.tocText, '目录', `TOC heading must display in Chinese before hydration: ${JSON.stringify(blockedBlogState)}`)
+    assert.equal(blockedBlogState.noteCount, 0, `mismatch notice must be absent before hydration: ${JSON.stringify(blockedBlogState)}`)
+    assert.equal(blockedBlogState.tocCount, 0, `TOC must be absent before hydration: ${JSON.stringify(blockedBlogState)}`)
+    assert.equal(blockedBlogState.headingIconCount, 0, 'heading icons must be absent before hydration')
+    assert.equal(blockedBlogState.contentBoundaryLang, 'zh-CN', `Chinese article body must carry explicit lang before hydration: ${JSON.stringify(blockedBlogState)}`)
+    assert.ok(blockedBlogState.headingCount >= 12, 'blocked article preserves heading targets')
     pass('blocked client bundles keep Chinese SSR content, document.title, explicit lang boundaries, and accessible names aligned with zero 350ms revert')
     await blockedLangContext.close()
 
@@ -3237,17 +3216,26 @@ async function main() {
           })
         } else if (routePath === '/publications') {
           await delayedPage.evaluate(() => {
-            const doiLink = document.querySelector('main [data-publication-actions] a')
-            if (doiLink instanceof HTMLElement) {
-              doiLink.focus()
-              window.__preHydrationFocusedNode = doiLink
+            const doiLink = document.querySelector('main ol > li p a[href^="https://doi.org/"]')
+            if (!(doiLink instanceof HTMLElement)) {
+              throw new Error('Expected visible inline DOI link before hydration')
             }
+            doiLink.focus()
+            window.__preHydrationFocusedNode = doiLink
+          })
+        } else if (routePath === '/blogs/codex-remote-guide') {
+          // Focus an actual persistent code-copy button before hydration; the
+          // formerly focusable heading icons and article notice are removed.
+          const copyButton = delayedPage.getByRole('button', { name: /^复制 .* 代码$/ }).first()
+          await expect(copyButton).toHaveAttribute('aria-disabled', 'true')
+          await copyButton.focus()
+          await delayedPage.evaluate(() => {
+            window.__preHydrationFocusedNode = document.activeElement
           })
         }
         const preReleaseState = await delayedPage.evaluate(() => {
           const thumb = document.querySelector('.lang-switch-thumb')
           const main = document.querySelector('main')
-          const note = document.querySelector('aside[role="note"]')
           const citations = Array.from(document.querySelectorAll('main ol > li p'))
           return {
             lang: document.documentElement.lang,
@@ -3258,7 +3246,9 @@ async function main() {
             mainVisibility: main ? getComputedStyle(main).visibility : null,
             thumbX: thumb ? new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41 : null,
             thumbWidth: thumb ? thumb.getBoundingClientRect().width : null,
-            noteDisplay: note ? getComputedStyle(note).display : null,
+            articleNoteCount: document.querySelectorAll('article aside[role="note"]').length,
+            articleTocCount: document.querySelectorAll('article nav').length,
+            articleBodyLang: document.querySelector('article > div')?.getAttribute('lang') ?? null,
             allCitationsLangEn: citations.length === 0 || citations.every((p) => p.getAttribute('lang') === 'en'),
           }
         })
@@ -3275,7 +3265,9 @@ async function main() {
           assert.equal(preReleaseState.allCitationsLangEn, true, `${routePath}: English citations must keep explicit lang='en' while bundles are delayed`)
         } else if (routePath === '/blogs/codex-remote-guide') {
           assert.equal(preReleaseState.title, 'Codex APP 远程连接HPC指南 · 周世扬', `${routePath}: title must be Chinese while bundles are delayed`)
-          assert.equal(preReleaseState.noteDisplay, 'none', `${routePath}: mismatch banner stays display:none while bundles are delayed`)
+          assert.equal(preReleaseState.articleNoteCount, 0, `${routePath}: mismatch notice absent while bundles are delayed`)
+          assert.equal(preReleaseState.articleTocCount, 0, `${routePath}: TOC absent while bundles are delayed`)
+          assert.equal(preReleaseState.articleBodyLang, 'zh-CN', `${routePath}: Chinese article must keep explicit lang while bundles are delayed`)
         }
       } finally {
         releaseBundles()
@@ -3303,8 +3295,12 @@ async function main() {
       assert.deepEqual(restoredState.events, [], `${routePath}: delayed hydration must not animate either toggle`)
       assert.equal(restoredState.sawEnglishRevert, false, `${routePath}: delayed hydration must not revert html[lang] to en`)
       assert.equal(restoredState.remainingInactiveEnCount, 0, `${routePath}: inactive .lang-en markup must be removed after hydration`)
-      if (routePath === '/' || routePath === '/publications') {
-        assert.equal(restoredState.focusPreserved, true, `${routePath}: keyboard focus must remain on the exact active DOM node when inactive markup is removed on hydration`)
+      assert.equal(restoredState.focusPreserved, true, `${routePath}: keyboard focus must remain on the exact active DOM node when inactive markup is removed on hydration`)
+      if (routePath === '/blogs/codex-remote-guide') {
+        await expect(delayedPage.locator('article aside[role="note"], article nav')).toHaveCount(0)
+        await expect(delayedPage.locator('article div.group > a[href^="#"]')).toHaveCount(0)
+        await expect(delayedPage.locator('article > div')).toHaveCount(1)
+        assert.equal(await delayedPage.locator('article > div').getAttribute('lang'), null, 'hydrated Chinese body may inherit matching root language')
       }
       assert.deepEqual(delayedWarnings, [], `${routePath}: delayed hydration must not produce hydration warnings`)
       await delayedLang.en.click()
@@ -3458,25 +3454,19 @@ async function main() {
     await expect(enBlogPage.getByRole('group', { name: 'bash 代码块', exact: true })).toBeVisible()
     await expect(enBlogPage.getByRole('button', { name: '放大查看图片：English diagram', exact: true })).toBeVisible()
 
+    const enBlogCopyButton = enBlogPage.getByRole('button', { name: '复制 bash 代码', exact: true })
+    await expect(enBlogCopyButton).toHaveAttribute('aria-disabled', 'true')
+    await enBlogCopyButton.focus()
     const preHydrationEnBlogState = await enBlogPage.evaluate(() => {
-      const note = document.querySelector('aside[role="note"]')
-      const noteBtn = note ? note.querySelector('button') : null
-      const tocList = document.querySelector('article nav ol')
       const contentBoundary = document.querySelector('article > div[lang]')
       const codeBlockZhSpans = Array.from(document.querySelectorAll('article button .lang-zh'))
       const lightboxCaptionZh = document.querySelector('figure figcaption .lang-zh')
       const hiddenEnSpans = Array.from(document.querySelectorAll('article .lang-en'))
-      if (noteBtn instanceof HTMLElement) {
-        noteBtn.focus()
-        window.__preHydrationNoteBtn = noteBtn
-      }
+      window.__preHydrationCopyButton = document.activeElement
       return {
         lang: document.documentElement.lang,
-        noteDisplay: note ? getComputedStyle(note).display : null,
-        noteLang: note ? note.getAttribute('lang') : null,
-        noteText: note ? note.innerText : '',
-        noteBtnDisabled: noteBtn ? noteBtn.getAttribute('aria-disabled') : null,
-        tocListLang: tocList ? tocList.getAttribute('lang') : null,
+        noteCount: document.querySelectorAll('article aside[role="note"]').length,
+        tocCount: document.querySelectorAll('article nav').length,
         contentBoundaryLang: contentBoundary ? contentBoundary.getAttribute('lang') : null,
         codeBlockZhCount: codeBlockZhSpans.length,
         codeBlockZhAllVisible: codeBlockZhSpans.length > 0 && codeBlockZhSpans.every((el) => getComputedStyle(el).display !== 'none'),
@@ -3489,11 +3479,8 @@ async function main() {
       }
     })
     assert.equal(preHydrationEnBlogState.lang, 'zh-CN', `English-only blog pre-hydration root lang must be zh-CN: ${JSON.stringify(preHydrationEnBlogState)}`)
-    assert.notEqual(preHydrationEnBlogState.noteDisplay, 'none', `Chinese mismatch banner must be visible on English-only blog before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
-    assert.equal(preHydrationEnBlogState.noteLang, 'zh-CN', `Chinese mismatch banner must carry explicit lang='zh-CN': ${JSON.stringify(preHydrationEnBlogState)}`)
-    assert.ok(preHydrationEnBlogState.noteText.includes('本文目前仅提供英文版本'), `Chinese mismatch banner text must be visible: ${JSON.stringify(preHydrationEnBlogState)}`)
-    assert.equal(preHydrationEnBlogState.noteBtnDisabled, 'true', `Mismatch switch button must defer interaction with aria-disabled='true' before hydration`)
-    assert.equal(preHydrationEnBlogState.tocListLang, 'en', `English TOC list must carry explicit lang='en' before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.noteCount, 0, 'mismatch notice absent on English-only blog before hydration')
+    assert.equal(preHydrationEnBlogState.tocCount, 0, 'TOC absent on English-only blog before hydration')
     assert.equal(preHydrationEnBlogState.contentBoundaryLang, 'en', `English Markdown body must carry explicit lang='en' before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
     assert.equal(preHydrationEnBlogState.codeBlockZhAllVisible, true, `CodeBlock/Lightbox Chinese labels must be visible before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
     assert.equal(preHydrationEnBlogState.codeBlockZhAllLangZh, true, `CodeBlock/Lightbox Chinese labels must resolve lang='zh-CN': ${JSON.stringify(preHydrationEnBlogState)}`)
@@ -3508,30 +3495,30 @@ async function main() {
     const enBlogLangControls = languageControls(enBlogPage)
     await expect(enBlogLangControls.zh).toHaveAttribute('aria-pressed', 'true')
     const postHydrationEnBlogState = await enBlogPage.evaluate(() => {
-      const note = document.querySelector('aside[role="note"]')
-      const noteBtn = note ? note.querySelector('button') : null
-      const tocList = document.querySelector('article nav ol')
+      const copyBtn = window.__preHydrationCopyButton
       const contentBoundary = document.querySelector('article > div[lang]')
       return {
-        focusPreserved: document.activeElement === window.__preHydrationNoteBtn && Boolean(window.__preHydrationNoteBtn?.isConnected),
-        noteVisible: note ? getComputedStyle(note).display !== 'none' : false,
-        noteBtnDisabled: noteBtn ? noteBtn.getAttribute('aria-disabled') : 'missing',
-        tocListLang: tocList ? tocList.getAttribute('lang') : null,
+        focusPreserved: document.activeElement === copyBtn && Boolean(copyBtn?.isConnected),
+        copyBtnDisabled: copyBtn ? copyBtn.getAttribute('aria-disabled') : 'missing',
+        noteCount: document.querySelectorAll('article aside[role="note"]').length,
+        tocCount: document.querySelectorAll('article nav').length,
         contentBoundaryLang: contentBoundary ? contentBoundary.getAttribute('lang') : null,
         remainingEnSpans: document.querySelectorAll('.lang-en').length,
       }
     })
-    assert.equal(postHydrationEnBlogState.focusPreserved, true, `English-only blog hydration must preserve focus on the mismatch switch button: ${JSON.stringify(postHydrationEnBlogState)}`)
-    assert.equal(postHydrationEnBlogState.noteVisible, true, `Chinese mismatch banner must stay visible after hydration`)
-    assert.equal(postHydrationEnBlogState.noteBtnDisabled, null, `Mismatch switch button must become interactive after hydration`)
-    assert.equal(postHydrationEnBlogState.tocListLang, 'en', `English TOC must keep lang='en' after hydration in zh mode`)
+    assert.equal(postHydrationEnBlogState.focusPreserved, true, `English-only blog hydration must preserve focus on the code copy button: ${JSON.stringify(postHydrationEnBlogState)}`)
+    assert.equal(postHydrationEnBlogState.copyBtnDisabled, null, 'Copy button must become interactive after hydration')
+    assert.equal(postHydrationEnBlogState.noteCount, 0, 'mismatch notice must remain absent after hydration')
+    assert.equal(postHydrationEnBlogState.tocCount, 0, 'TOC must remain absent after hydration')
     assert.equal(postHydrationEnBlogState.contentBoundaryLang, 'en', `English Markdown body must keep lang='en' after hydration in zh mode`)
     assert.equal(postHydrationEnBlogState.remainingEnSpans, 0, `Inactive .lang-en spans must be removed after hydration`)
     assert.deepEqual(enBlogHydrationWarnings, [], `English-only blog delayed hydration must not produce hydration warnings: ${JSON.stringify(enBlogHydrationWarnings)}`)
-    await enBlogPage.getByRole('button', { name: '切换为英文界面', exact: true }).click()
+    await enBlogLangControls.en.click()
     await expect(enBlogPage.locator('html')).toHaveAttribute('lang', 'en')
-    await expect(enBlogPage.locator('aside[role="note"]')).toHaveCount(0)
-    pass('English-only blog post preserves explicit lang="en" body/TOC, Chinese CodeBlock/Lightbox labels, visible mismatch banner, and keyboard focus across blocked-JS and delayed hydration')
+    await expect(enBlogPage.locator('article aside[role="note"], article nav')).toHaveCount(0)
+    await expect(enBlogPage.locator('article > div')).toHaveCount(1)
+    assert.equal(await enBlogPage.locator('article > div').getAttribute('lang'), null, 'English body may inherit matching root language')
+    pass('English-only blog preserves explicit lang="en" body, Chinese CodeBlock/Lightbox labels, and keyboard focus across blocked-JS and delayed hydration, without notice or TOC')
     await enBlogContext.close()
 
     // Cold and slow-hydration regression for reduced-motion users: data-motion
@@ -4183,7 +4170,7 @@ async function main() {
       await assertKeyboardFocusOutline(focusPage, focusLang.zh, `${colorScheme} LanguageSwitcher ZH`)
 
       await focusPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
-      await assertKeyboardFocusOutline(focusPage, focusPage.locator('article nav a[href^="#"]').first(), `${colorScheme} blog TOC link`)
+      await assertKeyboardFocusOutline(focusPage, focusPage.locator('main a[href="/blogs"]').first(), `${colorScheme} blog back link`)
 
       await focusPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
       await assertKeyboardFocusOutline(focusPage, focusPage.locator('main a[download]'), `${colorScheme} Button`)
@@ -4250,6 +4237,7 @@ async function main() {
 
       for (const { route, minLinks } of [
         { route: '/', minLinks: 2 },
+        { route: '/publications', minLinks: 3 },
       ]) {
         await linkContrastPage.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
         await expect(linkContrastPage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
@@ -4472,7 +4460,7 @@ async function main() {
     }
     pass('primitives and CodeBlock pre preserve visible unclipped CSS focus outline, active state indicators, and readable contrast in light and dark forced-colors modes')
 
-    // Blog reading cues: build-time syntax highlighting contrast, scroll fade + wrap toggle, native dialog lightbox, TOC navigation, and keyboard interactions
+    // Blog reading cues: build-time syntax highlighting contrast, scroll fade + wrap toggle, native dialog lightbox, deep-link navigation, and keyboard interactions
     for (const scenario of [
       { name: 'desktop light', viewport: { width: 1280, height: 800 }, colorScheme: 'light', forcedColors: 'none' },
       { name: 'desktop dark', viewport: { width: 1280, height: 800 }, colorScheme: 'dark', forcedColors: 'none' },
@@ -4617,40 +4605,33 @@ async function main() {
       await expect(dialog).toHaveCount(0)
       await expect(lightboxTrigger).toBeFocused()
 
-      // Headings expose deterministic IDs with both a TOC link and a focusable heading anchor link, and TOC navigation actually scrolls to target
-      const headingIds = await blogCuePage.locator('article h2[id], article h3[id]').evaluateAll((els) =>
+      // The TOC and icon controls are intentionally absent; original heading
+      // IDs remain valid incoming fragment targets with the same scroll margin.
+      await expect(blogCuePage.locator('article nav, article aside[role="note"], article div.group > a[href^="#"]')).toHaveCount(0)
+      await expect(blogCuePage.getByRole('link', { name: /Copy link to section:|复制章节链接：/ })).toHaveCount(0)
+      const headingIds = await blogCuePage.locator('article h2[id], article h3[id], article h4[id]').evaluateAll((els) =>
         els.map((el) => el.id),
       )
-      assert.ok(headingIds.length >= 12, `${scenarioName}: expected h2/h3 headings with deterministic IDs`)
+      assert.ok(headingIds.length >= 12, `${scenarioName}: expected heading IDs`)
       assert.equal(new Set(headingIds).size, headingIds.length, `${scenarioName}: heading IDs must be unique`)
-      for (const id of headingIds) {
-        await expect(blogCuePage.locator(`article nav a[href="#${id}"]`)).toHaveCount(1)
-        await expect(blogCuePage.locator(`article div.group > a[href="#${id}"]`)).toHaveCount(1)
-      }
       const targetId = headingIds[Math.min(5, headingIds.length - 1)]
-      const tocLink = blogCuePage.locator(`article nav a[href="#${targetId}"]`)
-      await tocLink.scrollIntoViewIfNeeded()
-      await tocLink.click()
+      const target = blogCuePage.locator(`[id="${targetId}"]`)
+      await expect(target).toHaveCount(1)
+      await blogCuePage.evaluate((id) => { window.location.hash = id }, targetId)
       await expect(blogCuePage).toHaveURL(new RegExp(`#${encodeURIComponent(targetId)}$`))
-      const targetTop = await blogCuePage.locator(`[id="${targetId}"]`).evaluate((el) => el.getBoundingClientRect().top)
-      assert.ok(
-        targetTop >= -4 && targetTop < viewport.height,
-        `${scenarioName}: TOC navigation to #${targetId} should scroll heading into view (top=${targetTop})`,
-      )
-      const headingAnchor = blogCuePage.locator(`article div.group > a[href="#${headingIds[0]}"]`)
-      await headingAnchor.scrollIntoViewIfNeeded()
-      await headingAnchor.focus()
-      await blogCuePage.keyboard.press('Enter')
-      await expect(blogCuePage).toHaveURL(new RegExp(`#${encodeURIComponent(headingIds[0])}$`))
-      const copiedAnchor = await blogCuePage.evaluate(() => window.__copiedTexts.at(-1) || '')
-      assert.ok(
-        copiedAnchor.endsWith(`#${headingIds[0]}`),
-        `${scenarioName}: keyboard activation of heading anchor should copy section URL ending in #${headingIds[0]}, got ${copiedAnchor}`,
-      )
+      await expect.poll(async () => target.evaluate((el) => {
+        const top = el.getBoundingClientRect().top
+        return top >= -4 && top < window.innerHeight
+      })).toBe(true)
+      await blogCuePage.goBack()
+      assert.equal(new URL(blogCuePage.url()).hash, '', `${scenarioName}: fragment navigation preserves browser history`)
+      await blogCuePage.goForward()
+      await expect(blogCuePage).toHaveURL(new RegExp(`#${encodeURIComponent(targetId)}$`))
+      await expect(target).toHaveCount(1)
 
       await blogCueContext.close()
     }
-    pass('blog syntax highlighting contrast, scroll fade + wrap toggle, keyboard copy/lightbox/Escape/focus restoration, TOC navigation, and dark image framing work across light, dark, forced-colors, and 390px narrow layouts')
+    pass('blog syntax highlighting contrast, scroll fade + wrap toggle, keyboard copy/lightbox/Escape/focus restoration, deep-link navigation/history, and dark image framing work across light, dark, forced-colors, and 390px narrow layouts')
 
     // Browser HTML5 parsing regression: inline and linked markdown images stay phrasing-safe without p/figure repair or interactive-in-link nesting
     {
@@ -4716,20 +4697,9 @@ async function main() {
     }
     pass('inline and linked markdown images remain phrasing-safe in Chromium without p/figure DOM repair or button/dialog inside links')
 
-    // Contact links, inline social SVGs, static list rows, and structured publication actions.
+    // Contact links, inline social SVGs, static resume rows, and compact publications.
     for (const colorScheme of ['light', 'dark']) {
       const harmonyContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
-      await harmonyContext.addInitScript(() => {
-        window.__copiedValues = []
-        Object.defineProperty(navigator, 'clipboard', {
-          configurable: true,
-          value: {
-            writeText: async (text) => {
-              window.__copiedValues.push(text)
-            },
-          },
-        })
-      })
       const harmonyPage = await newPage(harmonyContext)
       collectBrowserErrors(harmonyPage, errors)
 
@@ -4787,59 +4757,50 @@ async function main() {
         await expect(footerExternalSocials.nth(i)).toHaveAttribute('rel', 'noopener noreferrer')
       }
 
-      // 3. Publications rows omit hover fill and provide structured DOI, Copy citation, and Copy BibTeX actions.
-      const firstPubRow = harmonyPage.locator('main ol > li').first()
+      // 3. Publications keep compact, numbered citations with full inline DOI links.
+      const pubRows = harmonyPage.locator('main ol > li')
+      const firstPubRow = pubRows.first()
+      await expect(pubRows).toHaveCount(3)
+      await harmonyPage.mouse.move(0, 0)
       const pubRowBgBefore = await firstPubRow.evaluate((el) => getComputedStyle(el).backgroundColor)
       await firstPubRow.hover()
+      await firstPubRow.evaluate((el) => Promise.allSettled(el.getAnimations().map((animation) => animation.finished)))
       const pubRowBgAfter = await firstPubRow.evaluate((el) => getComputedStyle(el).backgroundColor)
-      assert.equal(pubRowBgAfter, pubRowBgBefore, `${colorScheme} publication row does not gain hover background fill`)
+      assert.notEqual(pubRowBgAfter, pubRowBgBefore, `${colorScheme} compact publication row restores hover fill`)
 
-      const firstCitationText = await firstPubRow.locator('p').innerText()
-      assert.ok(!firstCitationText.includes('https://doi.org/'), `${colorScheme} publication citation omits raw inline DOI URL`)
+      const expectedDoiUrls = [
+        'https://doi.org/10.1007/s00376-026-6125-2',
+        'https://doi.org/10.1016/j.atmosres.2026.108949',
+        'https://doi.org/10.3390/atmos17050486',
+      ]
+      const expectedMetadata = ['43(11), 2484–2499.', '338, 108949.', '17(5), 486.']
+      const verifyPublicationRows = async (language) => {
+        for (let i = 0; i < 3; i += 1) {
+          const row = pubRows.nth(i)
+          const citation = row.locator('p')
+          const doiLink = citation.locator('a[href^="https://doi.org/"]')
+          await expect(row.locator(':scope > span')).toHaveText(`[${i + 1}]`)
+          await expect(citation).toHaveCount(1)
+          await expect(citation).toContainText(expectedMetadata[i])
+          await expect(citation.locator('strong')).toHaveText('Zhou, S.')
+          await expect(doiLink).toHaveCount(1)
+          await expect(doiLink).toBeVisible()
+          await expect(doiLink).toHaveText(expectedDoiUrls[i])
+          await expect(doiLink).toHaveAttribute('href', expectedDoiUrls[i])
+          await expect(doiLink).toHaveAttribute('target', '_blank')
+          await expect(doiLink).toHaveAttribute('rel', 'noopener noreferrer')
+          assert.equal(await doiLink.evaluate((el) => el.closest('[lang]')?.getAttribute('lang')), 'en', `${colorScheme}/${language} DOI inherits English citation language`)
+          assert.ok((await citation.innerText()).endsWith(expectedDoiUrls[i]), `${colorScheme}/${language} full DOI appears at the end of the citation`)
+          await expect(row.locator('button, [data-publication-actions], [role="status"]')).toHaveCount(0)
+        }
+      }
+      await verifyPublicationRows('en')
 
-      const firstDoiLink = firstPubRow.locator('[data-publication-actions] a[href^="https://doi.org/"]')
-      await expect(firstDoiLink).toHaveCount(1)
-      await expect(firstDoiLink).toHaveAttribute('target', '_blank')
-      await expect(firstDoiLink).toHaveAttribute('rel', 'noopener noreferrer')
-      assert.equal(
-        await firstDoiLink.locator('[data-publication-print-doi]').evaluate((el) => getComputedStyle(el).display),
-        'none',
-        `${colorScheme} screen /publications hides print-only full DOI text`,
-      )
-
-      const copyCitationBtn = firstPubRow.locator('button[data-publication-copy="citation"]')
-      const copyBibtexBtn = firstPubRow.locator('button[data-publication-copy="bibtex"]')
-      const pubStatus = firstPubRow.locator('[role="status"]')
-
-      await copyCitationBtn.click()
-      await expect(copyCitationBtn).toContainText('Copied')
-      await expect(pubStatus).toHaveText('Citation copied to clipboard')
-      const copiedCitation = await harmonyPage.evaluate(() => window.__copiedValues.at(-1))
-      assert.ok(copiedCitation.includes('43(11), 2484–2499'), `${colorScheme} Copy citation includes official volume/issue/pages`)
-      assert.ok(copiedCitation.includes('https://doi.org/10.1007/s00376-026-6125-2'), `${colorScheme} Copy citation copies full citation with DOI`)
-
-      await copyBibtexBtn.click()
-      await expect(copyBibtexBtn).toContainText('Copied')
-      await expect(pubStatus).toHaveText('BibTeX copied to clipboard')
-      const copiedBibtex = await harmonyPage.evaluate(() => window.__copiedValues.at(-1))
-      assert.match(copiedBibtex, /^@article\{/, `${colorScheme} Copy BibTeX copies valid BibTeX entry`)
-      assert.ok(copiedBibtex.includes('volume = {43}'), `${colorScheme} Copy BibTeX includes official volume`)
-      assert.ok(copiedBibtex.includes('number = {11}'), `${colorScheme} Copy BibTeX includes official issue number`)
-      assert.ok(copiedBibtex.includes('pages = {2484--2499}'), `${colorScheme} Copy BibTeX includes official page range`)
-      assert.ok(copiedBibtex.includes('{China}') && copiedBibtex.includes('{India}'), `${colorScheme} Copy BibTeX preserves proper-noun capitalization`)
-
-      // Switch to Chinese and verify localized publication action labels, copied feedback, and footer email label.
       await languageControls(harmonyPage).zh.click()
       await expect(harmonyPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+      await expect(harmonyPage.locator('main h1')).toHaveText('出版物')
       await expect(footerMailLink).toContainText('邮箱')
-      const secondPubRow = harmonyPage.locator('main ol > li').nth(1)
-      const zhCopyCitationBtn = secondPubRow.locator('button[data-publication-copy="citation"]')
-      const zhCopyBibtexBtn = secondPubRow.locator('button[data-publication-copy="bibtex"]')
-      await expect(zhCopyCitationBtn).toContainText('复制引用')
-      await expect(zhCopyBibtexBtn).toContainText('复制 BibTeX')
-      await zhCopyCitationBtn.click()
-      await expect(zhCopyCitationBtn).toContainText('已复制')
-      await expect(secondPubRow.locator('[role="status"]')).toHaveText('引用已复制到剪贴板')
+      await verifyPublicationRows('zh')
 
       // 4. Resume Honors rows omit hover fill.
       await harmonyPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
@@ -4861,37 +4822,8 @@ async function main() {
 
       await harmonyContext.close()
 
-      // 6. Publication copy failure fallback shows inline error with >= 4.5:1 contrast.
-      const pubFailContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
-      await pubFailContext.addInitScript(() => {
-        Object.defineProperty(navigator, 'clipboard', {
-          configurable: true,
-          value: {
-            writeText: () => Promise.reject(new DOMException('Clipboard denied', 'NotAllowedError')),
-          },
-        })
-        document.execCommand = () => false
-      })
-      const pubFailPage = await newPage(pubFailContext)
-      collectBrowserErrors(pubFailPage, errors)
-      await pubFailPage.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
-      const failPubRow = pubFailPage.locator('main ol > li').first()
-      const failCopyBtn = failPubRow.locator('button[data-publication-copy="citation"]')
-      await failCopyBtn.click()
-      await expect(failCopyBtn).toContainText('Copy failed')
-      await expect(failPubRow.locator('[role="status"]')).toHaveText('Failed to copy citation to clipboard')
-      const failContrast = await failCopyBtn.evaluate((el) => {
-        const bgChain = []
-        for (let cur = el; cur; cur = cur.parentElement) bgChain.push(cur)
-        bgChain.reverse()
-        const colors = bgChain.map((node) => getComputedStyle(node).backgroundColor)
-        return { fg: getComputedStyle(el).color, bgs: colors }
-      })
-      const failResult = computeCompositedContrast(failContrast.fg, failContrast.bgs)
-      assert.ok(failResult.ratio >= 4.5, `${colorScheme} publication copy error contrast ${failResult.ratio}:1 must be >= 4.5:1`)
-      await pubFailContext.close()
     }
-    pass('mailto links omit target="_blank", social icons render inline SVGs with accent hover, static rows omit hover fill, and publication copy actions work with accessible feedback')
+    pass('mailto links omit target="_blank", social icons render inline SVGs with accent hover, resume rows omit hover fill, and compact publications show full inline DOI links in both languages and themes')
 
     {
       const darkShadowContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
@@ -5129,23 +5061,14 @@ async function main() {
       await printPage.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
       const pubPrintMetrics = await printPage.evaluate(() => {
         const bodyStyle = getComputedStyle(document.body)
-        const copyButtonDisplays = Array.from(document.querySelectorAll('main button[data-publication-copy]')).map(
-          (el) => getComputedStyle(el).display,
-        )
-        const doiEntries = Array.from(document.querySelectorAll('main [data-publication-actions] a[href^="https://doi.org/"]')).map(
-          (anchor) => {
-            const screenLabel = anchor.querySelector('[data-publication-screen-doi]')
-            const icon = anchor.querySelector('svg')
-            const printDoi = anchor.querySelector('[data-publication-print-doi]')
-            return {
-              href: anchor.getAttribute('href'),
-              screenLabelDisplay: screenLabel ? getComputedStyle(screenLabel).display : null,
-              iconDisplay: icon ? getComputedStyle(icon).display : null,
-              printDoiDisplay: printDoi ? getComputedStyle(printDoi).display : null,
-              printDoiText: printDoi ? printDoi.textContent.trim() : '',
-              visibleText: anchor.innerText.trim(),
-            }
-          },
+        const extraActions = document.querySelectorAll('main ol > li button, main [data-publication-actions], main ol > li [role="status"]').length
+        const doiEntries = Array.from(document.querySelectorAll('main ol > li p a[href^="https://doi.org/"]')).map(
+          (anchor) => ({
+            href: anchor.getAttribute('href'),
+            display: getComputedStyle(anchor).display,
+            color: getComputedStyle(anchor).color,
+            visibleText: anchor.innerText.trim(),
+          }),
         )
         return {
           bodyBg: bodyStyle.backgroundColor,
@@ -5157,7 +5080,7 @@ async function main() {
             breakInside: getComputedStyle(el).breakInside,
             color: getComputedStyle(el).color,
           })),
-          copyButtonDisplays,
+          extraActions,
           doiEntries,
         }
       })
@@ -5175,17 +5098,11 @@ async function main() {
           `print /publications (${theme}): citation .text-body-foreground (${item.color}) must contrast >= 10:1 on white, got ${ratio.toFixed(2)}:1`,
         )
       }
-      assert.ok(pubPrintMetrics.copyButtonDisplays.length >= 2, `print /publications (${theme}): expected copy buttons`)
-      assert.ok(
-        pubPrintMetrics.copyButtonDisplays.every((display) => display === 'none'),
-        `print /publications (${theme}): copy buttons must be hidden in print`,
-      )
+      assert.equal(pubPrintMetrics.extraActions, 0, `print /publications (${theme}): no supplemental action rows`)
       assert.equal(pubPrintMetrics.doiEntries.length, 3, `print /publications (${theme}): expected 3 DOI links`)
       for (const entry of pubPrintMetrics.doiEntries) {
-        assert.equal(entry.screenLabelDisplay, 'none', `print /publications (${theme}): screen-only "DOI" label hidden`)
-        assert.equal(entry.iconDisplay, 'none', `print /publications (${theme}): external arrow icon hidden in print`)
-        assert.notEqual(entry.printDoiDisplay, 'none', `print /publications (${theme}): readable DOI URL visible in print`)
-        assert.equal(entry.printDoiText, entry.href, `print /publications (${theme}): printed DOI text matches href`)
+        assert.notEqual(entry.display, 'none', `print /publications (${theme}): full inline DOI URL visible in print`)
+        assert.ok(contrastRatio(parseRgba(entry.color), parseRgba(pubPrintMetrics.bodyBg)) >= 4.5, `print /publications (${theme}): readable DOI contrast`)
         assert.equal(entry.visibleText, entry.href, `print /publications (${theme}): visible printed anchor text is full DOI URL`)
       }
 

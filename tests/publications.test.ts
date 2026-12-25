@@ -49,3 +49,34 @@ test("publication citation, plainCitation, and BibTeX are synchronized with offi
     /title = \{Seasonal Differences in the Local and Teleconnected Climate Responses to Vegetation Greening in \{China\} and \{India\}\}/,
   )
 })
+
+test("compact publication SSR keeps numbered citations with full inline DOI URLs and explicit language", async () => {
+  const { PUBLICATION_GROUPS } = await import("../content/publications")
+  const { PublicationsPage } = await import("../components/pages/publications-page")
+  const { LanguageProvider } = await import("../context/language-context")
+  const html = renderToStaticMarkup(
+    React.createElement(LanguageProvider, null, React.createElement(PublicationsPage)),
+  )
+  const rows = Array.from(html.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g))
+  const publications = PUBLICATION_GROUPS.flatMap((group) => group.publications)
+  assert.equal(rows.length, publications.length)
+  assert.match(html, /<ol\b[^>]*start="1"/)
+  assert.match(html, /Publications/)
+  assert.match(html, /出版物/)
+
+  for (const [index, row] of rows.entries()) {
+    const publication = publications[index]
+    assert.match(row[0], /\bpy-4\b/)
+    assert.match(row[0], /break-inside-avoid/)
+    assert.match(row[1], /<span aria-hidden="true"[^>]*>/)
+    assert.ok(row[1].includes(`>[${index + 1}]</span>`), "citation numbers remain continuous")
+    const citation = row[1].match(/<p\b[^>]*lang="en"[^>]*>([\s\S]*?)<\/p>/)
+    assert.ok(citation, "English citation language is explicit before hydration")
+    assert.match(citation[1], /<strong>Zhou, S\.<\/strong>/)
+    const anchor = citation[1].match(/<a\b[^>]*href="([^"]+)"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>([^<]+)<\/a>$/)
+    assert.ok(anchor, "visible DOI is the final link inside the citation paragraph")
+    assert.equal(anchor[1], publication.doiUrl)
+    assert.equal(anchor[2], publication.doiUrl)
+    assert.doesNotMatch(row[1], /<button\b|data-publication-actions|data-publication-copy|role="status"/)
+  }
+})

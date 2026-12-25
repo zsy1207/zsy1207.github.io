@@ -3,7 +3,6 @@ import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { BlogImageLightbox } from "@/components/blog-posts/blog-image-lightbox"
 import { CodeBlock } from "@/components/blog-posts/code-block"
-import { HeadingAnchorLink } from "@/components/blog-posts/heading-anchor-link"
 import { ScrollableTable } from "@/components/blog-posts/scrollable-table"
 import type { BlogLeadImageLoading } from "@/content/blog-posts/types"
 import { rehypeBlogHeadings, type BlogHeading } from "@/lib/blog-toc"
@@ -86,82 +85,45 @@ export function renderBlogPostBody(
             )
           }
 
-          const headingText = extractText(children).trim()
-
           return (
-            <div className="group relative">
-              {id && (
-                <HeadingAnchorLink
-                  id={id}
-                  headingText={headingText}
-                  className="absolute right-0 top-7 md:-left-7 md:right-auto"
-                />
+            <h2
+              id={id}
+              className={cn(
+                "mt-10 scroll-mt-24 border-t border-rule pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground",
+                className,
               )}
-              <h2
-                id={id}
-                className={cn(
-                  "mt-10 scroll-mt-24 border-t border-rule pr-8 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground md:pr-0",
-                  className,
-                )}
-              >
-                {children}
-              </h2>
-            </div>
+            >
+              {children}
+            </h2>
           )
         },
-        h3: ({ id, className, children }) => {
-          const headingText = extractText(children).trim()
-
-          return (
-            <div className="group relative">
-              {id && (
-                <HeadingAnchorLink
-                  id={id}
-                  headingText={headingText}
-                  className="absolute right-0 top-0 md:-left-7 md:right-auto"
-                />
-              )}
-              <h3
-                id={id}
-                className={cn(
-                  "mt-7 scroll-mt-24 pr-8 text-base font-semibold tracking-tight text-foreground md:pr-0",
-                  className,
-                )}
-              >
-                {children}
-              </h3>
-            </div>
-          )
-        },
+        h3: ({ id, className, children }) => (
+          <h3
+            id={id}
+            className={cn(
+              "mt-7 scroll-mt-24 text-base font-semibold tracking-tight text-foreground",
+              className,
+            )}
+          >
+            {children}
+          </h3>
+        ),
         h4: ({ id, className, children }) => (
           <h4 id={id} className={cn("mt-5 scroll-mt-24 text-base font-medium text-foreground", className)}>
             {children}
           </h4>
         ),
-        h5: ({ id, className, children }) => {
-          const headingText = extractText(children).trim()
-
-          return (
-            <div className="group relative">
-              {id && (
-                <HeadingAnchorLink
-                  id={id}
-                  headingText={headingText}
-                  className="absolute right-0 top-7 md:-left-7 md:right-auto"
-                />
-              )}
-              <h2
-                id={id}
-                className={cn(
-                  "mt-10 scroll-mt-24 border-t border-rule pr-8 pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground md:pr-0",
-                  className,
-                )}
-              >
-                {children}
-              </h2>
-            </div>
-          )
-        },
+        h5: ({ id, className, children }) => (
+          <h2
+            id={id}
+            className={cn(
+              "mt-10 scroll-mt-24 border-t border-rule pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground",
+              className,
+            )}
+          >
+            {children}
+          </h2>
+        ),
         p: ({ node, children }) => {
           const onlyChild = node?.children?.length === 1 ? node.children[0] : undefined
           if (onlyChild && onlyChild.type === "element" && onlyChild.tagName === "img") {

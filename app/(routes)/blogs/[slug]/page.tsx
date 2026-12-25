@@ -49,7 +49,7 @@ export function generateMetadata({ params }: BlogPostRouteProps): Metadata {
 
 export default function BlogPostRoute({ params }: BlogPostRouteProps) {
   const post = getPost(params.slug)
-  const { headings, content } = renderBlogPostBody(post.markdown, {
+  const { content } = renderBlogPostBody(post.markdown, {
     leadImageLoading: post.leadImageLoading,
   })
   return (
@@ -57,7 +57,6 @@ export default function BlogPostRoute({ params }: BlogPostRouteProps) {
       date={post.date}
       tags={post.tags}
       contentLanguage={post.contentLanguage}
-      headings={headings}
     >
       {content}
     </BlogPostPage>
