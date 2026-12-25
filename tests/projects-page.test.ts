@@ -89,37 +89,27 @@ test("PROJECTS separates authored repositories from open-source contributions wi
   )
 })
 
-test("ProjectsPage renders Authored Projects above Open-Source Contributions with counts, contribution lines, and upstream PR links", () => {
+test("ProjectsPage renders one bilingual list in project order with one repository link per row", () => {
   const html = renderToStaticMarkup(
-    React.createElement(
-      LanguageProvider,
-      null,
-      React.createElement(ProjectsPage),
-    ),
+    React.createElement(LanguageProvider, null, React.createElement(ProjectsPage)),
   )
 
-  const authoredHeadingIdx = html.indexOf("Authored Projects")
-  const contributionsHeadingIdx = html.indexOf("Open-Source Contributions")
-  assert.ok(authoredHeadingIdx > -1, "renders Authored Projects heading")
-  assert.ok(contributionsHeadingIdx > authoredHeadingIdx, "renders Authored Projects before Open-Source Contributions")
-
-  assert.match(html, /Authored tools, research workflows, and open-source contributions\./)
-  assert.match(html, /4 projects/)
-  assert.match(html, /6 projects/)
-
-  const firstAuthoredIdx = html.indexOf("OpenLBM")
-  const secondAuthoredIdx = html.indexOf("atmospheric-science-research")
-  const firstContributionIdx = html.indexOf("SpeedyWeather.jl")
-  assert.ok(firstAuthoredIdx > authoredHeadingIdx && firstAuthoredIdx < secondAuthoredIdx)
-  assert.ok(secondAuthoredIdx < contributionsHeadingIdx)
-  assert.ok(firstContributionIdx > contributionsHeadingIdx)
-
-  const contributionLabels = html.match(/Contribution:/g) ?? []
-  assert.equal(contributionLabels.length, 6, "renders Contribution: label on all 6 contributed entries")
-  const upstreamLabels = html.match(/Upstream PRs:/g) ?? []
-  assert.equal(upstreamLabels.length, 6, "renders Upstream PRs: label on all 6 contributed entries")
-  assert.ok(html.includes("https://github.com/openclimatefix/graph_weather/pull/260"))
-  assert.ok(html.includes("https://github.com/sunmoumou1/PlaSiC/pull/11"))
-  assert.ok(html.includes("https://github.com/sunmoumou1/PlaSiC/pull/6"))
-  assert.equal(html.includes("Contributor"), false, "omits redundant Contributor tag")
+  assert.match(html, /Scripts, tools, and research workflows\./)
+  assert.match(html, /整理脚本、工具与研究工作流。/)
+  assert.doesNotMatch(html, /Authored Projects|Open-Source Contributions|自主项目|开源贡献/)
+  assert.equal(html.match(/<ul\b/g)?.length, 1)
+  assert.deepEqual(
+    Array.from(html.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g), (match) => match[1]),
+    PROJECTS.map((project) => project.title),
+  )
+  assert.deepEqual(
+    Array.from(html.matchAll(/<a [^>]*href="([^"]+)"/g), (match) => match[1]),
+    PROJECTS.map((project) => project.href),
+  )
+  const rows = html.split("</li>")
+  PROJECTS.forEach((project, index) => {
+    const isContribution = project.ownership === "contribution"
+    assert.equal(rows[index].includes("Contributor"), isContribution, project.title)
+    assert.equal(rows[index].includes("贡献者"), isContribution, project.title)
+  })
 })

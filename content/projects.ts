@@ -1,7 +1,5 @@
 import type { LocalizedText } from "@/content/types"
 
-export type ProjectOwnership = "authored" | "contribution"
-
 export type ContributionLinkStatus = "merged" | "open" | "closed" | "integrated"
 
 export interface ContributionLink {
