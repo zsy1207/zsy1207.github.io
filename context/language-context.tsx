@@ -25,9 +25,6 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     if (document.documentElement.lang !== nextLang) {
       document.documentElement.lang = nextLang
     }
-    if (document.documentElement.hasAttribute("data-lang-pending")) {
-      document.documentElement.removeAttribute("data-lang-pending")
-    }
     const nextTitle = resolveDocumentTitle(pathname, language)
     if (document.title !== nextTitle) {
       document.title = nextTitle

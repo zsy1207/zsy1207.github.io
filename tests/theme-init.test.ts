@@ -9,12 +9,16 @@ function runBootstrap({
   systemDark = false,
   reducedMotion = false,
   storageBlocked = false,
+  pathname = "/",
+  initialTitle = "Shiyang (Zephyr) Zhou",
 }: {
   storedTheme?: string | null
   storedLanguage?: string | null
   systemDark?: boolean
   reducedMotion?: boolean
   storageBlocked?: boolean
+  pathname?: string
+  initialTitle?: string
 }) {
   const classUpdates: { name: string; enabled: boolean }[] = []
   const attributes = new Map<string, string>()
@@ -28,6 +32,7 @@ function runBootstrap({
     setAttribute(name: string, value: string) { attributes.set(name, value) },
     removeAttribute(name: string) { attributes.delete(name) },
   }
+  const doc = { documentElement, title: initialTitle }
 
   runInNewContext(THEME_INIT_SCRIPT, {
     localStorage: {
@@ -47,7 +52,8 @@ function runBootstrap({
       timers.push({ fn, delay })
       return timers.length
     },
-    document: { documentElement },
+    location: { pathname },
+    document: doc,
   })
 
   assert.equal(classUpdates.length, 1)
@@ -56,6 +62,7 @@ function runBootstrap({
     dark: classUpdates[0].enabled,
     motion: attributes.get("data-motion"),
     get lang() { return documentElement.lang },
+    get title() { return doc.title },
     documentElement,
     attributes,
     timers,
@@ -92,34 +99,32 @@ test("unavailable local storage does not break the first paint", () => {
   assert.equal(initialTheme(null, false, true), false)
 })
 
-test("saved zh language sets html[lang='zh-CN'] and failsafe restores html[lang='en'] if hydration does not complete", () => {
+test("saved zh language sets html[lang='zh-CN'] synchronously without data-lang-pending or failsafe timers", () => {
   const result = runBootstrap({ storedLanguage: "zh" })
   assert.equal(result.lang, "zh-CN")
-  assert.equal(result.attributes.has("data-lang-pending"), true)
-  assert.equal(result.timers.length, 1)
-  assert.ok(result.timers[0].delay > 0 && result.timers[0].delay <= 500)
-  result.timers[0].fn()
   assert.equal(result.attributes.has("data-lang-pending"), false)
-  assert.equal(result.lang, "en")
-})
-
-test("failsafe timer leaves html[lang='zh-CN'] intact once hydration clears data-lang-pending", () => {
-  const result = runBootstrap({ storedLanguage: "zh" })
-  assert.equal(result.lang, "zh-CN")
-  assert.equal(result.attributes.has("data-lang-pending"), true)
-  result.documentElement.removeAttribute("data-lang-pending")
-  result.timers[0].fn()
-  assert.equal(result.lang, "zh-CN")
-  assert.equal(result.attributes.has("data-lang-pending"), false)
+  assert.equal(result.timers.length, 0)
 })
 
 test("saved en, missing, or invalid language defaults to html[lang='en'] without masking paint", () => {
   for (const storedLanguage of ["en", null, "fr"]) {
-    const result = runBootstrap({ storedLanguage })
+    const result = runBootstrap({ storedLanguage, pathname: "/publications", initialTitle: "Publications · Shiyang (Zephyr) Zhou" })
     assert.equal(result.lang, "en")
+    assert.equal(result.title, "Publications · Shiyang (Zephyr) Zhou")
     assert.equal(result.attributes.has("data-lang-pending"), false)
     assert.equal(result.timers.length, 0)
   }
+})
+
+test("saved zh language synchronously localizes document.title for static, blog, and 404 routes", () => {
+  assert.equal(runBootstrap({ storedLanguage: "zh", pathname: "/" }).title, "周世扬")
+  assert.equal(runBootstrap({ storedLanguage: "zh", pathname: "/publications" }).title, "出版物 · 周世扬")
+  assert.equal(runBootstrap({ storedLanguage: "zh", pathname: "/publications/" }).title, "出版物 · 周世扬")
+  assert.equal(
+    runBootstrap({ storedLanguage: "zh", pathname: "/blogs/codex-remote-guide" }).title,
+    "Codex APP 远程连接HPC指南 · 周世扬",
+  )
+  assert.equal(runBootstrap({ storedLanguage: "zh", pathname: "/missing-page" }).title, "页面不存在 · 周世扬")
 })
 
 test("data-motion is initialized synchronously before first paint for normal and reduced motion", () => {

@@ -135,6 +135,296 @@ async function buildBlogsMultiPostFixtureBundle() {
   return result.outputFiles[0].text
 }
 
+async function buildEnglishBlogFixture() {
+  const repoRoot = path.resolve(__dirname, '..')
+  const cssDir = path.join(repoRoot, 'out', '_next', 'static', 'css')
+  const cssFile = fs.readdirSync(cssDir).find((name) => name.endsWith('.css'))
+  assert.ok(cssFile, 'expected built CSS file under out/_next/static/css')
+  const cssHref = `/_next/static/css/${cssFile}`
+
+  const commonPlugins = [
+    {
+      name: 'stub-next-modules',
+      setup(build) {
+        build.onResolve({ filter: /^next\/link$/ }, () => ({
+          path: 'next/link',
+          namespace: 'stub-next-link',
+        }))
+        build.onLoad({ filter: /.*/, namespace: 'stub-next-link' }, () => ({
+          contents: `
+            import React from "react"
+            export default function Link({ href, prefetch: _prefetch, children, ...props }) {
+              return React.createElement("a", { href: typeof href === "string" ? href : String(href), ...props }, children)
+            }
+          `,
+          loader: 'js',
+          resolveDir: repoRoot,
+        }))
+        build.onResolve({ filter: /^next\/navigation$/ }, () => ({
+          path: 'next/navigation',
+          namespace: 'stub-next-navigation',
+        }))
+        build.onLoad({ filter: /.*/, namespace: 'stub-next-navigation' }, () => ({
+          contents: `export function usePathname() { return "/blogs/english-only-fixture" }`,
+          loader: 'js',
+          resolveDir: repoRoot,
+        }))
+      },
+    },
+  ]
+
+  const fixtureAppSource = `
+    import React from "react"
+    import { Navigation } from "@/components/navigation"
+    import { BlogPostPage } from "@/components/blog-posts/blog-post-page"
+    import { CodeBlock } from "@/components/blog-posts/code-block"
+    import { BlogImageLightbox } from "@/components/blog-posts/blog-image-lightbox"
+    import { ThemeProvider } from "@/context/theme-context"
+    import { LanguageProvider } from "@/context/language-context"
+    import { AnimationProvider } from "@/context/animation-context"
+
+    const HEADINGS = [
+      { id: "overview", text: "Overview", level: 2 as const },
+      { id: "workflow", text: "Workflow", level: 2 as const },
+      { id: "diagram", text: "Diagram", level: 2 as const },
+    ]
+
+    export function EnglishBlogFixtureApp() {
+      return (
+        <ThemeProvider>
+          <LanguageProvider>
+            <AnimationProvider>
+              <Navigation />
+              <main id="main-content" tabIndex={-1} className="site-container flex-1 py-8 outline-none">
+                <BlogPostPage
+                  date="2026-04-20"
+                  tags={["experience"]}
+                  contentLanguage="en"
+                  headings={HEADINGS}
+                >
+                  <h1>English Climate Notes</h1>
+                  <h2 id="overview">Overview</h2>
+                  <p>This article explains ocean-atmosphere coupling in English.</p>
+                  <h2 id="workflow">Workflow</h2>
+                  <CodeBlock code="echo climate-run" language="bash" />
+                  <h2 id="diagram">Diagram</h2>
+                  <BlogImageLightbox src="/blog/blog1.webp" alt="English diagram" width={800} height={450} isLeadImage />
+                </BlogPostPage>
+              </main>
+            </AnimationProvider>
+          </LanguageProvider>
+        </ThemeProvider>
+      )
+    }
+  `
+
+  const ssrBuild = await esbuild.build({
+    stdin: {
+      contents: `
+        import React from "react"
+        import { renderToString } from "react-dom/server"
+        import { THEME_INIT_SCRIPT } from "@/lib/theme-init"
+        ${fixtureAppSource}
+        export const ssrHtml = renderToString(<EnglishBlogFixtureApp />)
+        export const initScript = THEME_INIT_SCRIPT
+      `,
+      resolveDir: repoRoot,
+      loader: 'tsx',
+      sourcefile: 'english-blog-fixture-ssr.tsx',
+    },
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    jsx: 'automatic',
+    platform: 'node',
+    tsconfig: path.join(repoRoot, 'tsconfig.json'),
+    define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: commonPlugins,
+  })
+
+  const ssrModule = { exports: {} }
+  const ssrFn = new Function('require', 'module', 'exports', ssrBuild.outputFiles[0].text)
+  ssrFn(require, ssrModule, ssrModule.exports)
+  const { ssrHtml, initScript } = ssrModule.exports
+
+  const clientBuild = await esbuild.build({
+    stdin: {
+      contents: `
+        import React from "react"
+        import { hydrateRoot } from "react-dom/client"
+        ${fixtureAppSource}
+        const root = document.getElementById("root")
+        if (root) {
+          hydrateRoot(root, <EnglishBlogFixtureApp />)
+        }
+      `,
+      resolveDir: repoRoot,
+      loader: 'tsx',
+      sourcefile: 'english-blog-fixture-client.tsx',
+    },
+    bundle: true,
+    write: false,
+    format: 'iife',
+    jsx: 'automatic',
+    platform: 'browser',
+    tsconfig: path.join(repoRoot, 'tsconfig.json'),
+    define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: commonPlugins,
+  })
+
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>English Climate Notes · Shiyang (Zephyr) Zhou</title><link rel="stylesheet" href="${cssHref}"/><script id="theme-init">${initScript}</script></head><body class="font-sans"><div id="root">${ssrHtml}</div></body></html>`
+
+  return {
+    html,
+    clientScript: clientBuild.outputFiles[0].text,
+  }
+}
+
+async function buildMultiTagBlogsFixture() {
+  const repoRoot = path.resolve(__dirname, '..')
+  const cssDir = path.join(repoRoot, 'out', '_next', 'static', 'css')
+  const cssFile = fs.readdirSync(cssDir).find((name) => name.endsWith('.css'))
+  assert.ok(cssFile, 'expected built CSS file under out/_next/static/css')
+  const cssHref = `/_next/static/css/${cssFile}`
+
+  const commonPlugins = [
+    {
+      name: 'stub-next-modules',
+      setup(build) {
+        build.onResolve({ filter: /^next\/link$/ }, () => ({
+          path: 'next/link',
+          namespace: 'stub-next-link',
+        }))
+        build.onLoad({ filter: /.*/, namespace: 'stub-next-link' }, () => ({
+          contents: `
+            import React from "react"
+            export default function Link({ href, prefetch: _prefetch, children, ...props }) {
+              return React.createElement("a", { href: typeof href === "string" ? href : String(href), ...props }, children)
+            }
+          `,
+          loader: 'js',
+          resolveDir: repoRoot,
+        }))
+        build.onResolve({ filter: /^next\/navigation$/ }, () => ({
+          path: 'next/navigation',
+          namespace: 'stub-next-navigation',
+        }))
+        build.onLoad({ filter: /.*/, namespace: 'stub-next-navigation' }, () => ({
+          contents: `export function usePathname() { return "/blogs" }`,
+          loader: 'js',
+          resolveDir: repoRoot,
+        }))
+      },
+    },
+  ]
+
+  const fixtureAppSource = `
+    import React from "react"
+    import { Navigation } from "@/components/navigation"
+    import { BlogsPage } from "@/components/pages/blogs-page"
+    import { ThemeProvider } from "@/context/theme-context"
+    import { LanguageProvider } from "@/context/language-context"
+    import { AnimationProvider } from "@/context/animation-context"
+
+    const POSTS = [
+      {
+        id: "codex-remote-guide",
+        slug: "codex-remote-guide",
+        date: "2026-04-17",
+        tags: ["experience"],
+        contentLanguage: "zh" as const,
+        title: { en: "Codex Remote Guide", zh: "Codex 远程指南" },
+        excerpt: { en: "A practical HPC workflow.", zh: "高性能计算的实践工作流。" },
+      },
+      {
+        id: "climate-notes",
+        slug: "climate-notes",
+        date: "2026-01-02",
+        tags: ["expression"],
+        contentLanguage: "en" as const,
+        title: { en: "Climate Notes", zh: "气候笔记" },
+        excerpt: { en: "Interpreting ocean temperature changes.", zh: "理解海洋温度变化。" },
+      },
+    ]
+
+    export function MultiTagBlogsFixtureApp() {
+      return (
+        <ThemeProvider>
+          <LanguageProvider>
+            <AnimationProvider>
+              <Navigation />
+              <main id="main-content" tabIndex={-1} className="site-container flex-1 py-8 outline-none">
+                <BlogsPage posts={POSTS} />
+              </main>
+            </AnimationProvider>
+          </LanguageProvider>
+        </ThemeProvider>
+      )
+    }
+  `
+
+  const ssrBuild = await esbuild.build({
+    stdin: {
+      contents: `
+        import React from "react"
+        import { renderToString } from "react-dom/server"
+        import { THEME_INIT_SCRIPT } from "@/lib/theme-init"
+        ${fixtureAppSource}
+        export const ssrHtml = renderToString(<MultiTagBlogsFixtureApp />)
+        export const initScript = THEME_INIT_SCRIPT
+      `,
+      resolveDir: repoRoot,
+      loader: 'tsx',
+      sourcefile: 'multi-tag-blogs-fixture-ssr.tsx',
+    },
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    jsx: 'automatic',
+    platform: 'node',
+    tsconfig: path.join(repoRoot, 'tsconfig.json'),
+    define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: commonPlugins,
+  })
+
+  const ssrModule = { exports: {} }
+  const ssrFn = new Function('require', 'module', 'exports', ssrBuild.outputFiles[0].text)
+  ssrFn(require, ssrModule, ssrModule.exports)
+  const { ssrHtml, initScript } = ssrModule.exports
+
+  const clientBuild = await esbuild.build({
+    stdin: {
+      contents: `
+        import React from "react"
+        import { hydrateRoot } from "react-dom/client"
+        ${fixtureAppSource}
+        const root = document.getElementById("root")
+        if (root) {
+          hydrateRoot(root, <MultiTagBlogsFixtureApp />)
+        }
+      `,
+      resolveDir: repoRoot,
+      loader: 'tsx',
+      sourcefile: 'multi-tag-blogs-fixture-client.tsx',
+    },
+    bundle: true,
+    write: false,
+    format: 'iife',
+    jsx: 'automatic',
+    platform: 'browser',
+    tsconfig: path.join(repoRoot, 'tsconfig.json'),
+    define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: commonPlugins,
+  })
+
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Blogs · Shiyang (Zephyr) Zhou</title><link rel="stylesheet" href="${cssHref}"/><script id="theme-init">${initScript}</script></head><body class="font-sans"><div id="root">${ssrHtml}</div></body></html>`
+
+  return {
+    html,
+    clientScript: clientBuild.outputFiles[0].text,
+  }
+}
+
 function languageControls(page) {
   const group = page.getByRole('group', { name: /^(Language|语言)$/ })
   return {
@@ -145,7 +435,7 @@ function languageControls(page) {
 }
 
 const THEME_TOGGLE_NAME = /^(?:Dark theme|深色主题)$/
-const THEME_TOGGLE_SELECTOR = 'header button[aria-label="Dark theme"], header button[aria-label="深色主题"]'
+const THEME_TOGGLE_SELECTOR = 'header button[data-theme-toggle], header button[aria-label="Dark theme"], header button[aria-label="深色主题"]'
 
 async function sampleThemeMotion(page) {
   const control = page.getByRole('button', { name: THEME_TOGGLE_NAME })
@@ -2668,17 +2958,22 @@ async function main() {
     await initialLangPage.route(/\/_next\/.*\.js(?:\?.*)?$/, (route) => route.abort())
     await initialLangPage.goto(`${baseURL}/`, { waitUntil: 'load' })
     await expect(initialLangPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
-    await expect(initialLangPage.locator('html')).toHaveAttribute('data-lang-pending', '')
+    await expect(initialLangPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
     const preHydrationLangState = await initialLangPage.evaluate(() => {
       const rootStyle = getComputedStyle(document.documentElement)
       const langThumb = document.querySelector('.lang-switch-thumb')
       const main = document.querySelector('main')
+      const h1En = document.querySelector('main h1 .lang-en')
+      const h1Zh = document.querySelector('main h1 .lang-zh')
       return {
         trackingBody: rootStyle.getPropertyValue('--tracking-body').trim(),
         leadingBody: rootStyle.getPropertyValue('--leading-body').trim(),
         thumbX: langThumb ? new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41 : null,
         thumbWidth: langThumb ? langThumb.getBoundingClientRect().width : null,
         mainVisibility: main ? getComputedStyle(main).visibility : null,
+        h1EnDisplay: h1En ? getComputedStyle(h1En).display : null,
+        h1ZhDisplay: h1Zh ? getComputedStyle(h1Zh).display : null,
+        visibleH1Text: document.querySelector('main h1')?.innerText?.trim() ?? null,
       }
     })
     assert.equal(preHydrationLangState.trackingBody, '0em', `zh-CN tracking token before hydration: ${JSON.stringify(preHydrationLangState)}`)
@@ -2687,8 +2982,11 @@ async function main() {
       preHydrationLangState.thumbWidth > 0 && Math.abs(preHydrationLangState.thumbX - preHydrationLangState.thumbWidth) < 0.5,
       `LanguageSwitcher thumb must start on 中文 (x=100% of thumb width) before hydration: ${JSON.stringify(preHydrationLangState)}`,
     )
-    assert.equal(preHydrationLangState.mainVisibility, 'hidden', `body children must be masked while data-lang-pending is active: ${JSON.stringify(preHydrationLangState)}`)
-    pass('saved Chinese language applies lang, typography tokens, switcher position, and paint mask before hydration')
+    assert.equal(preHydrationLangState.mainVisibility, 'visible', `body children must paint immediately without data-lang-pending mask: ${JSON.stringify(preHydrationLangState)}`)
+    assert.equal(preHydrationLangState.h1EnDisplay, 'none', `.lang-en must be display:none under html:lang(zh-CN): ${JSON.stringify(preHydrationLangState)}`)
+    assert.notEqual(preHydrationLangState.h1ZhDisplay, 'none', `.lang-zh must be visible under html:lang(zh-CN): ${JSON.stringify(preHydrationLangState)}`)
+    assert.equal(preHydrationLangState.visibleH1Text, '周世扬', `Chinese heading must be immediately visible before hydration: ${JSON.stringify(preHydrationLangState)}`)
+    pass('saved Chinese language applies lang, typography tokens, switcher position, and immediate Chinese visibility before hydration')
     await initialLangContext.close()
 
     const blockedLangContext = await browser.newContext({ colorScheme: 'light' })
@@ -2698,28 +2996,132 @@ async function main() {
     await blockedLangPage.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' })
     await blockedLangPage.waitForTimeout(450)
     await expect(blockedLangPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
-    await expect(blockedLangPage.locator('html')).toHaveAttribute('lang', 'en')
-    await expect(blockedLangPage.locator('main')).toContainText('I am currently pursuing')
+    await expect(blockedLangPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    assert.equal(await blockedLangPage.title(), '周世扬', 'blocked JS home route must localize document.title to Chinese')
+    await expect(blockedLangPage.getByRole('navigation', { name: '主导航', exact: true })).toBeVisible()
+    await expect(blockedLangPage.getByRole('img', { name: '周世扬', exact: true })).toBeVisible()
+    const blockedHomeLangGroup = blockedLangPage.getByRole('group', { name: '语言', exact: true })
+    await expect(blockedHomeLangGroup).toBeVisible()
+    const blockedHomeThemeToggle = blockedLangPage.getByRole('button', { name: '深色主题', exact: true })
+    await expect(blockedHomeThemeToggle).toBeVisible()
     const blockedFallbackState = await blockedLangPage.evaluate(() => {
       const rootStyle = getComputedStyle(document.documentElement)
       const langThumb = document.querySelector('.lang-switch-thumb')
+      const enBtn = document.querySelector('[data-language-switcher] button[lang="en"]')
+      const zhBtn = document.querySelector('[data-language-switcher] button[lang="zh-CN"]')
+      const themeBtn = document.querySelector('[data-theme-toggle]')
+      const avatarImgs = Array.from(document.querySelectorAll('main img[src="/photo.webp"]'))
       const main = document.querySelector('main')
+      const enElements = Array.from(document.querySelectorAll('main .lang-en'))
+      const zhElements = Array.from(document.querySelectorAll('main .lang-zh'))
       return {
         lang: document.documentElement.lang,
         hasPending: document.documentElement.hasAttribute('data-lang-pending'),
         trackingBody: rootStyle.getPropertyValue('--tracking-body').trim(),
         leadingBody: rootStyle.getPropertyValue('--leading-body').trim(),
         thumbX: langThumb ? new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41 : null,
+        thumbWidth: langThumb ? langThumb.getBoundingClientRect().width : null,
+        enColor: enBtn ? getComputedStyle(enBtn).color : null,
+        zhColor: zhBtn ? getComputedStyle(zhBtn).color : null,
+        enPressed: enBtn ? enBtn.getAttribute('aria-pressed') : 'missing',
+        zhPressed: zhBtn ? zhBtn.getAttribute('aria-pressed') : 'missing',
+        enDisabled: enBtn ? enBtn.getAttribute('aria-disabled') : null,
+        zhDisabled: zhBtn ? zhBtn.getAttribute('aria-disabled') : null,
+        themePressed: themeBtn ? themeBtn.getAttribute('aria-pressed') : 'missing',
+        themeDisabled: themeBtn ? themeBtn.getAttribute('aria-disabled') : null,
+        avatarImgCount: avatarImgs.length,
+        avatarAlt: avatarImgs[0] ? avatarImgs[0].getAttribute('alt') : null,
+        avatarRole: avatarImgs[0] ? avatarImgs[0].getAttribute('role') : null,
+        avatarLabelledBy: avatarImgs[0] ? avatarImgs[0].getAttribute('aria-labelledby') : null,
         mainVisibility: main ? getComputedStyle(main).visibility : null,
+        visibleMainText: main ? main.innerText : '',
+        allEnHidden: enElements.length > 0 && enElements.every((el) => getComputedStyle(el).display === 'none'),
+        allZhVisible: zhElements.length > 0 && zhElements.every((el) => getComputedStyle(el).display !== 'none'),
+        allEnHaveLang: enElements.length > 0 && enElements.every((el) => el.getAttribute('lang') === 'en'),
+        allZhHaveLang: zhElements.length > 0 && zhElements.every((el) => el.getAttribute('lang') === 'zh-CN'),
       }
     })
-    assert.equal(blockedFallbackState.lang, 'en', `failsafe fallback must restore html[lang='en'] to match visible English SSR text: ${JSON.stringify(blockedFallbackState)}`)
-    assert.equal(blockedFallbackState.hasPending, false, `failsafe timer must clear data-lang-pending after 350ms: ${JSON.stringify(blockedFallbackState)}`)
-    assert.equal(blockedFallbackState.mainVisibility, 'visible', `failsafe timer must reveal content when client JS does not hydrate: ${JSON.stringify(blockedFallbackState)}`)
-    assert.equal(blockedFallbackState.trackingBody, '-0.011em', `failsafe fallback must restore English tracking token: ${JSON.stringify(blockedFallbackState)}`)
-    assert.equal(blockedFallbackState.leadingBody, '1.72', `failsafe fallback must restore English leading token: ${JSON.stringify(blockedFallbackState)}`)
-    assert.ok(Math.abs(blockedFallbackState.thumbX) < 0.5, `failsafe fallback must restore LanguageSwitcher thumb to EN (x=0): ${JSON.stringify(blockedFallbackState)}`)
-    pass('blocked client bundles beyond 350ms reveal English SSR content with restored html[lang="en"]')
+    assert.equal(blockedFallbackState.avatarImgCount, 1, `home avatar must render a single /photo.webp <img> without duplicating image requests: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.avatarAlt, '', `home avatar must not expose untagged English alt before hydration: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.avatarRole, 'img', `home avatar must keep role="img" while labelled by Bilingual sr-only span: ${JSON.stringify(blockedFallbackState)}`)
+    assert.ok(blockedFallbackState.avatarLabelledBy, `home avatar must use aria-labelledby before hydration: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.lang, 'zh-CN', `blocked client JS must keep html[lang='zh-CN'] without reverting: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.hasPending, false, `data-lang-pending must never be set: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.mainVisibility, 'visible', `content must stay visible when client JS is blocked: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.allEnHidden, true, `English variants must stay display:none when client JS is blocked: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.allZhVisible, true, `Chinese variants must stay visible when client JS is blocked: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.allEnHaveLang, true, `English variants must carry explicit lang='en': ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.allZhHaveLang, true, `Chinese variants must carry explicit lang='zh-CN': ${JSON.stringify(blockedFallbackState)}`)
+    assert.notEqual(blockedFallbackState.zhColor, blockedFallbackState.enColor, `中文 button must have distinct selected text color from EN before hydration: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.enPressed, null, `EN button must defer aria-pressed before hydration: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.zhPressed, null, `中文 button must defer aria-pressed before hydration: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.enDisabled, 'true', `EN button must set aria-disabled='true' before hydration: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.zhDisabled, 'true', `中文 button must set aria-disabled='true' before hydration: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.themePressed, null, `ThemeToggle must defer aria-pressed before hydration: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.themeDisabled, 'true', `ThemeToggle must set aria-disabled='true' before hydration: ${JSON.stringify(blockedFallbackState)}`)
+    assert.ok(blockedFallbackState.visibleMainText.includes('复旦大学'), `Chinese bio must remain readable with blocked JS: ${blockedFallbackState.visibleMainText}`)
+    assert.equal(blockedFallbackState.visibleMainText.includes('I am currently pursuing'), false, `English bio must stay hidden with blocked JS: ${blockedFallbackState.visibleMainText}`)
+    assert.equal(blockedFallbackState.trackingBody, '0em', `zh-CN tracking token persists with blocked JS: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.leadingBody, '1.84', `zh-CN leading token persists with blocked JS: ${JSON.stringify(blockedFallbackState)}`)
+    assert.ok(
+      blockedFallbackState.thumbWidth > 0 && Math.abs(blockedFallbackState.thumbX - blockedFallbackState.thumbWidth) < 0.5,
+      `LanguageSwitcher thumb stays on 中文 with blocked JS: ${JSON.stringify(blockedFallbackState)}`,
+    )
+    await blockedLangPage.goto(`${baseURL}/publications`, { waitUntil: 'domcontentloaded' })
+    assert.equal(await blockedLangPage.title(), '出版物 · 周世扬', 'blocked JS publications route must localize document.title to Chinese')
+    await expect(blockedLangPage.getByRole('button', { name: '复制 [1] 的引用', exact: true })).toBeVisible()
+    await expect(blockedLangPage.getByRole('button', { name: '复制 [1] 的 BibTeX', exact: true })).toBeVisible()
+    const blockedPubsState = await blockedLangPage.evaluate(() => {
+      const citations = Array.from(document.querySelectorAll('main ol > li p'))
+      const zhCopySpans = Array.from(document.querySelectorAll('[data-publication-copy] .lang-zh'))
+      const enCopySpans = Array.from(document.querySelectorAll('[data-publication-copy] .lang-en'))
+      const firstCitationStyle = citations[0] ? getComputedStyle(citations[0]) : null
+      const fontSize = firstCitationStyle ? parseFloat(firstCitationStyle.fontSize) : 0
+      return {
+        lang: document.documentElement.lang,
+        h1Text: document.querySelector('main h1')?.innerText?.trim() ?? null,
+        citationCount: citations.length,
+        allCitationsLangEn: citations.length > 0 && citations.every((p) => p.getAttribute('lang') === 'en'),
+        firstCitationLetterSpacing: firstCitationStyle ? parseFloat(firstCitationStyle.letterSpacing) : null,
+        expectedLatinTracking: fontSize * -0.011,
+        firstCitationLineHeight: firstCitationStyle ? parseFloat(firstCitationStyle.lineHeight) : null,
+        expectedLatinLineHeight: fontSize * 1.72,
+        allZhCopyVisible: zhCopySpans.length > 0 && zhCopySpans.every((el) => getComputedStyle(el).display !== 'none'),
+        allEnCopyHidden: enCopySpans.length > 0 && enCopySpans.every((el) => getComputedStyle(el).display === 'none'),
+        allZhCopyResolvedLangZh: zhCopySpans.length > 0 && zhCopySpans.every((el) => el.closest('[lang]')?.getAttribute('lang') === 'zh-CN'),
+        noZhCopyUnderLangEn: zhCopySpans.length > 0 && zhCopySpans.every((el) => !el.parentElement?.closest('[lang="en"]')),
+      }
+    })
+    assert.equal(blockedPubsState.lang, 'zh-CN', `blocked publications route must keep html[lang='zh-CN']: ${JSON.stringify(blockedPubsState)}`)
+    assert.equal(blockedPubsState.h1Text, '出版物', `blocked publications heading must be Chinese: ${JSON.stringify(blockedPubsState)}`)
+    assert.equal(blockedPubsState.allCitationsLangEn, true, `English-only publication citations must carry explicit lang='en' before hydration: ${JSON.stringify(blockedPubsState)}`)
+    assert.ok(
+      Math.abs(blockedPubsState.firstCitationLetterSpacing - blockedPubsState.expectedLatinTracking) < 0.02,
+      `English citation must keep -0.011em Latin tracking before hydration: ${JSON.stringify(blockedPubsState)}`,
+    )
+    assert.ok(
+      Math.abs(blockedPubsState.firstCitationLineHeight - blockedPubsState.expectedLatinLineHeight) < 0.05,
+      `English citation must keep 1.72 Latin line-height before hydration: ${JSON.stringify(blockedPubsState)}`,
+    )
+    assert.equal(blockedPubsState.allZhCopyVisible, true, `Chinese publication copy labels must be visible: ${JSON.stringify(blockedPubsState)}`)
+    assert.equal(blockedPubsState.allEnCopyHidden, true, `English publication copy labels must be display:none: ${JSON.stringify(blockedPubsState)}`)
+    assert.equal(blockedPubsState.allZhCopyResolvedLangZh, true, `Chinese publication copy labels must resolve lang='zh-CN': ${JSON.stringify(blockedPubsState)}`)
+    assert.equal(blockedPubsState.noZhCopyUnderLangEn, true, `Chinese publication copy labels must not sit under lang='en': ${JSON.stringify(blockedPubsState)}`)
+    await blockedLangPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'domcontentloaded' })
+    assert.equal(await blockedLangPage.title(), 'Codex APP 远程连接HPC指南 · 周世扬', 'blocked JS blog route must localize document.title to Chinese')
+    const blockedBlogState = await blockedLangPage.evaluate(() => {
+      const note = document.querySelector('aside[role="note"]')
+      const tocHeading = document.querySelector('article nav p')
+      return {
+        lang: document.documentElement.lang,
+        noteDisplay: note ? getComputedStyle(note).display : null,
+        tocText: tocHeading ? tocHeading.innerText.trim() : null,
+      }
+    })
+    assert.equal(blockedBlogState.lang, 'zh-CN', `blocked blog route must keep html[lang='zh-CN']: ${JSON.stringify(blockedBlogState)}`)
+    assert.equal(blockedBlogState.noteDisplay, 'none', `English mismatch banner must be display:none before hydration on zh blog post: ${JSON.stringify(blockedBlogState)}`)
+    assert.equal(blockedBlogState.tocText, '目录', `TOC heading must display in Chinese before hydration: ${JSON.stringify(blockedBlogState)}`)
+    pass('blocked client bundles keep Chinese SSR content, document.title, explicit lang boundaries, and accessible names aligned with zero 350ms revert')
     await blockedLangContext.close()
 
     const returningZhDarkContext = await browser.newContext({ colorScheme: 'light' })
@@ -2777,19 +3179,26 @@ async function main() {
     pass('returning Chinese dark-mode visitor hydrates cleanly with zero mount slide transitions or hydration warnings')
     await returningZhDarkContext.close()
 
-    // Hold the client bundles until the English SSR failsafe has actually
-    // painted. Once hydration resumes, neither thumb may slide on mount.
-    for (const routePath of ['/', '/blogs/codex-remote-guide']) {
+    // Hold the client bundles past the old 350ms window and verify Chinese SSR
+    // stays painted continuously with zero flash, mount slide, or focus loss once hydrated.
+    for (const routePath of ['/', '/publications', '/blogs/codex-remote-guide']) {
       const delayedContext = await browser.newContext({ colorScheme: 'light' })
       await delayedContext.addInitScript(() => {
         localStorage.setItem('language', 'zh')
         localStorage.setItem('theme', 'dark')
         window.__sawPendingLanguage = false
+        window.__sawZhLang = false
+        window.__sawEnglishRevert = false
         window.__mountTransitionEvents = []
         const observer = new MutationObserver(() => {
           const root = document.documentElement
-          if (root?.lang === 'zh-CN' && root.hasAttribute('data-lang-pending')) {
+          if (root?.hasAttribute('data-lang-pending')) {
             window.__sawPendingLanguage = true
+          }
+          if (root?.lang === 'zh-CN') {
+            window.__sawZhLang = true
+          } else if (window.__sawZhLang && root?.lang === 'en') {
+            window.__sawEnglishRevert = true
           }
         })
         observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['lang', 'data-lang-pending'] })
@@ -2814,17 +3223,60 @@ async function main() {
         await route.continue()
       })
       try {
-        await delayedPage.goto(`${baseURL}${routePath}`, { waitUntil: 'commit' })
-        await delayedPage.waitForFunction(() =>
-          window.__sawPendingLanguage === true &&
-          document.documentElement.lang === 'en' &&
-          !document.documentElement.hasAttribute('data-lang-pending') &&
-          !!document.querySelector('main') &&
-          getComputedStyle(document.querySelector('main')).visibility === 'visible'
-        )
-        const fallbackThumb = delayedPage.locator('.lang-switch-thumb')
-        assert.ok(Math.abs(await fallbackThumb.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m41)) < 0.5)
-        await expect(languageControls(delayedPage).en).toHaveAttribute('aria-pressed', 'true')
+        await delayedPage.goto(`${baseURL}${routePath}`, { waitUntil: 'domcontentloaded' })
+        await delayedPage.waitForTimeout(400)
+        if (routePath === '/') {
+          // Focus a link inside the active .lang-zh Bilingual span before hydration removes .lang-en.
+          await delayedPage.evaluate(() => {
+            const zhBioLink = document.querySelector('main p .lang-zh a[href*="aos.fudan.edu.cn"]')
+            if (!(zhBioLink instanceof HTMLElement)) {
+              throw new Error('Expected visible Chinese bio link before hydration')
+            }
+            zhBioLink.focus()
+            window.__preHydrationFocusedNode = zhBioLink
+          })
+        } else if (routePath === '/publications') {
+          await delayedPage.evaluate(() => {
+            const doiLink = document.querySelector('main [data-publication-actions] a')
+            if (doiLink instanceof HTMLElement) {
+              doiLink.focus()
+              window.__preHydrationFocusedNode = doiLink
+            }
+          })
+        }
+        const preReleaseState = await delayedPage.evaluate(() => {
+          const thumb = document.querySelector('.lang-switch-thumb')
+          const main = document.querySelector('main')
+          const note = document.querySelector('aside[role="note"]')
+          const citations = Array.from(document.querySelectorAll('main ol > li p'))
+          return {
+            lang: document.documentElement.lang,
+            title: document.title,
+            hasPending: document.documentElement.hasAttribute('data-lang-pending'),
+            sawPending: window.__sawPendingLanguage,
+            sawEnglishRevert: window.__sawEnglishRevert,
+            mainVisibility: main ? getComputedStyle(main).visibility : null,
+            thumbX: thumb ? new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41 : null,
+            thumbWidth: thumb ? thumb.getBoundingClientRect().width : null,
+            noteDisplay: note ? getComputedStyle(note).display : null,
+            allCitationsLangEn: citations.length === 0 || citations.every((p) => p.getAttribute('lang') === 'en'),
+          }
+        })
+        assert.equal(preReleaseState.lang, 'zh-CN', `${routePath}: html[lang] must stay zh-CN while bundles are delayed`)
+        assert.equal(preReleaseState.hasPending, false, `${routePath}: data-lang-pending must not be set`)
+        assert.equal(preReleaseState.sawPending, false, `${routePath}: data-lang-pending must never be observed`)
+        assert.equal(preReleaseState.sawEnglishRevert, false, `${routePath}: html[lang] must never revert to en`)
+        assert.equal(preReleaseState.mainVisibility, 'visible', `${routePath}: main must remain visible while bundles are delayed`)
+        assert.ok(preReleaseState.thumbWidth > 0 && Math.abs(preReleaseState.thumbX - preReleaseState.thumbWidth) < 0.5, `${routePath}: thumb stays on 中文 while bundles are delayed`)
+        if (routePath === '/') {
+          assert.equal(preReleaseState.title, '周世扬', `${routePath}: title must be Chinese while bundles are delayed`)
+        } else if (routePath === '/publications') {
+          assert.equal(preReleaseState.title, '出版物 · 周世扬', `${routePath}: title must be Chinese while bundles are delayed`)
+          assert.equal(preReleaseState.allCitationsLangEn, true, `${routePath}: English citations must keep explicit lang='en' while bundles are delayed`)
+        } else if (routePath === '/blogs/codex-remote-guide') {
+          assert.equal(preReleaseState.title, 'Codex APP 远程连接HPC指南 · 周世扬', `${routePath}: title must be Chinese while bundles are delayed`)
+          assert.equal(preReleaseState.noteDisplay, 'none', `${routePath}: mismatch banner stays display:none while bundles are delayed`)
+        }
       } finally {
         releaseBundles()
       }
@@ -2837,21 +3289,250 @@ async function main() {
       await expect(delayedPage.locator('.lang-switch-thumb')).toHaveCSS('transition-property', 'transform')
       const restoredState = await delayedPage.evaluate(() => {
         const thumb = document.querySelector('.lang-switch-thumb')
+        const focusedNode = window.__preHydrationFocusedNode
         return {
           x: new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41,
           width: thumb.getBoundingClientRect().width,
           events: window.__mountTransitionEvents,
+          sawEnglishRevert: window.__sawEnglishRevert,
+          remainingInactiveEnCount: document.querySelectorAll('.lang-en').length,
+          focusPreserved: focusedNode ? document.activeElement === focusedNode && focusedNode.isConnected : null,
         }
       })
-      assert.ok(restoredState.width > 0 && Math.abs(restoredState.x - restoredState.width) < 0.5, `${routePath}: delayed hydration must restore Chinese thumb position`)
+      assert.ok(restoredState.width > 0 && Math.abs(restoredState.x - restoredState.width) < 0.5, `${routePath}: delayed hydration must keep Chinese thumb position`)
       assert.deepEqual(restoredState.events, [], `${routePath}: delayed hydration must not animate either toggle`)
+      assert.equal(restoredState.sawEnglishRevert, false, `${routePath}: delayed hydration must not revert html[lang] to en`)
+      assert.equal(restoredState.remainingInactiveEnCount, 0, `${routePath}: inactive .lang-en markup must be removed after hydration`)
+      if (routePath === '/' || routePath === '/publications') {
+        assert.equal(restoredState.focusPreserved, true, `${routePath}: keyboard focus must remain on the exact active DOM node when inactive markup is removed on hydration`)
+      }
       assert.deepEqual(delayedWarnings, [], `${routePath}: delayed hydration must not produce hydration warnings`)
       await delayedLang.en.click()
       await delayedPage.waitForFunction(() => window.__mountTransitionEvents.some((classes) => classes.includes('lang-switch-thumb')))
       await expect(delayedLang.en).toHaveAttribute('aria-pressed', 'true')
+      if (routePath === '/publications') {
+        await expect.poll(() => delayedPage.locator('main ol > li p').first().getAttribute('lang')).toBe(null)
+      }
       await delayedContext.close()
     }
-    pass('delayed client bundles restore saved Chinese and dark preferences without mount slide, then allow deliberate language motion')
+    pass('delayed client bundles preserve saved Chinese and dark preferences, document.title, explicit lang boundaries, and active keyboard focus without flash or mount slide')
+
+    // Targeted delayed-hydration regression: clicking aria-disabled controls (ThemeToggle,
+    // LanguageSwitcher) before hydration must not act on stale SSR state or overwrite saved
+    // preferences once bundles hydrate, and HomePage avatar must transition cleanly to alt="周世扬".
+    {
+      const guardedContext = await browser.newContext({ colorScheme: 'light' })
+      await guardedContext.addInitScript(() => {
+        localStorage.setItem('language', 'zh')
+        localStorage.setItem('theme', 'dark')
+      })
+      const guardedPage = await newPage(guardedContext)
+      collectBrowserErrors(guardedPage, errors)
+      let photoRequests = 0
+      guardedPage.on('request', (req) => {
+        if (new URL(req.url()).pathname === '/photo.webp') {
+          photoRequests += 1
+        }
+      })
+      let releaseGuardedBundles
+      const guardedBundlesReady = new Promise((resolve) => { releaseGuardedBundles = resolve })
+      await guardedPage.route(/\/_next\/.*\.js(?:\?.*)?$/, async (route) => {
+        await guardedBundlesReady
+        await route.continue()
+      })
+      try {
+        await guardedPage.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' })
+        await guardedPage.waitForTimeout(200)
+        await expect(guardedPage.getByRole('img', { name: '周世扬', exact: true })).toBeVisible()
+        const preThemeBtn = guardedPage.getByRole('button', { name: '深色主题', exact: true })
+        const preEnBtn = guardedPage.locator('[data-language-switcher] button[lang="en"]')
+        await expect(preThemeBtn).toHaveAttribute('aria-disabled', 'true')
+        await expect(preEnBtn).toHaveAttribute('aria-disabled', 'true')
+        await preThemeBtn.click({ force: true })
+        await preEnBtn.click({ force: true })
+      } finally {
+        releaseGuardedBundles()
+      }
+      await guardedPage.waitForLoadState('networkidle')
+      const postThemeBtn = guardedPage.getByRole('button', { name: '深色主题', exact: true })
+      const postLangControls = languageControls(guardedPage)
+      await expect(postThemeBtn).toHaveAttribute('aria-pressed', 'true')
+      await expect(postThemeBtn).not.toHaveAttribute('aria-disabled', /.*/)
+      await expect(postLangControls.zh).toHaveAttribute('aria-pressed', 'true')
+      await expect(postLangControls.en).not.toHaveAttribute('aria-disabled', /.*/)
+      await expect(guardedPage.getByRole('img', { name: '周世扬', exact: true })).toBeVisible()
+      const guardedPostState = await guardedPage.evaluate(() => {
+        const avatarImg = document.querySelector('main img[src="/photo.webp"]')
+        return {
+          lang: document.documentElement.lang,
+          isDark: document.documentElement.classList.contains('dark'),
+          storedLang: localStorage.getItem('language'),
+          storedTheme: localStorage.getItem('theme'),
+          avatarAlt: avatarImg ? avatarImg.getAttribute('alt') : null,
+          avatarRole: avatarImg ? avatarImg.getAttribute('role') : null,
+          avatarLabelledBy: avatarImg ? avatarImg.getAttribute('aria-labelledby') : null,
+        }
+      })
+      assert.equal(guardedPostState.lang, 'zh-CN', `pre-hydration EN click must not overwrite saved zh language: ${JSON.stringify(guardedPostState)}`)
+      assert.equal(guardedPostState.storedLang, 'zh', `pre-hydration EN click must not overwrite localStorage language: ${JSON.stringify(guardedPostState)}`)
+      assert.equal(guardedPostState.isDark, true, `pre-hydration ThemeToggle click must not flip saved dark theme: ${JSON.stringify(guardedPostState)}`)
+      assert.equal(guardedPostState.storedTheme, 'dark', `pre-hydration ThemeToggle click must not overwrite localStorage theme: ${JSON.stringify(guardedPostState)}`)
+      assert.equal(guardedPostState.avatarAlt, '周世扬', `hydrated home avatar must set localized alt="周世扬": ${JSON.stringify(guardedPostState)}`)
+      assert.equal(guardedPostState.avatarRole, null, `hydrated home avatar must remove redundant pre-hydration role="img": ${JSON.stringify(guardedPostState)}`)
+      assert.equal(guardedPostState.avatarLabelledBy, null, `hydrated home avatar must remove pre-hydration aria-labelledby: ${JSON.stringify(guardedPostState)}`)
+      assert.equal(photoRequests, 1, `home avatar must issue only a single /photo.webp request, got ${photoRequests}`)
+      await postThemeBtn.click()
+      await expect(guardedPage.locator('html')).not.toHaveClass(/dark/)
+      await postLangControls.en.click()
+      await expect(guardedPage.locator('html')).toHaveAttribute('lang', 'en')
+      await expect(guardedPage.getByRole('img', { name: 'Shiyang Zhou', exact: true })).toBeVisible()
+      await guardedContext.close()
+    }
+    pass('pre-hydration aria-disabled controls ignore clicks before readiness and HomePage avatar keeps a single localized image request across hydration')
+
+    // Real browser test for multi-post distinct-tag BlogsPage under saved zh with JS blocked and delayed hydration
+    const multiTagBlogsFixture = await buildMultiTagBlogsFixture()
+    const multiTagContext = await browser.newContext({ colorScheme: 'light' })
+    await multiTagContext.addInitScript(() => localStorage.setItem('language', 'zh'))
+    const multiTagPage = await newPage(multiTagContext)
+    collectBrowserErrors(multiTagPage, errors)
+    const multiTagHydrationWarnings = []
+    multiTagPage.on('console', (msg) => {
+      if ((msg.type() === 'error' || msg.type() === 'warning') && /hydrat/i.test(msg.text())) {
+        multiTagHydrationWarnings.push(msg.text())
+      }
+    })
+    await multiTagPage.route(`${baseURL}/blogs`, async (route) => {
+      await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: multiTagBlogsFixture.html })
+    })
+    await multiTagPage.goto(`${baseURL}/blogs`, { waitUntil: 'domcontentloaded' })
+    await expect(multiTagPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect(multiTagPage.getByRole('group', { name: '按标签筛选文章', exact: true })).toBeVisible()
+    const preMultiTagGroupAttrs = await multiTagPage.evaluate(() => {
+      const group = document.querySelector('main [role="group"]')
+      return {
+        ariaLabel: group ? group.getAttribute('aria-label') : 'missing',
+        ariaLabelledBy: group ? group.getAttribute('aria-labelledby') : null,
+      }
+    })
+    assert.equal(preMultiTagGroupAttrs.ariaLabel, null, `multi-post tag filter group must not emit hardcoded English aria-label before hydration: ${JSON.stringify(preMultiTagGroupAttrs)}`)
+    assert.ok(preMultiTagGroupAttrs.ariaLabelledBy, `multi-post tag filter group must use localized aria-labelledby before hydration: ${JSON.stringify(preMultiTagGroupAttrs)}`)
+    await multiTagPage.addScriptTag({ content: multiTagBlogsFixture.clientScript })
+    await expect(languageControls(multiTagPage).zh).toHaveAttribute('aria-pressed', 'true')
+    await expect(multiTagPage.getByRole('group', { name: '按标签筛选文章', exact: true })).toBeVisible()
+    const postMultiTagGroupAttrs = await multiTagPage.evaluate(() => {
+      const group = document.querySelector('main [role="group"]')
+      return {
+        ariaLabel: group ? group.getAttribute('aria-label') : null,
+        ariaLabelledBy: group ? group.getAttribute('aria-labelledby') : 'missing',
+      }
+    })
+    assert.equal(postMultiTagGroupAttrs.ariaLabel, '按标签筛选文章', `hydrated multi-post tag filter group must restore localized aria-label: ${JSON.stringify(postMultiTagGroupAttrs)}`)
+    assert.equal(postMultiTagGroupAttrs.ariaLabelledBy, null, `hydrated multi-post tag filter group must clear aria-labelledby: ${JSON.stringify(postMultiTagGroupAttrs)}`)
+    assert.deepEqual(multiTagHydrationWarnings, [], `multi-post BlogsPage delayed hydration must not produce hydration warnings: ${JSON.stringify(multiTagHydrationWarnings)}`)
+    await multiTagContext.close()
+    pass('multi-post BlogsPage tag filter group localizes its accessible name via aria-labelledby before hydration and restores aria-label after hydration')
+
+    // Real browser test for an English-only blog post under saved zh with JS blocked and delayed hydration
+    const englishBlogFixture = await buildEnglishBlogFixture()
+    const enBlogContext = await browser.newContext({ colorScheme: 'light' })
+    await enBlogContext.addInitScript(() => localStorage.setItem('language', 'zh'))
+    const enBlogPage = await newPage(enBlogContext)
+    collectBrowserErrors(enBlogPage, errors)
+    const enBlogHydrationWarnings = []
+    enBlogPage.on('console', (msg) => {
+      if ((msg.type() === 'error' || msg.type() === 'warning') && /hydrat/i.test(msg.text())) {
+        enBlogHydrationWarnings.push(msg.text())
+      }
+    })
+    await enBlogPage.route(`${baseURL}/blogs/english-only-fixture`, async (route) => {
+      await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: englishBlogFixture.html })
+    })
+    await enBlogPage.goto(`${baseURL}/blogs/english-only-fixture`, { waitUntil: 'domcontentloaded' })
+    await expect(enBlogPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect(enBlogPage.getByRole('navigation', { name: '主导航', exact: true })).toBeVisible()
+    await expect(enBlogPage.getByRole('group', { name: '语言', exact: true })).toBeVisible()
+    await expect(enBlogPage.getByRole('button', { name: '深色主题', exact: true })).toBeVisible()
+    await expect(enBlogPage.getByRole('button', { name: '开启 bash 代码自动换行', exact: true })).toBeVisible()
+    await expect(enBlogPage.getByRole('button', { name: '复制 bash 代码', exact: true })).toBeVisible()
+    await expect(enBlogPage.getByRole('group', { name: 'bash 代码块', exact: true })).toBeVisible()
+    await expect(enBlogPage.getByRole('button', { name: '放大查看图片：English diagram', exact: true })).toBeVisible()
+
+    const preHydrationEnBlogState = await enBlogPage.evaluate(() => {
+      const note = document.querySelector('aside[role="note"]')
+      const noteBtn = note ? note.querySelector('button') : null
+      const tocList = document.querySelector('article nav ol')
+      const contentBoundary = document.querySelector('article > div[lang]')
+      const codeBlockZhSpans = Array.from(document.querySelectorAll('article button .lang-zh'))
+      const lightboxCaptionZh = document.querySelector('figure figcaption .lang-zh')
+      const hiddenEnSpans = Array.from(document.querySelectorAll('article .lang-en'))
+      if (noteBtn instanceof HTMLElement) {
+        noteBtn.focus()
+        window.__preHydrationNoteBtn = noteBtn
+      }
+      return {
+        lang: document.documentElement.lang,
+        noteDisplay: note ? getComputedStyle(note).display : null,
+        noteLang: note ? note.getAttribute('lang') : null,
+        noteText: note ? note.innerText : '',
+        noteBtnDisabled: noteBtn ? noteBtn.getAttribute('aria-disabled') : null,
+        tocListLang: tocList ? tocList.getAttribute('lang') : null,
+        contentBoundaryLang: contentBoundary ? contentBoundary.getAttribute('lang') : null,
+        codeBlockZhCount: codeBlockZhSpans.length,
+        codeBlockZhAllVisible: codeBlockZhSpans.length > 0 && codeBlockZhSpans.every((el) => getComputedStyle(el).display !== 'none'),
+        codeBlockZhAllLangZh: codeBlockZhSpans.length > 0 && codeBlockZhSpans.every((el) => el.closest('[lang]')?.getAttribute('lang') === 'zh-CN'),
+        codeBlockZhParentNotLangEn: codeBlockZhSpans.length > 0 && codeBlockZhSpans.every((el) => el.closest('button')?.getAttribute('lang') !== 'en'),
+        lightboxCaptionDisplay: lightboxCaptionZh ? getComputedStyle(lightboxCaptionZh).display : null,
+        lightboxCaptionLang: lightboxCaptionZh ? lightboxCaptionZh.closest('[lang]')?.getAttribute('lang') : null,
+        lightboxFigcaptionAttrLang: lightboxCaptionZh?.closest('figcaption')?.getAttribute('lang') ?? null,
+        allEnHidden: hiddenEnSpans.length > 0 && hiddenEnSpans.every((el) => getComputedStyle(el).display === 'none'),
+      }
+    })
+    assert.equal(preHydrationEnBlogState.lang, 'zh-CN', `English-only blog pre-hydration root lang must be zh-CN: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.notEqual(preHydrationEnBlogState.noteDisplay, 'none', `Chinese mismatch banner must be visible on English-only blog before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.noteLang, 'zh-CN', `Chinese mismatch banner must carry explicit lang='zh-CN': ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.ok(preHydrationEnBlogState.noteText.includes('本文目前仅提供英文版本'), `Chinese mismatch banner text must be visible: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.noteBtnDisabled, 'true', `Mismatch switch button must defer interaction with aria-disabled='true' before hydration`)
+    assert.equal(preHydrationEnBlogState.tocListLang, 'en', `English TOC list must carry explicit lang='en' before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.contentBoundaryLang, 'en', `English Markdown body must carry explicit lang='en' before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.codeBlockZhAllVisible, true, `CodeBlock/Lightbox Chinese labels must be visible before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.codeBlockZhAllLangZh, true, `CodeBlock/Lightbox Chinese labels must resolve lang='zh-CN': ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.codeBlockZhParentNotLangEn, true, `CodeBlock/Lightbox buttons must not wrap Bilingual Chinese labels in lang='en' before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.notEqual(preHydrationEnBlogState.lightboxCaptionDisplay, 'none', `Lightbox Chinese figcaption must be visible before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxCaptionLang, 'zh-CN', `Lightbox Chinese figcaption label must resolve lang='zh-CN': ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxFigcaptionAttrLang, null, `Lightbox figcaption must not carry hardcoded lang='en' before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.allEnHidden, true, `English bilingual UI variants must be display:none before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
+
+    // Hydrate the English-only blog fixture and verify focus preservation, explicit lang='en', and zero warnings.
+    await enBlogPage.addScriptTag({ content: englishBlogFixture.clientScript })
+    const enBlogLangControls = languageControls(enBlogPage)
+    await expect(enBlogLangControls.zh).toHaveAttribute('aria-pressed', 'true')
+    const postHydrationEnBlogState = await enBlogPage.evaluate(() => {
+      const note = document.querySelector('aside[role="note"]')
+      const noteBtn = note ? note.querySelector('button') : null
+      const tocList = document.querySelector('article nav ol')
+      const contentBoundary = document.querySelector('article > div[lang]')
+      return {
+        focusPreserved: document.activeElement === window.__preHydrationNoteBtn && Boolean(window.__preHydrationNoteBtn?.isConnected),
+        noteVisible: note ? getComputedStyle(note).display !== 'none' : false,
+        noteBtnDisabled: noteBtn ? noteBtn.getAttribute('aria-disabled') : 'missing',
+        tocListLang: tocList ? tocList.getAttribute('lang') : null,
+        contentBoundaryLang: contentBoundary ? contentBoundary.getAttribute('lang') : null,
+        remainingEnSpans: document.querySelectorAll('.lang-en').length,
+      }
+    })
+    assert.equal(postHydrationEnBlogState.focusPreserved, true, `English-only blog hydration must preserve focus on the mismatch switch button: ${JSON.stringify(postHydrationEnBlogState)}`)
+    assert.equal(postHydrationEnBlogState.noteVisible, true, `Chinese mismatch banner must stay visible after hydration`)
+    assert.equal(postHydrationEnBlogState.noteBtnDisabled, null, `Mismatch switch button must become interactive after hydration`)
+    assert.equal(postHydrationEnBlogState.tocListLang, 'en', `English TOC must keep lang='en' after hydration in zh mode`)
+    assert.equal(postHydrationEnBlogState.contentBoundaryLang, 'en', `English Markdown body must keep lang='en' after hydration in zh mode`)
+    assert.equal(postHydrationEnBlogState.remainingEnSpans, 0, `Inactive .lang-en spans must be removed after hydration`)
+    assert.deepEqual(enBlogHydrationWarnings, [], `English-only blog delayed hydration must not produce hydration warnings: ${JSON.stringify(enBlogHydrationWarnings)}`)
+    await enBlogPage.getByRole('button', { name: '切换为英文界面', exact: true }).click()
+    await expect(enBlogPage.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(enBlogPage.locator('aside[role="note"]')).toHaveCount(0)
+    pass('English-only blog post preserves explicit lang="en" body/TOC, Chinese CodeBlock/Lightbox labels, visible mismatch banner, and keyboard focus across blocked-JS and delayed hydration')
+    await enBlogContext.close()
 
     // Cold and slow-hydration regression for reduced-motion users: data-motion
     // must initialize to "reduced" pre-paint and never temporarily become "full"
@@ -2883,7 +3564,7 @@ async function main() {
         }
         const observer = new MutationObserver((records) => {
           const root = document.documentElement
-          if (root?.lang === 'zh-CN' && root.hasAttribute('data-lang-pending')) {
+          if (root?.hasAttribute('data-lang-pending')) {
             window.__sawPendingLanguage = true
           }
           for (const record of records) {
@@ -2922,12 +3603,13 @@ async function main() {
         await reducedPage.goto(`${baseURL}${scenario.routePath}`, { waitUntil: 'commit' })
         if (scenario.savedLanguage === 'zh') {
           await reducedPage.waitForFunction(() =>
-            window.__sawPendingLanguage === true &&
-            document.documentElement.lang === 'en' &&
+            window.__sawPendingLanguage === false &&
+            document.documentElement.lang === 'zh-CN' &&
             !document.documentElement.hasAttribute('data-lang-pending') &&
             document.documentElement.getAttribute('data-motion') === 'reduced' &&
             !!document.querySelector('main')
           )
+          await reducedPage.waitForTimeout(100)
         } else {
           await reducedPage.waitForFunction(() =>
             document.documentElement.getAttribute('data-motion') === 'reduced' &&
@@ -4853,7 +5535,7 @@ async function main() {
           const themeSvgs = Array.from(themeThumb.querySelectorAll('svg'))
           const visibleThemeIcon = themeSvgs.find((svg) => getComputedStyle(svg).display !== 'none')
 
-          const langGroup = document.querySelector('header [role="group"][aria-label="Language"], header [role="group"][aria-label="语言"]')
+          const langGroup = document.querySelector('header [data-language-switcher], header [role="group"][aria-label="Language"], header [role="group"][aria-label="语言"]')
           const langTrack = langGroup.querySelector(':scope > span > span')
           const langThumb = langTrack.querySelector('.lang-switch-thumb')
           const enBtn = langGroup.querySelector('button[lang="en"]')
@@ -4888,10 +5570,10 @@ async function main() {
         }, THEME_TOGGLE_SELECTOR)
 
         const beforeTimeout = await measurePreHydration()
-        assert.equal(beforeTimeout.lang, 'zh-CN', `${label} html[lang] must be zh-CN before timeout`)
-        assert.equal(beforeTimeout.hasPending, true, `${label} data-lang-pending must be set before timeout`)
+        assert.equal(beforeTimeout.lang, 'zh-CN', `${label} html[lang] must be zh-CN before hydration`)
+        assert.equal(beforeTimeout.hasPending, false, `${label} data-lang-pending must not be set`)
         assert.equal(beforeTimeout.isDarkClass, savedTheme === 'dark', `${label} html.dark must match savedTheme=${savedTheme}`)
-        assert.equal(beforeTimeout.mainVisibility, 'hidden', `${label} main must be masked while data-lang-pending is active`)
+        assert.equal(beforeTimeout.mainVisibility, 'visible', `${label} main must be immediately visible before hydration`)
 
         const expectedLangFontPx = rootPx * 0.8125
         assert.ok(Math.abs(beforeTimeout.enFontSize - expectedLangFontPx) < 0.5, `${label} EN font-size expected ${expectedLangFontPx}px, got ${beforeTimeout.enFontSize}px`)
@@ -4949,23 +5631,26 @@ async function main() {
           `${label} ThemeToggle visible icon stays enclosed inside thumb before hydration`,
         )
 
-        // Advance past #55's 350ms failsafe timeout and verify English SSR reveal + restored EN thumb while saved theme persists
+        // Advance past the old 350ms window and verify Chinese SSR + ZH thumb + saved theme all persist without reverting
         await preHydrationZoomPage.clock.runFor(400)
         const afterTimeout = await measurePreHydration()
-        assert.equal(afterTimeout.hasPending, false, `${label} failsafe timer clears data-lang-pending after 350ms`)
-        assert.equal(afterTimeout.lang, 'en', `${label} failsafe timer restores html[lang="en"]`)
-        assert.equal(afterTimeout.mainVisibility, 'visible', `${label} failsafe timer reveals main content`)
-        assert.ok(Math.abs(afterTimeout.langThumbX) < 0.5, `${label} failsafe timer returns LanguageSwitcher thumb to EN (x=0)`)
+        assert.equal(afterTimeout.hasPending, false, `${label} data-lang-pending remains unset after 400ms`)
+        assert.equal(afterTimeout.lang, 'zh-CN', `${label} html[lang="zh-CN"] persists without failsafe revert`)
+        assert.equal(afterTimeout.mainVisibility, 'visible', `${label} main content remains visible`)
         assert.ok(
-          afterTimeout.langThumb.left >= afterTimeout.enBtn.left - 1 && afterTimeout.langThumb.right <= afterTimeout.enBtn.right + 1,
-          `${label} failsafe timer places LanguageSwitcher thumb inside EN half`,
+          afterTimeout.langThumb.width > 0 && Math.abs(afterTimeout.langThumbX - afterTimeout.langThumb.width) <= 1,
+          `${label} LanguageSwitcher thumb remains on 中文 (x=100% of thumb width)`,
         )
-        assert.equal(afterTimeout.isDarkClass, savedTheme === 'dark', `${label} savedTheme=${savedTheme} persists after failsafe timeout`)
+        assert.ok(
+          afterTimeout.langThumb.left >= afterTimeout.zhBtn.left - 1 && afterTimeout.langThumb.right <= afterTimeout.zhBtn.right + 1,
+          `${label} LanguageSwitcher thumb stays inside ZH half`,
+        )
+        assert.equal(afterTimeout.isDarkClass, savedTheme === 'dark', `${label} savedTheme=${savedTheme} persists after 400ms`)
 
         await preHydrationZoomContext.close()
       }
     }
-    pass('saved language and theme preserve proportional pre-hydration switch geometry and failsafe fallback with client bundles blocked at 100% and 200% text-only zoom')
+    pass('saved language and theme preserve proportional pre-hydration switch geometry and immediate Chinese visibility with client bundles blocked at 100% and 200% text-only zoom')
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')

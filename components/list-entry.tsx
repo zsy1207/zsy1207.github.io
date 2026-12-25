@@ -4,13 +4,13 @@ import Link from "next/link"
 interface ListEntryProps {
   href: string
   external?: boolean
-  title: string
+  title: ReactNode
   titleAs?: "h2" | "h3"
   meta: ReactNode
-  summary: string
+  summary: ReactNode
   detail?: ReactNode
   footer?: ReactNode
-  action: string
+  action: ReactNode
 }
 
 /** One row of a ruled list (a post or a project); the whole row is the link. */

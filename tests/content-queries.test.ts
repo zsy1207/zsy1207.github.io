@@ -111,7 +111,7 @@ test("BlogsPage hides filter chips and shows post count summary for single-post 
     ),
   )
   assert.doesNotMatch(singleHtml, /\baria-pressed=/)
-  assert.match(singleHtml, />1 post<\/p>/)
+  assert.match(singleHtml, /<span class="lang-en" lang="en">1 post<\/span><span class="lang-zh" lang="zh-CN">1 篇文章<\/span><\/p>/)
 
   const multiHtml = renderToStaticMarkup(
     React.createElement(
@@ -120,8 +120,19 @@ test("BlogsPage hides filter chips and shows post count summary for single-post 
       React.createElement(BlogsPage, { posts: fullPosts }),
     ),
   )
-  assert.match(multiHtml, /role="group"[^>]*aria-label="Filter posts by tag"/)
-  assert.match(multiHtml, /<span>All<\/span><span[^>]*>3<\/span>/)
-  assert.match(multiHtml, /<span>Experience<\/span><span[^>]*>2<\/span>/)
-  assert.match(multiHtml, /<span>Expression<\/span><span[^>]*>2<\/span>/)
+  const groupMatch = multiHtml.match(/<div\b([^>]*\brole="group"[^>]*)>/)
+  assert.ok(groupMatch, `expected tag filter group: ${multiHtml}`)
+  assert.doesNotMatch(groupMatch[1], /\baria-label="/, `tag filter group must not emit hardcoded English aria-label before hydration: ${groupMatch[0]}`)
+  const labelledByMatch = groupMatch[1].match(/\baria-labelledby="([^"]+)"/)
+  assert.ok(labelledByMatch, `expected aria-labelledby on tag filter group before hydration: ${groupMatch[0]}`)
+  const labelId = labelledByMatch[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  assert.match(
+    multiHtml,
+    new RegExp(
+      `<span id="${labelId}" class="sr-only"><span class="lang-en" lang="en">Filter posts by tag</span><span class="lang-zh" lang="zh-CN">按标签筛选文章</span></span>`,
+    ),
+  )
+  assert.match(multiHtml, /<span><span class="lang-en" lang="en">All<\/span><span class="lang-zh" lang="zh-CN">全部<\/span><\/span><span[^>]*>3<\/span>/)
+  assert.match(multiHtml, /<span><span class="lang-en" lang="en">Experience<\/span><span class="lang-zh" lang="zh-CN">经验<\/span><\/span><span[^>]*>2<\/span>/)
+  assert.match(multiHtml, /<span><span class="lang-en" lang="en">Expression<\/span><span class="lang-zh" lang="zh-CN">表达<\/span><\/span><span[^>]*>2<\/span>/)
 })

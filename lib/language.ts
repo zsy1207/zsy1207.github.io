@@ -14,6 +14,8 @@ export function toBcp47LanguageTag(language: Language): Bcp47LanguageTag {
 export function getContentLangAttribute(
   contentLanguage: Language,
   activeLanguage: Language,
+  ready = true,
 ): Bcp47LanguageTag | undefined {
+  if (!ready) return toBcp47LanguageTag(contentLanguage)
   return contentLanguage !== activeLanguage ? toBcp47LanguageTag(contentLanguage) : undefined
 }

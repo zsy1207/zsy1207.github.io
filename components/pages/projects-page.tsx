@@ -7,9 +7,9 @@ import {
   type ProjectOwnership,
 } from "@/content/projects"
 import type { LocalizedText } from "@/content/types"
+import { Bilingual } from "@/components/bilingual"
 import { ListEntry } from "@/components/list-entry"
 import { PageHeader } from "@/components/page-header"
-import { useLanguage } from "@/context/language-context"
 
 const CONTRIBUTION_STATUS_LABELS: Record<ContributionLinkStatus, LocalizedText> = {
   merged: { en: "merged", zh: "已合并" },
@@ -41,16 +41,15 @@ const PROJECT_SECTIONS: ProjectSection[] = [
 ]
 
 export function ProjectsPage() {
-  const { language } = useLanguage()
-
   return (
     <>
       <PageHeader
-        title={language === "en" ? "Projects" : "项目"}
+        title={<Bilingual en="Projects" zh="项目" />}
         description={
-          language === "en"
-            ? "Authored tools, research workflows, and open-source contributions."
-            : "自主开发的工具、研究工作流与开源贡献。"
+          <Bilingual
+            en="Authored tools, research workflows, and open-source contributions."
+            zh="自主开发的工具、研究工作流与开源贡献。"
+          />
         }
       />
 
@@ -66,12 +65,13 @@ export function ProjectsPage() {
                 id={section.id}
                 className="text-lg font-semibold tracking-tight text-foreground"
               >
-                {section.heading[language]}
+                <Bilingual en={section.heading.en} zh={section.heading.zh} />
               </h2>
               <span className="text-sm tabular-nums text-muted-foreground">
-                {language === "en"
-                  ? `${section.items.length} ${section.items.length === 1 ? "project" : "projects"}`
-                  : `${section.items.length} 个项目`}
+                <Bilingual
+                  en={`${section.items.length} ${section.items.length === 1 ? "project" : "projects"}`}
+                  zh={`${section.items.length} 个项目`}
+                />
               </span>
             </div>
 
@@ -83,23 +83,30 @@ export function ProjectsPage() {
                   external
                   title={project.title}
                   titleAs="h3"
-                  summary={project.description[language]}
+                  summary={<Bilingual en={project.description.en} zh={project.description.zh} />}
                   detail={
                     project.ownership === "contribution" ? (
-                      <>
-                        <strong className="font-semibold text-foreground">
-                          {language === "en" ? "Contribution:" : "贡献："}
-                        </strong>
-                        {language === "en" ? " " : ""}
-                        {project.contribution[language]}
-                      </>
+                      <Bilingual
+                        en={
+                          <>
+                            <strong className="font-semibold text-foreground">Contribution:</strong>{" "}
+                            {project.contribution.en}
+                          </>
+                        }
+                        zh={
+                          <>
+                            <strong className="font-semibold text-foreground">贡献：</strong>
+                            {project.contribution.zh}
+                          </>
+                        }
+                      />
                     ) : undefined
                   }
                   footer={
                     project.ownership === "contribution" ? (
                       <>
                         <span className="font-medium text-muted-foreground">
-                          {language === "en" ? "Upstream PRs:" : "上游 PR："}
+                          <Bilingual en="Upstream PRs:" zh="上游 PR：" />
                         </span>
                         {project.contributionLinks.map((link) => (
                           <a
@@ -111,14 +118,17 @@ export function ProjectsPage() {
                           >
                             <span className="tabular-nums">{link.label}</span>
                             <span className="text-muted-foreground">
-                              ({CONTRIBUTION_STATUS_LABELS[link.status][language]})
+                              (<Bilingual
+                                en={CONTRIBUTION_STATUS_LABELS[link.status].en}
+                                zh={CONTRIBUTION_STATUS_LABELS[link.status].zh}
+                              />)
                             </span>
                           </a>
                         ))}
                       </>
                     ) : undefined
                   }
-                  action={language === "en" ? "View on GitHub" : "查看 GitHub"}
+                  action={<Bilingual en="View on GitHub" zh="查看 GitHub" />}
                   meta={project.tags.map((tag, index) => (
                     <span key={tag.en} className="inline-flex items-center gap-2">
                       {index > 0 && (
@@ -126,7 +136,7 @@ export function ProjectsPage() {
                           ·
                         </span>
                       )}
-                      <span>{tag[language]}</span>
+                      <span><Bilingual en={tag.en} zh={tag.zh} /></span>
                     </span>
                   ))}
                 />
