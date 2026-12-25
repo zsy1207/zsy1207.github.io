@@ -1,17 +1,14 @@
 "use client"
 
 import { Download } from "lucide-react"
-import { useLanguage } from "@/context/language-context"
-import { Button } from "@/components/ui/button"
+import { Bilingual } from "@/components/bilingual"
+import { buttonVariants } from "@/components/ui/button"
 import { Section } from "@/components/section"
 import { PageHeader } from "@/components/page-header"
 import { RESUME_COPY, type LocalizedText } from "@/content/academic"
 import { getSocialLinkLabel, SOCIAL_LINKS } from "@/content/home"
-import type { Language } from "@/content/types"
 
 export function ResumePage() {
-  const { language } = useLanguage()
-
   return (
     <>
       <div
@@ -19,17 +16,22 @@ export function ResumePage() {
         className="mb-6 hidden border-b border-rule pb-4 print:block"
       >
         <p className="text-2xl font-semibold tracking-display text-foreground">
-          {language === "en" ? "Shiyang (Zephyr) Zhou" : "周世扬"}
+          <Bilingual en="Shiyang (Zephyr) Zhou" zh="周世扬" />
         </p>
         <p className="mt-1 text-sm text-body-foreground">
-          {RESUME_COPY.fudanInstitution[language]} · {RESUME_COPY.fudanDegree[language]} ({RESUME_COPY.fudanLocation[language]})
+          <Bilingual
+            en={`${RESUME_COPY.fudanInstitution.en} · ${RESUME_COPY.fudanDegree.en} (${RESUME_COPY.fudanLocation.en})`}
+            zh={`${RESUME_COPY.fudanInstitution.zh} · ${RESUME_COPY.fudanDegree.zh} (${RESUME_COPY.fudanLocation.zh})`}
+          />
         </p>
         <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {SOCIAL_LINKS.map((link) => {
             const displayValue = link.href.replace(/^mailto:/, "")
             return (
               <li key={link.icon} className="break-all">
-                <span className="font-medium text-body-foreground">{getSocialLinkLabel(link, language)}: </span>
+                <span className="font-medium text-body-foreground">
+                  <Bilingual en={getSocialLinkLabel(link, "en")} zh={getSocialLinkLabel(link, "zh")} />:{" "}
+                </span>
                 <a href={link.href} className="text-muted-foreground no-underline">
                   {displayValue}
                 </a>
@@ -39,44 +41,42 @@ export function ResumePage() {
         </ul>
       </div>
 
-      <PageHeader title={RESUME_COPY.title[language]}>
-        <Button
-          asChild
-          variant="outline"
-          size="compact"
-          radius="lg"
-          className="group gap-2 print:hidden"
+      <PageHeader title={<Bilingual en={RESUME_COPY.title.en} zh={RESUME_COPY.title.zh} />}>
+        <a
+          href="/周世扬_复旦大学_简历.pdf"
+          download
+          className={buttonVariants({ size: "compact", className: "group gap-2 print:hidden" })}
         >
-          <a href="/周世扬_复旦大学_简历.pdf" download>
-            <Download
-              className="h-4 w-4 transition-transform duration-150 motion-safe:group-hover:translate-y-0.5"
-              aria-hidden="true"
-            />
-            {RESUME_COPY.download[language]}
-          </a>
-        </Button>
+          <Download
+            className="h-4 w-4 transition-transform duration-150 motion-safe:group-hover:translate-y-0.5"
+            aria-hidden="true"
+          />
+          <Bilingual en={RESUME_COPY.download.en} zh={RESUME_COPY.download.zh} />
+        </a>
       </PageHeader>
 
       <div>
-        <Section label={RESUME_COPY.educationTitle[language]} className="space-y-7">
-          {EDUCATION.map((entry) => <ResumeEntry key={entry.title.en} entry={entry} language={language} />)}
+        <Section label={<Bilingual en={RESUME_COPY.educationTitle.en} zh={RESUME_COPY.educationTitle.zh} />} className="space-y-7">
+          {EDUCATION.map((entry) => <ResumeEntry key={entry.title.en} entry={entry} />)}
         </Section>
 
-        <Section label={RESUME_COPY.researchTitle[language]} className="space-y-7">
-          {RESEARCH.map((entry) => <ResumeEntry key={entry.title.en} entry={entry} language={language} />)}
+        <Section label={<Bilingual en={RESUME_COPY.researchTitle.en} zh={RESUME_COPY.researchTitle.zh} />} className="space-y-7">
+          {RESEARCH.map((entry) => <ResumeEntry key={entry.title.en} entry={entry} />)}
         </Section>
 
-        <Section label={RESUME_COPY.honorsTitle[language]}>
+        <Section label={<Bilingual en={RESUME_COPY.honorsTitle.en} zh={RESUME_COPY.honorsTitle.zh} />}>
           <ul className="-my-2.5 divide-y divide-rule-subtle">
             {HONORS.map((honor) => (
               <li
                 key={honor.title.en}
                 className={`break-inside-avoid py-2.5 text-base ${ROW}`}
               >
-                <h3 className="leading-normal text-foreground">{honor.title[language]}</h3>
+                <h3 className="leading-normal text-foreground">
+                  <Bilingual en={honor.title.en} zh={honor.title.zh} />
+                </h3>
                 {honor.distinction && (
                   <p className="shrink-0 text-sm font-medium text-muted-foreground sm:text-right">
-                    {honor.distinction[language]}
+                    <Bilingual en={honor.distinction.en} zh={honor.distinction.zh} />
                   </p>
                 )}
               </li>
@@ -84,7 +84,7 @@ export function ResumePage() {
           </ul>
         </Section>
 
-        <Section label={RESUME_COPY.skillsTitle[language]}>
+        <Section label={<Bilingual en={RESUME_COPY.skillsTitle.en} zh={RESUME_COPY.skillsTitle.zh} />}>
           <dl className="divide-y divide-rule-subtle">
             {SKILLS.map((skill) => (
               <div
@@ -93,10 +93,15 @@ export function ResumePage() {
               >
                 {/* The copy ends each label with a colon; the column layout makes it redundant. */}
                 <dt className="text-sm font-medium leading-[1.7] text-muted-foreground">
-                  {skill.label[language].replace(/[:：]\s*$/, "")}
+                  <Bilingual
+                    en={skill.label.en.replace(/[:：]\s*$/, "")}
+                    zh={skill.label.zh.replace(/[:：]\s*$/, "")}
+                  />
                 </dt>
                 <dd className="text-base prose-leading text-body-foreground">
-                  {typeof skill.value === "string" ? skill.value : skill.value[language]}
+                  {typeof skill.value === "string"
+                    ? skill.value
+                    : <Bilingual en={skill.value.en} zh={skill.value.zh} />}
                 </dd>
               </div>
             ))}
@@ -107,28 +112,38 @@ export function ResumePage() {
   )
 }
 
-function ResumeEntry({ entry, language }: { entry: ResumeEntryData; language: Language }) {
+function ResumeEntry({ entry }: { entry: ResumeEntryData }) {
   return (
     <div className="break-inside-avoid">
       <div className={ROW}>
-        <h3 className="text-base font-semibold leading-snug text-foreground">{entry.title[language]}</h3>
-        <p className={ASIDE}>{entry.period[language]}</p>
+        <h3 className="text-base font-semibold leading-snug text-foreground">
+          <Bilingual en={entry.title.en} zh={entry.title.zh} />
+        </h3>
+        <p className={ASIDE}>
+          <Bilingual en={entry.period.en} zh={entry.period.zh} />
+        </p>
       </div>
       {entry.subtitle && (
         <div className={`mt-1 ${ROW}`}>
-          <p className="text-base leading-snug text-body-foreground">{entry.subtitle[language]}</p>
-          {entry.location && <p className={ASIDE}>{entry.location[language]}</p>}
+          <p className="text-base leading-snug text-body-foreground">
+            <Bilingual en={entry.subtitle.en} zh={entry.subtitle.zh} />
+          </p>
+          {entry.location && (
+            <p className={ASIDE}>
+              <Bilingual en={entry.location.en} zh={entry.location.zh} />
+            </p>
+          )}
         </div>
       )}
       {entry.details.length === 1 ? (
         <p className="mt-2.5 max-w-[62ch] text-base prose-leading text-body-foreground">
-          {entry.details[0][language]}
+          <Bilingual en={entry.details[0].en} zh={entry.details[0].zh} />
         </p>
       ) : entry.details.length > 1 ? (
         <ul className="mt-2.5 list-disc space-y-1.5 pl-[1.15rem] text-base prose-leading text-body-foreground marker:text-muted-foreground/50">
           {entry.details.map((detail) => (
             <li key={detail.en} className="pl-0.5">
-              {detail[language]}
+              <Bilingual en={detail.en} zh={detail.zh} />
             </li>
           ))}
         </ul>

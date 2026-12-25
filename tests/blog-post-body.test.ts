@@ -6,12 +6,16 @@ import BlogPostRoute from "../app/(routes)/blogs/[slug]/page"
 import { BlogPostBody, renderBlogPostBody } from "../components/blog-posts/blog-post-body"
 import { getCodeBlockLabel } from "../components/blog-posts/code-block"
 import { getScrollableTableLabel } from "../components/blog-posts/scrollable-table"
-import { computeScrollFadeState } from "../components/blog-posts/use-horizontal-scroll-fade"
+import {
+  attachHorizontalScrollFade,
+  computeScrollFadeState,
+  type ScrollFadeState,
+} from "../components/blog-posts/use-horizontal-scroll-fade"
 import { BLOG_POSTS } from "../content/blog-posts"
 import { codexRemoteHpcGuidePost } from "../content/blog-posts/codex-remote-guide"
 import { LanguageProvider } from "../context/language-context"
 import { createHeadingSlugger, extractBlogHeadings, slugifyHeading } from "../lib/blog-toc"
-import { tokenizeCode } from "../lib/syntax-highlight"
+import { renderHighlightedCode, tokenizeCode } from "../lib/syntax-highlight"
 
 ;(globalThis as typeof globalThis & { React?: typeof React }).React = React
 
@@ -29,14 +33,16 @@ function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
-function assertHiddenLabel(html: string, id: string, expectedLang: string, expectedText: string) {
+function assertHiddenLabel(html: string, id: string, expectedEn: string, expectedZh: string) {
   const pattern = new RegExp(
-    `<span\\b([^>]*\\bid="${escapeRegExp(id)}"[^>]*)>${escapeRegExp(expectedText)}</span>`,
+    `<span\\b([^>]*\\bid="${escapeRegExp(id)}"[^>]*)><span class="lang-en" lang="en">${escapeRegExp(expectedEn)}</span><span class="lang-zh" lang="zh-CN">${escapeRegExp(expectedZh)}</span></span>`,
   )
   const match = html.match(pattern)
-  assert.ok(match, `expected hidden label span #${id} with text "${expectedText}": ${html}`)
-  assert.match(match[1], new RegExp(`\\blang="${escapeRegExp(expectedLang)}"`))
-  assert.match(match[1], /\bhidden(?:=""|\b)/)
+  assert.ok(match, `expected bilingual hidden label span #${id} with "${expectedEn}" / "${expectedZh}": ${html}`)
+  assert.doesNotMatch(match[1], /\blang=/)
+  assert.match(match[1], /\bclass="sr-only"/)
+  assert.doesNotMatch(match[1], /\bhidden\b/)
+  assert.doesNotMatch(match[1], /\baria-hidden=/)
 }
 
 function assertAccessibleTable(html: string) {
@@ -52,7 +58,7 @@ function assertAccessibleTable(html: string) {
 
   const labelledByMatch = wrapperAttrs.match(/\baria-labelledby="([^"]+)"/)
   assert.ok(labelledByMatch, `expected aria-labelledby on table wrapper: ${wrapperAttrs}`)
-  assertHiddenLabel(html, labelledByMatch[1], "en", "Scrollable table")
+  assertHiddenLabel(html, labelledByMatch[1], "Scrollable table", "可横向滚动的表格")
 
   const thMatches = Array.from(html.matchAll(/<th\b([^>]*)>/g))
   assert.equal(thMatches.length, 2, "expected two table header cells")
@@ -120,7 +126,7 @@ test("BlogPostRoute preserves article contentLanguage while marking table and co
 
     const preLabelledBy = preMatch[1].match(/\baria-labelledby="([^"]+)"/)
     assert.ok(preLabelledBy, `expected aria-labelledby on pre element: ${preMatch[1]}`)
-    assertHiddenLabel(html, preLabelledBy[1], "en", "bash code block")
+    assertHiddenLabel(html, preLabelledBy[1], "bash code block", "bash 代码块")
   } finally {
     const index = BLOG_POSTS.findIndex((post) => post.slug === slug)
     if (index !== -1) BLOG_POSTS.splice(index, 1)
@@ -154,7 +160,7 @@ test("BlogPostBody renders fenced code blocks as keyboard-focusable non-landmark
   assert.match(preMatches[0][1], /\bclass="[^"]*\bfocus-ring\b[^"]*"/)
   const firstLabelId = preMatches[0][1].match(/\baria-labelledby="([^"]+)"/)?.[1]
   assert.ok(firstLabelId, `expected aria-labelledby on first code block: ${preMatches[0][1]}`)
-  assertHiddenLabel(html, firstLabelId, "en", "bash code block")
+  assertHiddenLabel(html, firstLabelId, "bash code block", "bash 代码块")
 
   assert.match(preMatches[1][1], /\btabindex="0"/i)
   assert.match(preMatches[1][1], /\brole="group"/)
@@ -163,7 +169,7 @@ test("BlogPostBody renders fenced code blocks as keyboard-focusable non-landmark
   assert.match(preMatches[1][1], /\bclass="[^"]*\bfocus-ring\b[^"]*"/)
   const secondLabelId = preMatches[1][1].match(/\baria-labelledby="([^"]+)"/)?.[1]
   assert.ok(secondLabelId, `expected aria-labelledby on second code block: ${preMatches[1][1]}`)
-  assertHiddenLabel(html, secondLabelId, "en", "Code block")
+  assertHiddenLabel(html, secondLabelId, "Code block", "代码块")
 })
 
 test("getCodeBlockLabel localizes labels and avoids repeating 'code'", () => {
@@ -242,12 +248,819 @@ test("build-time syntax highlighter tokenizes powershell, bash, ssh-config, and 
   }
 })
 
+test("renderHighlightedCode emits flat strings and spans without Fragment wrappers and preserves exact text", () => {
+  function collectTextAndAssertNoFragments(node: React.ReactNode): string {
+    if (typeof node === "string" || typeof node === "number") return String(node)
+    if (node == null || typeof node === "boolean") return ""
+    if (Array.isArray(node)) {
+      return node.map(collectTextAndAssertNoFragments).join("")
+    }
+    if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+      assert.notEqual(node.type, React.Fragment, "renderHighlightedCode must not emit React.Fragment nodes")
+      assert.equal(node.type, "span", "renderHighlightedCode elements must be <span> token wrappers")
+      assert.notEqual(node.key, null, "highlighted <span> elements must have an explicit key")
+      return collectTextAndAssertNoFragments(node.props.children)
+    }
+    return ""
+  }
+
+  const samples: Array<{ language: string; code: string }> = [
+    {
+      language: "powershell",
+      code: [
+        'ssh-keygen -t ed25519 -C "my-pc"',
+        "",
+        "Get-Service ssh-agent | Set-Service -StartupType Automatic",
+        "ssh-add $env:USERPROFILE\\.ssh\\id_ed25519",
+      ].join("\n"),
+    },
+    {
+      language: "bash",
+      code: [
+        "# proxy setup",
+        "export http_proxy=http://127.0.0.1:1080",
+        'export HTTP_PROXY="$http_proxy"',
+        "",
+        "chmod 700 ~/.ssh",
+      ].join("\n"),
+    },
+    {
+      language: "ssh-config",
+      code: [
+        "Host xxx",
+        "  HostName 10.1.2.3",
+        "  Port 22",
+        "  TCPKeepAlive yes",
+        '  IdentityFile "C:\\Users\\me\\.ssh\\id_ed25519"',
+      ].join("\n"),
+    },
+    {
+      language: "md",
+      code: [
+        "## Slurm workflow",
+        "",
+        "- Use `srun` with **GPU** nodes",
+        "```bash",
+        "#SBATCH --nodes=1",
+        "srun hostname",
+        "```",
+        "",
+        "<note>",
+      ].join("\n"),
+    },
+  ]
+
+  for (const { language, code } of samples) {
+    const rendered = renderHighlightedCode(code, language)
+    assert.ok(Array.isArray(rendered), `expected flat ReactNode[] for ${language}`)
+    const spanKeys = new Set<string>()
+    for (const item of rendered) {
+      assert.ok(
+        typeof item === "string" || (React.isValidElement(item) && item.type === "span"),
+        `expected top-level string or <span> in ${language} output`,
+      )
+      if (React.isValidElement(item) && item.key !== null) {
+        assert.ok(!spanKeys.has(item.key), `duplicate span key ${item.key} in ${language}`)
+        spanKeys.add(item.key)
+      }
+    }
+    assert.equal(
+      collectTextAndAssertNoFragments(rendered),
+      code,
+      `concatenated text mismatch for ${language}`,
+    )
+  }
+
+  // Plain or unknown languages return the raw string directly
+  assert.equal(renderHighlightedCode("plain\ntext"), "plain\ntext")
+  assert.equal(renderHighlightedCode("plain\ntext", "unknown-lang"), "plain\ntext")
+  assert.equal(renderHighlightedCode("", "bash"), "")
+})
+
+test("markdown tokenizer and BlogPostBody preserve nested fence trailing whitespace for lossless clipboard textContent", () => {
+  function collectText(node: React.ReactNode): string {
+    if (typeof node === "string" || typeof node === "number") return String(node)
+    if (node == null || typeof node === "boolean") return ""
+    if (Array.isArray(node)) return node.map(collectText).join("")
+    if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+      assert.notEqual(node.type, React.Fragment, "must not emit React.Fragment nodes")
+      return collectText(node.props.children)
+    }
+    return ""
+  }
+
+  function htmlToTextContent(fragment: string): string {
+    return fragment
+      .replace(/<[^>]+>/g, "")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#x27;|&#39;/g, "'")
+      .replace(/&amp;/g, "&")
+  }
+
+  const backtickFence = "```bash  \t\necho hello\n```  \t"
+  const backtickTokens = tokenizeCode(backtickFence, "md")
+  assert.deepEqual(backtickTokens[0], [
+    { type: "comment", value: "```" },
+    { type: "variable", value: "bash" },
+    { type: "plain", value: "  \t" },
+  ])
+  assert.deepEqual(backtickTokens[2], [
+    { type: "comment", value: "```" },
+    { type: "plain", value: "  \t" },
+  ])
+  assert.equal(collectText(renderHighlightedCode(backtickFence, "md")), backtickFence)
+
+  const tildeFence = "~~~bash   \nprintf ok\n~~~   "
+  const tildeTokens = tokenizeCode(tildeFence, "md")
+  assert.deepEqual(tildeTokens[0], [
+    { type: "comment", value: "~~~" },
+    { type: "variable", value: "bash" },
+    { type: "plain", value: "   " },
+  ])
+  assert.deepEqual(tildeTokens[2], [
+    { type: "comment", value: "~~~" },
+    { type: "plain", value: "   " },
+  ])
+  assert.equal(collectText(renderHighlightedCode(tildeFence, "md")), tildeFence)
+
+  const markdown = [
+    "````md",
+    "",
+    "```bash  \t",
+    "echo hello",
+    "```  \t",
+    "",
+    "",
+    "~~~bash   ",
+    "printf ok",
+    "~~~   ",
+    "",
+    "````",
+  ].join("\n")
+
+  const expectedNormalizedText = [
+    "```bash  \t",
+    "echo hello",
+    "```  \t",
+    "",
+    "~~~bash   ",
+    "printf ok",
+    "~~~   ",
+  ].join("\n")
+
+  const html = renderBody(markdown)
+  const preMatch = html.match(/<pre\b[^>]*>([\s\S]*?)<\/pre>/)
+  assert.ok(preMatch, `expected rendered <pre> block: ${html}`)
+  assert.match(preMatch[1], /class="tok-comment"/)
+  assert.match(preMatch[1], /class="tok-variable"/)
+  assert.equal(
+    htmlToTextContent(preMatch[1]),
+    expectedNormalizedText,
+    "rendered <pre> textContent (clipboard copy source) must match exact normalized code including nested fence trailing whitespace",
+  )
+})
+
 test("computeScrollFadeState reports none, right, both, and left states accurately", () => {
   assert.equal(computeScrollFadeState(0, 500, 500), "none")
   assert.equal(computeScrollFadeState(0, 500, 501), "none")
   assert.equal(computeScrollFadeState(0, 500, 900), "right")
   assert.equal(computeScrollFadeState(120, 500, 900), "both")
   assert.equal(computeScrollFadeState(400, 500, 900), "left")
+})
+
+test("attachHorizontalScrollFade shares one ResizeObserver, avoids window.resize, coalesces scroll frames, and unobserves cleanly", () => {
+  const globals = globalThis as unknown as {
+    ResizeObserver?: typeof ResizeObserver
+    window?: typeof window
+    requestAnimationFrame?: typeof requestAnimationFrame
+    cancelAnimationFrame?: typeof cancelAnimationFrame
+  }
+  const origResizeObserver = globals.ResizeObserver
+  const origWindow = globals.window
+  const origRAF = globals.requestAnimationFrame
+  const origCAF = globals.cancelAnimationFrame
+
+  interface MockResizeObserverInstance {
+    callback: ResizeObserverCallback
+    observed: Element[]
+    unobserved: Element[]
+    trigger: (targets: Element[]) => void
+  }
+
+  const observerInstances: MockResizeObserverInstance[] = []
+  class MockResizeObserver {
+    callback: ResizeObserverCallback
+    observed: Element[] = []
+    unobserved: Element[] = []
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback
+      observerInstances.push(this)
+    }
+    observe(target: Element) {
+      this.observed.push(target)
+    }
+    unobserve(target: Element) {
+      this.unobserved.push(target)
+    }
+    disconnect() {}
+    trigger(targets: Element[]) {
+      const entries = targets.map((target) => ({ target }) as ResizeObserverEntry)
+      this.callback(entries, this as unknown as ResizeObserver)
+    }
+  }
+
+  const windowResizeListeners: EventListener[] = []
+  const fakeWindow = {
+    addEventListener(type: string, listener: EventListener) {
+      if (type === "resize") windowResizeListeners.push(listener)
+    },
+    removeEventListener(type: string, listener: EventListener) {
+      if (type === "resize") {
+        const idx = windowResizeListeners.indexOf(listener)
+        if (idx !== -1) windowResizeListeners.splice(idx, 1)
+      }
+    },
+  }
+
+  let nextRafId = 1
+  const pendingRafs = new Map<number, FrameRequestCallback>()
+  const cancelledRafIds: number[] = []
+  const fakeRAF = (cb: FrameRequestCallback) => {
+    const id = nextRafId++
+    pendingRafs.set(id, cb)
+    return id
+  }
+  const fakeCAF = (id: number) => {
+    cancelledRafIds.push(id)
+    pendingRafs.delete(id)
+  }
+  const flushRafs = () => {
+    const entries = Array.from(pendingRafs.entries())
+    pendingRafs.clear()
+    for (const [, cb] of entries) {
+      cb(16)
+    }
+  }
+
+  function createFakeElement(initial: { scrollLeft: number; clientWidth: number; scrollWidth: number }) {
+    let geometryReads = 0
+    const child = {} as Element
+    const scrollListeners: Array<{ listener: EventListener; options?: AddEventListenerOptions | boolean }> = []
+    const state = { ...initial, firstElementChild: child as Element | null }
+    const el = {
+      get scrollLeft() {
+        geometryReads += 1
+        return state.scrollLeft
+      },
+      set scrollLeft(v: number) {
+        state.scrollLeft = v
+      },
+      get clientWidth() {
+        geometryReads += 1
+        return state.clientWidth
+      },
+      set clientWidth(v: number) {
+        state.clientWidth = v
+      },
+      get scrollWidth() {
+        geometryReads += 1
+        return state.scrollWidth
+      },
+      set scrollWidth(v: number) {
+        state.scrollWidth = v
+      },
+      get firstElementChild() {
+        return state.firstElementChild
+      },
+      set firstElementChild(v: Element | null) {
+        state.firstElementChild = v
+      },
+      addEventListener(type: string, listener: EventListener, options?: AddEventListenerOptions | boolean) {
+        if (type === "scroll") scrollListeners.push({ listener, options })
+      },
+      removeEventListener(type: string, listener: EventListener) {
+        if (type === "scroll") {
+          const idx = scrollListeners.findIndex((entry) => entry.listener === listener)
+          if (idx !== -1) scrollListeners.splice(idx, 1)
+        }
+      },
+      dispatchScroll() {
+        for (const entry of [...scrollListeners]) {
+          entry.listener({} as Event)
+        }
+      },
+      get geometryReads() {
+        return geometryReads
+      },
+      get scrollListeners() {
+        return scrollListeners
+      },
+      initialChild: child,
+    }
+    return el
+  }
+
+  try {
+    globals.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver
+    globals.window = fakeWindow as unknown as Window & typeof globalThis
+    globals.requestAnimationFrame = fakeRAF
+    globals.cancelAnimationFrame = fakeCAF
+
+    const el1 = createFakeElement({ scrollLeft: 0, clientWidth: 300, scrollWidth: 700 })
+    const el2 = createFakeElement({ scrollLeft: 0, clientWidth: 300, scrollWidth: 300 })
+    const states1: ScrollFadeState[] = []
+    const states2: ScrollFadeState[] = []
+
+    const cleanup1 = attachHorizontalScrollFade(el1 as unknown as HTMLElement, (next) => states1.push(next))
+    const cleanup2 = attachHorizontalScrollFade(el2 as unknown as HTMLElement, (next) => states2.push(next))
+
+    // Single shared ResizeObserver observing both elements and their firstElementChild
+    assert.equal(observerInstances.length, 1, "expected exactly one shared ResizeObserver instance")
+    assert.equal(windowResizeListeners.length, 0, "expected zero window.resize listeners when ResizeObserver exists")
+    assert.equal(el1.geometryReads, 0, "expected zero synchronous mount geometry reads on el1")
+    assert.equal(el2.geometryReads, 0, "expected zero synchronous mount geometry reads on el2")
+    assert.equal(el1.scrollListeners.length, 1)
+    assert.deepEqual(el1.scrollListeners[0].options, { passive: true })
+
+    const sharedObserver = observerInstances[0]
+    assert.deepEqual(sharedObserver.observed, [
+      el1 as unknown as Element,
+      el1.initialChild,
+      el2 as unknown as Element,
+      el2.initialChild,
+    ])
+
+    // Initial ResizeObserver batch with both el1 and el1.firstElementChild deduplicates to one read per instance
+    sharedObserver.trigger([
+      el1 as unknown as Element,
+      el1.initialChild,
+      el2 as unknown as Element,
+      el2.initialChild,
+    ])
+    assert.deepEqual(states1, ["right"])
+    assert.deepEqual(states2, ["none"])
+    assert.equal(el1.geometryReads, 3, "expected exactly one geometry read set (3 properties) for deduplicated batch")
+    assert.equal(el2.geometryReads, 3)
+
+    // Multiple scroll events within one frame coalesce into a single requestAnimationFrame update
+    el1.scrollLeft = 50
+    el1.dispatchScroll()
+    el1.scrollLeft = 150
+    el1.dispatchScroll()
+    el1.scrollLeft = 200
+    el1.dispatchScroll()
+    assert.equal(pendingRafs.size, 1, "expected burst scroll events to coalesce into one pending animation frame")
+    assert.equal(el1.geometryReads, 3, "expected no synchronous reads before animation frame flushes")
+
+    flushRafs()
+    assert.deepEqual(states1, ["right", "both"])
+    assert.equal(el1.geometryReads, 6, "expected exactly one geometry read set when animation frame flushes")
+
+    // Cleanup cancels pending rAF, removes scroll listener, and unobserves captured firstElementChild even if DOM changes
+    el1.scrollLeft = 400
+    el1.dispatchScroll()
+    assert.equal(pendingRafs.size, 1)
+    el1.firstElementChild = {} as Element
+    cleanup1()
+
+    assert.equal(pendingRafs.size, 0, "expected cleanup to cancel pending animation frame")
+    assert.equal(cancelledRafIds.length, 1)
+    assert.equal(el1.scrollListeners.length, 0, "expected cleanup to remove scroll listener")
+    assert.deepEqual(sharedObserver.unobserved, [el1 as unknown as Element, el1.initialChild])
+
+    // Stale observer notifications for cleaned-up element do not trigger updates
+    sharedObserver.trigger([el1 as unknown as Element, el1.initialChild])
+    assert.deepEqual(states1, ["right", "both"])
+    assert.equal(el1.geometryReads, 6)
+
+    cleanup2()
+    assert.deepEqual(sharedObserver.unobserved, [
+      el1 as unknown as Element,
+      el1.initialChild,
+      el2 as unknown as Element,
+      el2.initialChild,
+    ])
+  } finally {
+    globals.ResizeObserver = origResizeObserver
+    globals.window = origWindow
+    globals.requestAnimationFrame = origRAF
+    globals.cancelAnimationFrame = origCAF
+  }
+})
+
+test("attachHorizontalScrollFade retains all subscribers on shared targets and unobserves only when the last subscriber is removed", () => {
+  const globals = globalThis as unknown as {
+    ResizeObserver?: typeof ResizeObserver
+    window?: typeof window
+    requestAnimationFrame?: typeof requestAnimationFrame
+    cancelAnimationFrame?: typeof cancelAnimationFrame
+  }
+  const origResizeObserver = globals.ResizeObserver
+  const origWindow = globals.window
+  const origRAF = globals.requestAnimationFrame
+  const origCAF = globals.cancelAnimationFrame
+
+  interface MockResizeObserverInstance {
+    callback: ResizeObserverCallback
+    observed: Element[]
+    unobserved: Element[]
+    trigger: (targets: Element[]) => void
+  }
+
+  const observerInstances: MockResizeObserverInstance[] = []
+  class MockResizeObserver {
+    callback: ResizeObserverCallback
+    observed: Element[] = []
+    unobserved: Element[] = []
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback
+      observerInstances.push(this)
+    }
+    observe(target: Element) {
+      this.observed.push(target)
+    }
+    unobserve(target: Element) {
+      this.unobserved.push(target)
+    }
+    disconnect() {}
+    trigger(targets: Element[]) {
+      const entries = targets.map((target) => ({ target }) as ResizeObserverEntry)
+      this.callback(entries, this as unknown as ResizeObserver)
+    }
+  }
+
+  let nextRafId = 1
+  const pendingRafs = new Map<number, FrameRequestCallback>()
+  const fakeRAF = (cb: FrameRequestCallback) => {
+    const id = nextRafId++
+    pendingRafs.set(id, cb)
+    return id
+  }
+  const fakeCAF = (id: number) => {
+    pendingRafs.delete(id)
+  }
+
+  function createFakeContainer(
+    initial: { scrollLeft: number; clientWidth: number; scrollWidth: number },
+    firstElementChild: Element | null,
+  ) {
+    let geometryReads = 0
+    const state = { ...initial, firstElementChild }
+    return {
+      get scrollLeft() {
+        geometryReads += 1
+        return state.scrollLeft
+      },
+      set scrollLeft(v: number) {
+        state.scrollLeft = v
+      },
+      get clientWidth() {
+        geometryReads += 1
+        return state.clientWidth
+      },
+      set clientWidth(v: number) {
+        state.clientWidth = v
+      },
+      get scrollWidth() {
+        geometryReads += 1
+        return state.scrollWidth
+      },
+      set scrollWidth(v: number) {
+        state.scrollWidth = v
+      },
+      get firstElementChild() {
+        return state.firstElementChild
+      },
+      set firstElementChild(v: Element | null) {
+        state.firstElementChild = v
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      get geometryReads() {
+        return geometryReads
+      },
+    }
+  }
+
+  try {
+    globals.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver
+    globals.requestAnimationFrame = fakeRAF
+    globals.cancelAnimationFrame = fakeCAF
+
+    const innerChild = {} as Element
+    const inner = createFakeContainer({ scrollLeft: 0, clientWidth: 300, scrollWidth: 300 }, innerChild)
+    const outer = createFakeContainer(
+      { scrollLeft: 0, clientWidth: 300, scrollWidth: 300 },
+      inner as unknown as Element,
+    )
+
+    const outerStates: ScrollFadeState[] = []
+    const innerStates: ScrollFadeState[] = []
+
+    const cleanupOuter = attachHorizontalScrollFade(outer as unknown as HTMLElement, (next) =>
+      outerStates.push(next),
+    )
+    const cleanupInner = attachHorizontalScrollFade(inner as unknown as HTMLElement, (next) =>
+      innerStates.push(next),
+    )
+
+    assert.equal(observerInstances.length, 1, "expected a single shared ResizeObserver")
+    const sharedObserver = observerInstances[0]
+    // Shared target `inner` should only be observed once even with two subscribers
+    assert.deepEqual(sharedObserver.observed, [
+      outer as unknown as Element,
+      inner as unknown as Element,
+      innerChild,
+    ])
+
+    // Initial delivery for all targets deduplicates callbacks per subscriber
+    sharedObserver.trigger([outer as unknown as Element, inner as unknown as Element, innerChild])
+    assert.deepEqual(outerStates, ["none"])
+    assert.deepEqual(innerStates, ["none"])
+    assert.equal(outer.geometryReads, 3, "expected outer callback to run once in deduplicated batch")
+    assert.equal(inner.geometryReads, 3, "expected inner callback to run once in deduplicated batch")
+
+    // Inner widens to 600px while outer stays 300px; outer scrollWidth becomes 600px
+    inner.clientWidth = 600
+    inner.scrollWidth = 600
+    outer.scrollWidth = 600
+    sharedObserver.trigger([inner as unknown as Element, innerChild])
+    assert.deepEqual(outerStates, ["none", "right"], "expected outer fade to update when shared inner target resizes")
+    assert.deepEqual(innerStates, ["none", "none"])
+    assert.equal(outer.geometryReads, 6)
+    assert.equal(inner.geometryReads, 6, "expected inner callback to stay deduplicated across inner + innerChild")
+
+    // Cleaning up inner must not unobserve shared `inner` target while outer still subscribes
+    cleanupInner()
+    assert.deepEqual(sharedObserver.unobserved, [innerChild])
+
+    // Outer continues receiving updates when `inner` resizes back to 300px
+    outer.scrollWidth = 300
+    sharedObserver.trigger([inner as unknown as Element])
+    assert.deepEqual(outerStates, ["none", "right", "none"])
+    assert.deepEqual(innerStates, ["none", "none"], "expected cleaned-up inner callback not to run")
+    assert.equal(outer.geometryReads, 9)
+    assert.equal(inner.geometryReads, 6)
+
+    // Cleaning up outer removes the last subscriber and unobserves both outer and inner
+    cleanupOuter()
+    assert.deepEqual(sharedObserver.unobserved, [
+      innerChild,
+      outer as unknown as Element,
+      inner as unknown as Element,
+    ])
+  } finally {
+    globals.ResizeObserver = origResizeObserver
+    globals.window = origWindow
+    globals.requestAnimationFrame = origRAF
+    globals.cancelAnimationFrame = origCAF
+  }
+})
+
+test("attachHorizontalScrollFade schedules initial rAF when primary target is already observed even if a non-replaced inline child is newly observed", () => {
+  const globals = globalThis as unknown as {
+    ResizeObserver?: typeof ResizeObserver
+    window?: typeof window
+    requestAnimationFrame?: typeof requestAnimationFrame
+    cancelAnimationFrame?: typeof cancelAnimationFrame
+  }
+  const origResizeObserver = globals.ResizeObserver
+  const origWindow = globals.window
+  const origRAF = globals.requestAnimationFrame
+  const origCAF = globals.cancelAnimationFrame
+
+  interface MockResizeObserverInstance {
+    callback: ResizeObserverCallback
+    observed: Element[]
+    unobserved: Element[]
+    trigger: (targets: Element[]) => void
+  }
+
+  const observerInstances: MockResizeObserverInstance[] = []
+  class MockResizeObserver {
+    callback: ResizeObserverCallback
+    observed: Element[] = []
+    unobserved: Element[] = []
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback
+      observerInstances.push(this)
+    }
+    observe(target: Element) {
+      this.observed.push(target)
+    }
+    unobserve(target: Element) {
+      this.unobserved.push(target)
+    }
+    disconnect() {}
+    trigger(targets: Element[]) {
+      const entries = targets.map((target) => ({ target }) as ResizeObserverEntry)
+      this.callback(entries, this as unknown as ResizeObserver)
+    }
+  }
+
+  let nextRafId = 1
+  const pendingRafs = new Map<number, FrameRequestCallback>()
+  const fakeRAF = (cb: FrameRequestCallback) => {
+    const id = nextRafId++
+    pendingRafs.set(id, cb)
+    return id
+  }
+  const fakeCAF = (id: number) => {
+    pendingRafs.delete(id)
+  }
+  const flushRafs = () => {
+    const entries = Array.from(pendingRafs.entries())
+    pendingRafs.clear()
+    for (const [, cb] of entries) {
+      cb(16)
+    }
+  }
+
+  function createFakeContainer(
+    initial: { scrollLeft: number; clientWidth: number; scrollWidth: number },
+    firstElementChild: Element | null,
+  ) {
+    let geometryReads = 0
+    const state = { ...initial, firstElementChild }
+    return {
+      get scrollLeft() {
+        geometryReads += 1
+        return state.scrollLeft
+      },
+      get clientWidth() {
+        geometryReads += 1
+        return state.clientWidth
+      },
+      get scrollWidth() {
+        geometryReads += 1
+        return state.scrollWidth
+      },
+      get firstElementChild() {
+        return state.firstElementChild
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      get geometryReads() {
+        return geometryReads
+      },
+    }
+  }
+
+  try {
+    globals.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver
+    globals.requestAnimationFrame = fakeRAF
+    globals.cancelAnimationFrame = fakeCAF
+
+    // Non-replaced inline <code> child does not produce ResizeObserver notifications per spec
+    const inlineCodeChild = { tagName: "CODE" } as unknown as Element
+    const inner = createFakeContainer(
+      { scrollLeft: 0, clientWidth: 300, scrollWidth: 700 },
+      inlineCodeChild,
+    )
+    const outer = createFakeContainer(
+      { scrollLeft: 0, clientWidth: 300, scrollWidth: 300 },
+      inner as unknown as Element,
+    )
+
+    const outerStates: ScrollFadeState[] = []
+    const innerStates: ScrollFadeState[] = []
+
+    const cleanupOuter = attachHorizontalScrollFade(outer as unknown as HTMLElement, (next) =>
+      outerStates.push(next),
+    )
+    assert.equal(observerInstances.length, 1)
+    assert.equal(pendingRafs.size, 0, "expected newly observed outer primary target not to schedule an extra rAF")
+
+    const sharedObserver = observerInstances[0]
+    assert.deepEqual(sharedObserver.observed, [
+      outer as unknown as Element,
+      inner as unknown as Element,
+    ])
+
+    // Initial ResizeObserver delivery for outer already covered inner before inner is attached itself
+    sharedObserver.trigger([outer as unknown as Element, inner as unknown as Element])
+    assert.deepEqual(outerStates, ["none"])
+
+    // Late overlapping subscriber attaches inner (already observed) with a newly observed inline <code> child
+    const cleanupInner = attachHorizontalScrollFade(inner as unknown as HTMLElement, (next) =>
+      innerStates.push(next),
+    )
+    assert.deepEqual(sharedObserver.observed, [
+      outer as unknown as Element,
+      inner as unknown as Element,
+      inlineCodeChild,
+    ])
+    assert.equal(inner.geometryReads, 0, "expected no synchronous mount geometry reads on inner")
+    assert.equal(
+      pendingRafs.size,
+      1,
+      "expected initial rAF to be scheduled when primary target is already observed despite newly observed inline child",
+    )
+
+    // Spec-faithful: no ResizeObserver callback fires for inner or its non-replaced inline <code> child
+    flushRafs()
+    assert.deepEqual(innerStates, ["right"], "expected inner initial fade to resolve via rAF")
+    assert.equal(inner.geometryReads, 3)
+
+    cleanupInner()
+    cleanupOuter()
+    assert.deepEqual(sharedObserver.unobserved, [
+      inlineCodeChild,
+      outer as unknown as Element,
+      inner as unknown as Element,
+    ])
+  } finally {
+    globals.ResizeObserver = origResizeObserver
+    globals.window = origWindow
+    globals.requestAnimationFrame = origRAF
+    globals.cancelAnimationFrame = origCAF
+  }
+})
+
+test("attachHorizontalScrollFade falls back to initial rAF and window.resize when ResizeObserver is unavailable", () => {
+  const globals = globalThis as unknown as {
+    ResizeObserver?: typeof ResizeObserver
+    window?: typeof window
+    requestAnimationFrame?: typeof requestAnimationFrame
+    cancelAnimationFrame?: typeof cancelAnimationFrame
+  }
+  const origResizeObserver = globals.ResizeObserver
+  const origWindow = globals.window
+  const origRAF = globals.requestAnimationFrame
+  const origCAF = globals.cancelAnimationFrame
+
+  const windowResizeListeners: EventListener[] = []
+  const fakeWindow = {
+    addEventListener(type: string, listener: EventListener) {
+      if (type === "resize") windowResizeListeners.push(listener)
+    },
+    removeEventListener(type: string, listener: EventListener) {
+      if (type === "resize") {
+        const idx = windowResizeListeners.indexOf(listener)
+        if (idx !== -1) windowResizeListeners.splice(idx, 1)
+      }
+    },
+  }
+
+  let nextRafId = 1
+  const pendingRafs = new Map<number, FrameRequestCallback>()
+  const fakeRAF = (cb: FrameRequestCallback) => {
+    const id = nextRafId++
+    pendingRafs.set(id, cb)
+    return id
+  }
+  const fakeCAF = (id: number) => {
+    pendingRafs.delete(id)
+  }
+  const flushRafs = () => {
+    const entries = Array.from(pendingRafs.entries())
+    pendingRafs.clear()
+    for (const [, cb] of entries) {
+      cb(16)
+    }
+  }
+
+  const el = {
+    scrollLeft: 0,
+    clientWidth: 300,
+    scrollWidth: 600,
+    firstElementChild: null,
+    addEventListener() {},
+    removeEventListener() {},
+  }
+
+  try {
+    globals.ResizeObserver = undefined
+    globals.window = fakeWindow as unknown as Window & typeof globalThis
+    globals.requestAnimationFrame = fakeRAF
+    globals.cancelAnimationFrame = fakeCAF
+
+    const states: ScrollFadeState[] = []
+    const cleanup = attachHorizontalScrollFade(el as unknown as HTMLElement, (next) => states.push(next))
+
+    assert.equal(windowResizeListeners.length, 1, "expected fallback window.resize listener")
+    assert.equal(pendingRafs.size, 1, "expected initial rAF measurement in fallback mode")
+    assert.deepEqual(states, [])
+
+    flushRafs()
+    assert.deepEqual(states, ["right"])
+
+    el.scrollWidth = 300
+    windowResizeListeners[0]({} as Event)
+    assert.equal(pendingRafs.size, 1)
+    flushRafs()
+    assert.deepEqual(states, ["right", "none"])
+
+    cleanup()
+    assert.equal(windowResizeListeners.length, 0, "expected cleanup to remove fallback window.resize listener")
+  } finally {
+    globals.ResizeObserver = origResizeObserver
+    globals.window = origWindow
+    globals.requestAnimationFrame = origRAF
+    globals.cancelAnimationFrame = origCAF
+  }
 })
 
 test("BlogPostBody generates deterministic heading IDs with anchor links, maps h5 to anchored h2, and formats codex-remote-guide headings and inline code", () => {
@@ -372,7 +1185,7 @@ test("BlogPostBody assigns matching anchor IDs and scroll margins for Codex guid
   )
 
   // Compact TOC nav appears with localized heading and contentLanguage on the list
-  assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?>On this page<\/p>/)
+  assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en" lang="en">On this page<\/span><span class="lang-zh" lang="zh-CN">目录<\/span><\/p>/)
   assert.match(html, /<ol\b[^>]*lang="zh-CN"[^>]*>/)
 
   // Every extracted heading has a matching TOC link and an anchored heading element with scroll-mt-24
@@ -623,7 +1436,7 @@ test("BlogPostRoute and extractBlogHeadings match TOC and rendered heading IDs f
       ),
     )
 
-    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?>On this page<\/p>/)
+    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en" lang="en">On this page<\/span><span class="lang-zh" lang="zh-CN">目录<\/span><\/p>/)
     for (const heading of expectedHeadings) {
       assert.match(
         html,
@@ -711,7 +1524,7 @@ test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote ID
     assert.equal(new Set(ids).size, ids.length, `expected all rendered IDs to be unique, found: ${ids.join(", ")}`)
 
     // TOC links point to the deduplicated visible heading IDs
-    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?>On this page<\/p>/)
+    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en" lang="en">On this page<\/span><span class="lang-zh" lang="zh-CN">目录<\/span><\/p>/)
     for (const heading of expectedHeadings) {
       assert.match(
         html,

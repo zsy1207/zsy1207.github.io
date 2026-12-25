@@ -2,12 +2,10 @@
 
 import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
-import { Button } from "@/components/ui/button"
-import { useLanguage } from "@/context/language-context"
+import { Bilingual } from "@/components/bilingual"
+import { buttonVariants } from "@/components/ui/button"
 
 export function NotFoundPage() {
-  const { language } = useLanguage()
-
   return (
     <div className="flex min-h-[calc(100dvh-15rem)] flex-col items-center justify-center py-8 text-center">
       <p
@@ -17,28 +15,25 @@ export function NotFoundPage() {
         404
       </p>
       <h1 className="mt-4 text-balance text-[1.875rem] font-semibold leading-[1.12] tracking-display text-foreground sm:text-[2.25rem]">
-        {language === "en" ? "Page not found" : "页面不存在"}
+        <Bilingual en="Page not found" zh="页面不存在" />
       </h1>
       <p className="mt-3 max-w-[30rem] text-base prose-leading text-muted-foreground">
-        {language === "en"
-          ? "The page you are looking for does not exist or has moved."
-          : "你访问的页面不存在，或已被移动。"}
+        <Bilingual
+          en="The page you are looking for does not exist or has moved."
+          zh="你访问的页面不存在，或已被移动。"
+        />
       </p>
-      <Button
-        asChild
-        variant="outline"
-        size="compactWide"
-        radius="lg"
-        className="group mt-8 gap-2"
+      <Link
+        href="/"
+        prefetch={false}
+        className={buttonVariants({ size: "compactWide", className: "group mt-8 gap-2" })}
       >
-        <Link href="/" prefetch={false}>
-          <ArrowLeft
-            className="h-4 w-4 transition-transform duration-150 motion-safe:group-hover:-translate-x-0.5"
-            aria-hidden="true"
-          />
-          {language === "en" ? "Back to home" : "返回首页"}
-        </Link>
-      </Button>
+        <ArrowLeft
+          className="h-4 w-4 transition-transform duration-150 motion-safe:group-hover:-translate-x-0.5"
+          aria-hidden="true"
+        />
+        <Bilingual en="Back to home" zh="返回首页" />
+      </Link>
     </div>
   )
 }

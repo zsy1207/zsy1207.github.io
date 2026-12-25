@@ -87,7 +87,18 @@ test("BlogsPage renders visible filter chips and an empty persistent polite live
     ),
   )
 
-  assert.match(html, /role="group"[^>]*aria-label="Filter posts by tag"/)
+  const groupMatch = html.match(/<div\b([^>]*\brole="group"[^>]*)>/)
+  assert.ok(groupMatch, `expected tag filter group: ${html}`)
+  assert.doesNotMatch(groupMatch[1], /\baria-label="/, `tag filter group must not emit hardcoded English aria-label before hydration: ${groupMatch[0]}`)
+  const labelledByMatch = groupMatch[1].match(/\baria-labelledby="([^"]+)"/)
+  assert.ok(labelledByMatch, `expected aria-labelledby on tag filter group before hydration: ${groupMatch[0]}`)
+  const labelId = labelledByMatch[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  assert.match(
+    html,
+    new RegExp(
+      `<span id="${labelId}" class="sr-only"><span class="lang-en" lang="en">Filter posts by tag</span><span class="lang-zh" lang="zh-CN">按标签筛选文章</span></span>`,
+    ),
+  )
   assert.match(html, /<button\b[^>]*aria-pressed="true"[^>]*>[\s\S]*?All[\s\S]*?<\/button>/)
   assert.match(html, /<button\b[^>]*aria-pressed="false"[^>]*>[\s\S]*?Experience[\s\S]*?<\/button>/)
   assert.match(html, /<button\b[^>]*aria-pressed="false"[^>]*>[\s\S]*?Expression[\s\S]*?<\/button>/)
@@ -114,7 +125,7 @@ test("BlogsPage keeps EmptyList free of live-region attributes when there are no
   const statusMatches = Array.from(html.matchAll(/\brole="status"/g))
   assert.equal(statusMatches.length, 1, `expected only the persistent status live region: ${html}`)
 
-  const emptyListMatch = html.match(/<p\b([^>]*)>No posts found\.<\/p>/)
+  const emptyListMatch = html.match(/<p\b([^>]*)><span class="lang-en" lang="en">No posts found\.<\/span><span class="lang-zh" lang="zh-CN">未找到文章。<\/span><\/p>/)
   assert.ok(emptyListMatch, `expected EmptyList paragraph: ${html}`)
   assert.doesNotMatch(emptyListMatch[1], /\brole="status"/)
   assert.doesNotMatch(emptyListMatch[1], /\baria-live=/)

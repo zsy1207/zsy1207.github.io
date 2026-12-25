@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useRef, useState, type MouseEvent } from "react"
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react"
 import { X, ZoomIn, ZoomOut } from "lucide-react"
-import { useLanguage } from "@/context/language-context"
+import { Bilingual } from "@/components/bilingual"
+import { useLanguage, useLanguageReady } from "@/context/language-context"
 import { toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
 
@@ -26,6 +27,8 @@ export function BlogImageLightbox({
   alt,
 }: BlogImageLightboxProps) {
   const { language: uiLanguage } = useLanguage()
+  const ready = useLanguageReady()
+  const triggerLabelId = useId()
   const [isOpen, setIsOpen] = useState(false)
   const [isZoomed, setIsZoomed] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -45,6 +48,7 @@ export function BlogImageLightbox({
   }, [isOpen])
 
   function openLightbox() {
+    if (!ready) return
     setIsZoomed(false)
     setIsOpen(true)
   }
@@ -64,7 +68,6 @@ export function BlogImageLightbox({
   }
 
   const langTag = toBcp47LanguageTag(uiLanguage)
-  const zoomBadgeLabel = uiLanguage === "en" ? "Zoom" : "放大"
   const triggerAriaLabel =
     uiLanguage === "en"
       ? alt
@@ -94,12 +97,22 @@ export function BlogImageLightbox({
   return (
     <figure className="my-6 overflow-hidden rounded-xl border border-rule-strong bg-card shadow-media">
       <div className="relative bg-secondary">
+        {!ready && (
+          <span id={triggerLabelId} className="sr-only">
+            <Bilingual
+              en={alt ? `Zoom image: ${alt}` : "Zoom image"}
+              zh={alt ? `放大查看图片：${alt}` : "放大查看图片"}
+            />
+          </span>
+        )}
         <button
           ref={triggerRef}
           type="button"
-          lang={langTag}
+          lang={ready ? langTag : undefined}
+          aria-disabled={!ready || undefined}
           onClick={openLightbox}
-          aria-label={triggerAriaLabel}
+          aria-label={ready ? triggerAriaLabel : undefined}
+          aria-labelledby={ready ? undefined : triggerLabelId}
           className="focus-ring focus-ring-inset group relative block w-full"
           style={{ textAlign: "left" }}
         >
@@ -123,7 +136,7 @@ export function BlogImageLightbox({
               <line x1="11" x2="11" y1="8" y2="14" />
               <line x1="8" x2="14" y1="11" y2="11" />
             </svg>
-            <span>{zoomBadgeLabel}</span>
+            <span><Bilingual en="Zoom" zh="放大" /></span>
           </span>
           <img
             src={src}
@@ -141,16 +154,16 @@ export function BlogImageLightbox({
         </button>
       </div>
       <figcaption
-        lang={langTag}
+        lang={ready ? langTag : undefined}
         className="border-t border-rule bg-secondary px-4 py-2 text-center text-xs text-muted-foreground"
       >
-        {captionHint}
+        <Bilingual en="Click image to zoom" zh="点击图片放大查看" />
       </figcaption>
 
       <dialog
         ref={dialogRef}
         aria-label={dialogLabel}
-        lang={langTag}
+        lang={ready ? langTag : undefined}
         onCancel={(event) => {
           event.preventDefault()
           closeLightbox()

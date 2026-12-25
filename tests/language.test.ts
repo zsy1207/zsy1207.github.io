@@ -13,3 +13,10 @@ test("getContentLangAttribute emits a BCP 47 tag only when content language diff
   assert.equal(getContentLangAttribute("en", "en"), undefined)
   assert.equal(getContentLangAttribute("zh", "zh"), undefined)
 })
+
+test("getContentLangAttribute always emits an explicit BCP 47 tag before hydration (ready=false)", () => {
+  assert.equal(getContentLangAttribute("en", "en", false), "en")
+  assert.equal(getContentLangAttribute("zh", "en", false), "zh-CN")
+  assert.equal(getContentLangAttribute("en", "zh", false), "en")
+  assert.equal(getContentLangAttribute("zh", "zh", false), "zh-CN")
+})

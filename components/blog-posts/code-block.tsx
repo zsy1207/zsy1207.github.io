@@ -3,15 +3,15 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { AlertCircle, Check, Copy, WrapText } from "lucide-react"
 import { useHorizontalScrollFade } from "@/components/blog-posts/use-horizontal-scroll-fade"
-import { useLanguage, type Language } from "@/context/language-context"
+import { Bilingual } from "@/components/bilingual"
+import { useLanguage, useLanguageReady, type Language } from "@/context/language-context"
 import { copyText } from "@/lib/clipboard"
 import { toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
 
 interface CodeBlockProps {
-  code: string
   language?: string
-  children?: ReactNode
+  children: ReactNode
 }
 
 export function getCodeBlockLabel(uiLanguage: Language, language?: string): string {
@@ -24,9 +24,12 @@ export function getCodeBlockLabel(uiLanguage: Language, language?: string): stri
 
 type CopyStatus = "idle" | "copied" | "error"
 
-export function CodeBlock({ code, language, children }: CodeBlockProps) {
+export function CodeBlock({ language, children }: CodeBlockProps) {
   const { language: uiLanguage } = useLanguage()
+  const ready = useLanguageReady()
   const labelId = useId()
+  const wrapLabelId = useId()
+  const copyLabelId = useId()
   const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle")
   const [isAnnouncementReset, setIsAnnouncementReset] = useState(false)
   const [isWrapped, setIsWrapped] = useState(false)
@@ -52,9 +55,10 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
   }, [])
 
   async function handleCopy() {
+    if (!ready) return
     const attemptId = ++attemptIdRef.current
     const isCurrentAttempt = () => mountedRef.current && attemptId === attemptIdRef.current
-    const ok = await copyText(code, isCurrentAttempt)
+    const ok = await copyText(preRef.current?.textContent ?? "", isCurrentAttempt)
     if (!isCurrentAttempt()) return
 
     const nextStatus: CopyStatus = ok ? "copied" : "error"
@@ -91,18 +95,9 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
 
   const label = language?.trim() || "code"
   const langTag = toBcp47LanguageTag(uiLanguage)
-  const copyLabel = uiLanguage === "en" ? "Copy" : "复制"
   const copiedLabel = uiLanguage === "en" ? "Copied" : "已复制"
-  const codeBlockLabel = getCodeBlockLabel(uiLanguage, language)
   const copyErrorLabel = uiLanguage === "en" ? "Copy failed" : "复制失败"
   const copyActionLabel = uiLanguage === "en" ? `Copy ${label} code` : `复制 ${label} 代码`
-  const wrapLabel = isWrapped
-    ? uiLanguage === "en"
-      ? "Unwrap"
-      : "取消换行"
-    : uiLanguage === "en"
-      ? "Wrap"
-      : "换行"
   const wrapActionLabel = isWrapped
     ? uiLanguage === "en"
       ? `Unwrap ${label} code lines`
@@ -143,38 +138,64 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
               <span>{copyStatus === "copied" ? copiedLabel : copyErrorLabel}</span>
             </span>
           )}
+          {!ready && (
+            <>
+              <span id={wrapLabelId} className="sr-only">
+                <Bilingual en={`Wrap ${label} code lines`} zh={`开启 ${label} 代码自动换行`} />
+              </span>
+              <span id={copyLabelId} className="sr-only">
+                <Bilingual en={`Copy ${label} code`} zh={`复制 ${label} 代码`} />
+              </span>
+            </>
+          )}
           <button
             type="button"
-            lang={langTag}
-            aria-pressed={isWrapped}
-            aria-label={wrapActionLabel}
-            onClick={() => setIsWrapped((prev) => !prev)}
+            lang={ready ? langTag : undefined}
+            aria-pressed={ready ? isWrapped : undefined}
+            aria-disabled={!ready || undefined}
+            aria-label={ready ? wrapActionLabel : undefined}
+            aria-labelledby={ready ? undefined : wrapLabelId}
+            onClick={() => {
+              if (!ready) return
+              setIsWrapped((prev) => !prev)
+            }}
             className={cn(
               "focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors duration-150 hover:text-foreground",
               isWrapped ? "bg-background text-foreground" : "text-muted-foreground",
             )}
           >
             <WrapText className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{wrapLabel}</span>
+            <span>
+              {isWrapped
+                ? <Bilingual en="Unwrap" zh="取消换行" />
+                : <Bilingual en="Wrap" zh="换行" />}
+            </span>
           </button>
           <button
             type="button"
-            lang={langTag}
+            lang={ready ? langTag : undefined}
+            aria-disabled={!ready || undefined}
             onClick={handleCopy}
-            aria-label={copyActionLabel}
+            aria-label={ready ? copyActionLabel : undefined}
+            aria-labelledby={ready ? undefined : copyLabelId}
             className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground"
           >
             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{copyLabel}</span>
+            <span><Bilingual en="Copy" zh="复制" /></span>
           </button>
         </div>
       </div>
-      <span id={labelId} lang={langTag} hidden>
-        {codeBlockLabel}
+      <span
+        id={labelId}
+        lang={ready ? langTag : undefined}
+        hidden={ready || undefined}
+        className={ready ? undefined : "sr-only"}
+      >
+        <Bilingual en={getCodeBlockLabel("en", language)} zh={getCodeBlockLabel("zh", language)} />
       </span>
       <p
         className="sr-only"
-        lang={langTag}
+        lang={ready ? langTag : undefined}
         role="status"
         aria-live="polite"
         aria-atomic="true"
@@ -195,7 +216,7 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
             : { borderBottomLeftRadius: 11, borderBottomRightRadius: 11, overscrollBehaviorX: "contain", whiteSpace: "pre", overflowWrap: "normal" }
         }
       >
-        <code className={cn("font-mono", language && `language-${language}`)}>{children ?? code}</code>
+        <code className={cn("font-mono", language && `language-${language}`)}>{children}</code>
       </pre>
     </div>
   )

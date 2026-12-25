@@ -1,7 +1,9 @@
 "use client"
 
+import { useId } from "react"
 import { Mail, Github } from "lucide-react"
-import { useLanguage } from "@/context/language-context"
+import { useLanguage, useLanguageReady } from "@/context/language-context"
+import { Bilingual } from "@/components/bilingual"
 import { Avatar } from "@/components/ui/avatar"
 import { getSocialLinkLabel, SOCIAL_LINKS, type SocialLink } from "@/content/home"
 
@@ -10,6 +12,8 @@ const EMPHASIS = "font-medium text-foreground"
 
 export function HomePage() {
   const { language } = useLanguage()
+  const ready = useLanguageReady()
+  const avatarLabelId = useId()
 
   return (
     <div className="flex min-h-[calc(100dvh-15rem)] items-center justify-center py-4">
@@ -18,9 +22,16 @@ export function HomePage() {
           sizeClassName="h-36 w-36 sm:h-44 sm:w-44 md:h-52 md:w-52"
           className="ring-1 ring-rule-strong ring-offset-4 ring-offset-background shadow-avatar"
         >
+          {!ready && (
+            <span id={avatarLabelId} className="sr-only">
+              <Bilingual en="Shiyang Zhou" zh="周世扬" />
+            </span>
+          )}
           <img
             src="/photo.webp"
-            alt={language === "en" ? "Shiyang Zhou" : "周世扬"}
+            alt={ready ? (language === "en" ? "Shiyang Zhou" : "周世扬") : ""}
+            role={ready ? undefined : "img"}
+            aria-labelledby={ready ? undefined : avatarLabelId}
             width={224}
             height={224}
             fetchPriority="high"
@@ -34,10 +45,13 @@ export function HomePage() {
         </Avatar>
         <div className="w-full max-w-[36rem]">
           <h1 className="text-center text-balance text-[2.125rem] font-semibold leading-[1.08] tracking-display text-foreground sm:text-[3rem] md:text-left">
-            {language === "en" ? "Shiyang (Zephyr) Zhou" : "周世扬"}
+            <Bilingual en="Shiyang (Zephyr) Zhou" zh="周世扬" />
           </h1>
           <p className="mt-5 text-left text-base prose-leading text-body-foreground">
-            {language === "en" ? <>I am currently pursuing an M.Sc. in Meteorology at the <a href="https://aos.fudan.edu.cn/" target="_blank" rel="noopener noreferrer" className={BIO_LINK}>Department of Atmospheric and Oceanic Sciences (AOS)</a>, <strong className={EMPHASIS}>Fudan University</strong>, advised by <strong className={EMPHASIS}><a href="http://www.wenzhou-clim.com/" target="_blank" rel="noopener noreferrer" className={BIO_LINK}>Prof. Wen Zhou</a></strong>. My research focuses on <strong className={EMPHASIS}>ocean-ice-atmosphere interactions, climate dynamics, monsoons, and extreme weather</strong>. I am passionate about AI agents, esports, consumer tech, soccer, badminton, philosophy, and abstract art.</> : <>我目前正在<strong className={EMPHASIS}>复旦大学</strong><a href="https://aos.fudan.edu.cn/" target="_blank" rel="noopener noreferrer" className={BIO_LINK}>大气与海洋科学系</a>攻读气象专业硕士，指导老师为<strong className={EMPHASIS}><a href="http://www.wenzhou-clim.com/" target="_blank" rel="noopener noreferrer" className={BIO_LINK}>周文教授</a></strong>，研究方向为<strong className={EMPHASIS}>海-冰-气相互作用、气候动力学、季风与极端天气</strong>。我也是一位开发者，对AI Agent/电竞/数码/足球/羽毛球/哲学/抽象艺术等领域都有浓厚的兴趣。</>}
+            <Bilingual
+              en={<>I am currently pursuing an M.Sc. in Meteorology at the <a href="https://aos.fudan.edu.cn/" target="_blank" rel="noopener noreferrer" className={BIO_LINK}>Department of Atmospheric and Oceanic Sciences (AOS)</a>, <strong className={EMPHASIS}>Fudan University</strong>, advised by <strong className={EMPHASIS}><a href="http://www.wenzhou-clim.com/" target="_blank" rel="noopener noreferrer" className={BIO_LINK}>Prof. Wen Zhou</a></strong>. My research focuses on <strong className={EMPHASIS}>ocean-ice-atmosphere interactions, climate dynamics, monsoons, and extreme weather</strong>. I am passionate about AI agents, esports, consumer tech, soccer, badminton, philosophy, and abstract art.</>}
+              zh={<>我目前正在<strong className={EMPHASIS}>复旦大学</strong><a href="https://aos.fudan.edu.cn/" target="_blank" rel="noopener noreferrer" className={BIO_LINK}>大气与海洋科学系</a>攻读气象专业硕士，指导老师为<strong className={EMPHASIS}><a href="http://www.wenzhou-clim.com/" target="_blank" rel="noopener noreferrer" className={BIO_LINK}>周文教授</a></strong>，研究方向为<strong className={EMPHASIS}>海-冰-气相互作用、气候动力学、季风与极端天气</strong>。我也是一位开发者，对AI Agent/电竞/数码/足球/羽毛球/哲学/抽象艺术等领域都有浓厚的兴趣。</>}
+            />
           </p>
           <ul className="mt-7 flex flex-wrap justify-center gap-x-6 gap-y-2 border-t border-rule pt-5 text-sm font-medium md:justify-start">
             {SOCIAL_LINKS.map((link) => {
@@ -51,7 +65,7 @@ export function HomePage() {
                     className="focus-ring inline-flex min-h-9 items-center gap-2 rounded-sm text-muted-foreground transition-colors duration-150 hover:text-accent-ink [@media(pointer:coarse)]:min-h-11"
                   >
                     <SocialIcon icon={link.icon} />
-                    {getSocialLinkLabel(link, language)}
+                    <Bilingual en={getSocialLinkLabel(link, "en")} zh={getSocialLinkLabel(link, "zh")} />
                   </a>
                 </li>
               )
