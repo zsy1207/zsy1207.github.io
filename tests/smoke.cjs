@@ -3030,10 +3030,15 @@ async function main() {
 
     const codeCopyContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
     await codeCopyContext.addInitScript(() => {
+      const copiedTexts = []
+      window.__copiedTexts = copiedTexts
       Object.defineProperty(navigator, 'clipboard', {
         configurable: true,
         value: {
-          writeText: () => Promise.resolve(),
+          writeText: (text) => {
+            copiedTexts.push(text)
+            return Promise.resolve()
+          },
         },
       })
     })
@@ -3060,9 +3065,30 @@ async function main() {
     await expect(copyFeedback).toHaveAttribute('aria-hidden', 'true')
     await expect(copyFeedback).toHaveAttribute('data-copy-feedback', 'copied')
     await expect(copyFeedback).toHaveText('Copied')
+    assert.equal(
+      await codeCopyPage.evaluate(() => window.__copiedTexts[window.__copiedTexts.length - 1]),
+      'ssh-keygen -t ed25519 -C "my-pc"',
+      'single-line code block copies exact normalized text',
+    )
     await expect(statusRegion).toHaveText('')
     await expect(copyFeedback).toHaveCount(0)
     await assertCopyButtonLabelInName(codeCopyButton, 'Copy', 'en reset')
+
+    const multiLineCodeBlock = codeCopyPage.locator('main div:has(> pre)').nth(1)
+    const multiLineCopyButton = multiLineCodeBlock.locator('button[aria-label^="Copy "]')
+    const multiLineFeedback = multiLineCodeBlock.locator('[data-copy-feedback]')
+    await multiLineCopyButton.click()
+    await expect(multiLineFeedback).toHaveText('Copied')
+    assert.equal(
+      await codeCopyPage.evaluate(() => window.__copiedTexts[window.__copiedTexts.length - 1]),
+      [
+        'Get-Service ssh-agent | Set-Service -StartupType Automatic',
+        'Start-Service ssh-agent',
+        'ssh-add $env:USERPROFILE\\.ssh\\id_ed25519',
+      ].join('\n'),
+      'multi-line code block copies exact normalized text including newlines',
+    )
+    await expect(multiLineFeedback).toHaveCount(0)
 
     await languageControls(codeCopyPage).zh.click()
     const zhCodeCopyButton = codeBlock.locator('button[aria-label^="复制 "]')
@@ -3086,7 +3112,7 @@ async function main() {
     await codeCopyButton.click()
     await expect(copyFeedback).toHaveText('Copied')
     await assertNoNewMobileOverflow(codeCopyPage, '/blogs/codex-remote-guide (copy feedback visible)')
-    pass('code block copy announces status, keeps focus/label/aria-label stable in EN and ZH, renders adjacent feedback, and avoids mobile overflow')
+    pass('code block copy copies exact normalized text including newlines, announces status, keeps focus/label/aria-label stable in EN and ZH, renders adjacent feedback, and avoids mobile overflow')
     await codeCopyContext.close()
 
     for (const colorScheme of ['light', 'dark']) {
