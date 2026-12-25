@@ -331,6 +331,91 @@ test("renderHighlightedCode emits flat strings and spans without Fragment wrappe
   assert.equal(renderHighlightedCode("", "bash"), "")
 })
 
+test("markdown tokenizer and BlogPostBody preserve nested fence trailing whitespace for lossless clipboard textContent", () => {
+  function collectText(node: React.ReactNode): string {
+    if (typeof node === "string" || typeof node === "number") return String(node)
+    if (node == null || typeof node === "boolean") return ""
+    if (Array.isArray(node)) return node.map(collectText).join("")
+    if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+      assert.notEqual(node.type, React.Fragment, "must not emit React.Fragment nodes")
+      return collectText(node.props.children)
+    }
+    return ""
+  }
+
+  function htmlToTextContent(fragment: string): string {
+    return fragment
+      .replace(/<[^>]+>/g, "")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#x27;|&#39;/g, "'")
+      .replace(/&amp;/g, "&")
+  }
+
+  const backtickFence = "```bash  \t\necho hello\n```  \t"
+  const backtickTokens = tokenizeCode(backtickFence, "md")
+  assert.deepEqual(backtickTokens[0], [
+    { type: "comment", value: "```" },
+    { type: "variable", value: "bash" },
+    { type: "plain", value: "  \t" },
+  ])
+  assert.deepEqual(backtickTokens[2], [
+    { type: "comment", value: "```" },
+    { type: "plain", value: "  \t" },
+  ])
+  assert.equal(collectText(renderHighlightedCode(backtickFence, "md")), backtickFence)
+
+  const tildeFence = "~~~bash   \nprintf ok\n~~~   "
+  const tildeTokens = tokenizeCode(tildeFence, "md")
+  assert.deepEqual(tildeTokens[0], [
+    { type: "comment", value: "~~~" },
+    { type: "variable", value: "bash" },
+    { type: "plain", value: "   " },
+  ])
+  assert.deepEqual(tildeTokens[2], [
+    { type: "comment", value: "~~~" },
+    { type: "plain", value: "   " },
+  ])
+  assert.equal(collectText(renderHighlightedCode(tildeFence, "md")), tildeFence)
+
+  const markdown = [
+    "````md",
+    "",
+    "```bash  \t",
+    "echo hello",
+    "```  \t",
+    "",
+    "",
+    "~~~bash   ",
+    "printf ok",
+    "~~~   ",
+    "",
+    "````",
+  ].join("\n")
+
+  const expectedNormalizedText = [
+    "```bash  \t",
+    "echo hello",
+    "```  \t",
+    "",
+    "~~~bash   ",
+    "printf ok",
+    "~~~   ",
+  ].join("\n")
+
+  const html = renderBody(markdown)
+  const preMatch = html.match(/<pre\b[^>]*>([\s\S]*?)<\/pre>/)
+  assert.ok(preMatch, `expected rendered <pre> block: ${html}`)
+  assert.match(preMatch[1], /class="tok-comment"/)
+  assert.match(preMatch[1], /class="tok-variable"/)
+  assert.equal(
+    htmlToTextContent(preMatch[1]),
+    expectedNormalizedText,
+    "rendered <pre> textContent (clipboard copy source) must match exact normalized code including nested fence trailing whitespace",
+  )
+})
+
 test("computeScrollFadeState reports none, right, both, and left states accurately", () => {
   assert.equal(computeScrollFadeState(0, 500, 500), "none")
   assert.equal(computeScrollFadeState(0, 500, 501), "none")

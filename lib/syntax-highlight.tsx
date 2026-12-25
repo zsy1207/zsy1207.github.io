@@ -332,13 +332,14 @@ function tokenizeMarkdown(code: string): SyntaxToken[][] {
   let nestedLang: string | null = null
 
   for (const line of lines) {
-    const fenceMatch = /^(\s*)(`{3,}|~{3,})([A-Za-z0-9_-]*)\s*$/.exec(line)
+    const fenceMatch = /^(\s*)(`{3,}|~{3,})([A-Za-z0-9_-]*)(\s*)$/.exec(line)
     if (fenceMatch) {
-      const [, indent, fence, lang] = fenceMatch
+      const [, indent, fence, lang, trailing] = fenceMatch
       const lineTokens: SyntaxToken[] = []
       if (indent) pushToken(lineTokens, "plain", indent)
       pushToken(lineTokens, "comment", fence)
       if (lang) pushToken(lineTokens, "variable", lang)
+      if (trailing) pushToken(lineTokens, "plain", trailing)
       result.push(lineTokens)
       nestedLang = nestedLang ? null : lang.toLowerCase() || "plain"
       continue
