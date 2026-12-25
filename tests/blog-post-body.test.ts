@@ -1064,7 +1064,7 @@ test("attachHorizontalScrollFade falls back to initial rAF and window.resize whe
   }
 })
 
-test("BlogPostBody generates deterministic heading IDs with anchor links, maps h5 to anchored h2, and formats codex-remote-guide headings and inline code", () => {
+test("BlogPostBody preserves deterministic deep-link IDs without heading icon controls, maps h5 to h2, and formats guide headings and inline code", () => {
   assert.equal(slugifyHeading("2.1 生成密钥"), "2-1-生成密钥")
   const slugger = createHeadingSlugger()
   assert.equal(slugger("Setup"), "setup")
@@ -1087,12 +1087,14 @@ test("BlogPostBody generates deterministic heading IDs with anchor links, maps h
   assert.deepEqual(collisionIds, ["a", "a-2", "a-2-2"])
   assert.equal(new Set(collisionIds).size, collisionIds.length)
   for (const id of collisionIds) {
-    assert.match(collisionHtml, new RegExp(`<a\\b[^>]*\\bhref="#${escapeRegExp(id)}"[^>]*>`))
+    assert.doesNotMatch(collisionHtml, new RegExp(`<a\\b[^>]*\\bhref="#${escapeRegExp(id)}"[^>]*>`))
   }
+
+  assert.doesNotMatch(collisionHtml, /<div class="group relative"|Copy link to section|复制章节链接|\bpr-8\b|\bmd:pr-0\b/)
 
   const h5Html = renderBody("##### Deep Heading")
   assert.match(h5Html, /<h2\b[^>]*\bid="deep-heading"[^>]*>Deep Heading<\/h2>/)
-  assert.match(h5Html, /<a\b[^>]*\bhref="#deep-heading"[^>]*>/)
+  assert.doesNotMatch(h5Html, /<a\b[^>]*\bhref="#deep-heading"[^>]*>/)
 
   const guideHtml = renderBody(codexRemoteHpcGuidePost.markdown)
   assert.doesNotMatch(codexRemoteHpcGuidePost.markdown, /^#####\s+/m, "codex-remote-guide should not use ##### section headings")
@@ -1101,7 +1103,7 @@ test("BlogPostBody generates deterministic heading IDs with anchor links, maps h
   for (const [, attrs] of h2Matches) {
     const idMatch = attrs.match(/\bid="([^"]+)"/)
     assert.ok(idMatch, `expected deterministic id on h2: ${attrs}`)
-    assert.match(guideHtml, new RegExp(`<a\\b[^>]*\\bhref="#${escapeRegExp(idMatch[1])}"[^>]*>`))
+    assert.doesNotMatch(guideHtml, new RegExp(`<a\\b[^>]*\\bhref="#${escapeRegExp(idMatch[1])}"[^>]*>`))
   }
 
   const h3Matches = Array.from(guideHtml.matchAll(/<h3\b([^>]*)>/g))
@@ -1109,7 +1111,7 @@ test("BlogPostBody generates deterministic heading IDs with anchor links, maps h
   for (const [, attrs] of h3Matches) {
     const idMatch = attrs.match(/\bid="([^"]+)"/)
     assert.ok(idMatch, `expected deterministic id on h3: ${attrs}`)
-    assert.match(guideHtml, new RegExp(`<a\\b[^>]*\\bhref="#${escapeRegExp(idMatch[1])}"[^>]*>`))
+    assert.doesNotMatch(guideHtml, new RegExp(`<a\\b[^>]*\\bhref="#${escapeRegExp(idMatch[1])}"[^>]*>`))
   }
 
   for (const inlineCode of [
@@ -1185,13 +1187,15 @@ test("BlogPostBody assigns matching anchor IDs and scroll margins for Codex guid
     ),
   )
 
-  // Compact TOC nav appears with localized heading and contentLanguage on the list
-  assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en" lang="en">On this page<\/span><span class="lang-zh" lang="zh-CN">目录<\/span><\/p>/)
-  assert.match(html, /<ol\b[^>]*lang="zh-CN"[^>]*>/)
+  // Keep the same article language boundary and fragment targets, without the former notice or TOC.
+  assert.doesNotMatch(html, /<nav\b|<aside\b[^>]*role="note"|On this page|Switch site to Chinese/)
+  assert.match(html, /<div\b[^>]*lang="zh-CN"[^>]*>/)
 
-  // Every extracted heading has a matching TOC link and an anchored heading element with scroll-mt-24
+  assert.doesNotMatch(html, /Copy link to section|复制章节链接|<div class="group relative"/)
+
+  // Every visible guide heading still has its fragment target and scroll margin, with no icon link.
   for (const heading of headings) {
-    assert.match(html, new RegExp(`<a\\b[^>]*href="#${escapeRegExp(heading.id)}"[^>]*>`))
+    assert.doesNotMatch(html, new RegExp(`<a\\b[^>]*href="#${escapeRegExp(heading.id)}"[^>]*>`))
     const tag = `h${heading.level}`
     assert.match(
       html,
@@ -1390,7 +1394,7 @@ test("BlogPostRoute applies post.leadImageLoading metadata (default lazy, eager,
   }
 })
 
-test("BlogPostRoute omits the table of contents when an article has fewer than three headings", () => {
+test("BlogPostRoute renders short articles without a table of contents and keeps both heading IDs", () => {
   const slug = "__test-short-post__"
   BLOG_POSTS.push({
     id: slug,
@@ -1420,7 +1424,7 @@ test("BlogPostRoute omits the table of contents when an article has fewer than t
   }
 })
 
-test("BlogPostRoute and extractBlogHeadings match TOC and rendered heading IDs for character references", () => {
+test("BlogPostRoute and extractBlogHeadings preserve rendered heading IDs for character references without a TOC", () => {
   const slug = "__test-character-references__"
   const markdown = [
     "# Character Reference Headings",
@@ -1471,12 +1475,12 @@ test("BlogPostRoute and extractBlogHeadings match TOC and rendered heading IDs f
       ),
     )
 
-    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en" lang="en">On this page<\/span><span class="lang-zh" lang="zh-CN">目录<\/span><\/p>/)
+    assert.doesNotMatch(html, /<nav\b|<aside\b[^>]*role="note"|On this page/)
     for (const heading of expectedHeadings) {
-      assert.match(
+      assert.doesNotMatch(
         html,
         new RegExp(`<a\\b[^>]*href="#${escapeRegExp(heading.id)}"[^>]*>`),
-        `expected TOC link for #${heading.id}`,
+        `heading icon link must not be rendered for #${heading.id}`,
       )
       const tag = `h${heading.level}`
       assert.match(
@@ -1506,7 +1510,7 @@ test("createHeadingSlugger avoids suffix collisions and respects reserved IDs", 
   )
 })
 
-test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote IDs so TOC links and footnote anchors stay unique", () => {
+test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote IDs so heading and footnote anchors stay unique", () => {
   const slug = "__test-footnote-id-collision__"
   const markdown = [
     "# Footnote Collision Regression",
@@ -1558,13 +1562,13 @@ test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote ID
     const ids = Array.from(html.matchAll(/\bid="([^"]+)"/g), (match) => match[1])
     assert.equal(new Set(ids).size, ids.length, `expected all rendered IDs to be unique, found: ${ids.join(", ")}`)
 
-    // TOC links point to the deduplicated visible heading IDs
-    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en" lang="en">On this page<\/span><span class="lang-zh" lang="zh-CN">目录<\/span><\/p>/)
+    // The deduplicated visible heading IDs remain without heading icon links
+    assert.doesNotMatch(html, /<nav\b|<aside\b[^>]*role="note"|On this page/)
     for (const heading of expectedHeadings) {
-      assert.match(
+      assert.doesNotMatch(
         html,
         new RegExp(`<a\\b[^>]*href="#${escapeRegExp(heading.id)}"[^>]*>`),
-        `expected TOC link for #${heading.id}`,
+        `heading icon link must not be rendered for #${heading.id}`,
       )
       assert.match(
         html,
@@ -1573,7 +1577,7 @@ test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote ID
       )
     }
 
-    // GFM sr-only footnote heading keeps id="footnote-label" and is excluded from the TOC
+    // GFM sr-only footnote heading keeps its original ID without a visible heading anchor
     assert.match(html, /<h2\b[^>]*id="footnote-label"[^>]*class="sr-only"[^>]*>Footnotes<\/h2>/)
     assert.doesNotMatch(html, /<a\b[^>]*href="#footnote-label"/)
 
@@ -1605,7 +1609,7 @@ test("BlogPostBody applies dark-mode brightness and contrast filter utilities to
   assert.match(imgMatch[1], /\balt="Remote workflow diagram"/)
 })
 
-test("rehypeBlogHeadings reserves pre-existing GFM footnote IDs so rendered anchors and TOC extraction stay unique", () => {
+test("rehypeBlogHeadings reserves pre-existing GFM footnote IDs so rendered anchors and heading extraction stay unique", () => {
   const markdown = [
     "## Footnote label",
     "",
@@ -1642,15 +1646,15 @@ test("rehypeBlogHeadings reserves pre-existing GFM footnote IDs so rendered anch
 
   // Normal heading avoids colliding with GFM's sr-only #footnote-label
   assert.match(html, /<h2\b[^>]*\bid="footnote-label-2"[^>]*>Footnote label<\/h2>/)
-  assert.match(html, /<a\b[^>]*\bhref="#footnote-label-2"[^>]*>/)
+  assert.doesNotMatch(html, /<a\b[^>]*\bhref="#footnote-label-2"[^>]*>/)
 
-  // Character-reference heading matches TOC ID
+  // Character-reference heading matches the independently extracted ID
   assert.match(html, /<h2\b[^>]*\bid="a-b"[^>]*>A &amp; B<\/h2>/)
-  assert.match(html, /<a\b[^>]*\bhref="#a-b"[^>]*>/)
+  assert.doesNotMatch(html, /<a\b[^>]*\bhref="#a-b"[^>]*>/)
 
   // Heading matching footnote <li> ID also avoids collision
   assert.match(html, /<h3\b[^>]*\bid="user-content-fn-1-2"[^>]*>User content fn 1<\/h3>/)
-  assert.match(html, /<a\b[^>]*\bhref="#user-content-fn-1-2"[^>]*>/)
+  assert.doesNotMatch(html, /<a\b[^>]*\bhref="#user-content-fn-1-2"[^>]*>/)
 
   // GFM footnote sr-only heading, forward ref, and target item remain intact
   assert.match(html, /<h2\b[^>]*\bid="footnote-label"[^>]*\bclass="sr-only"[^>]*>Footnotes<\/h2>/)

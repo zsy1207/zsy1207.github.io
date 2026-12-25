@@ -26,7 +26,7 @@ test("BlogsPage shows language badge and localized action label when post conten
   assert.doesNotMatch(html, /Read more/)
 })
 
-test("BlogPostPage renders an inline language notice and parsed-heading TOC above ContentLanguageBoundary on language mismatch", () => {
+test("BlogPostPage renders the Chinese article directly with an explicit language boundary, without a mismatch notice or TOC", () => {
   const html = renderToStaticMarkup(
     React.createElement(
       LanguageProvider,
@@ -35,25 +35,19 @@ test("BlogPostPage renders an inline language notice and parsed-heading TOC abov
         date: "2026-04-17",
         tags: ["experience"],
         contentLanguage: "zh",
-        headings: [
-          { id: "sec-1", level: 2, text: "第一节" },
-          { id: "sec-2", level: 2, text: "第二节" },
-          { id: "sec-3", level: 3, text: "小节" },
-        ],
         children: React.createElement("p", null, "中文正文"),
       }),
     ),
   )
 
-  assert.match(html, /role="note"/)
-  assert.match(html, /This article is currently available in Chinese only\./)
-  assert.match(html, /Switch site to Chinese/)
-  assert.match(html, /On this page/)
-  assert.match(html, /href="#sec-1"/)
-  assert.match(html, /role="note"[\s\S]*?<nav\b[^>]*>[\s\S]*?<div\b[^>]*\blang="zh-CN"[^>]*>/)
+  assert.doesNotMatch(html, /<aside\b|<nav\b|This article is currently available in Chinese only\.|Switch site to Chinese|On this page|目录/)
+  assert.match(html, /<div\b[^>]*\blang="zh-CN"[^>]*><p>中文正文<\/p><\/div>/)
+  assert.equal((html.match(/中文正文/g) ?? []).length, 1)
+  assert.match(html, /Back to all posts/)
+  assert.match(html, /返回所有文章/)
 })
 
-test("BlogPostPage scopes SSR language notice to the mismatching language via CSS classes", () => {
+test("BlogPostPage preserves the English article boundary before hydration without a mismatch notice or TOC", () => {
   const html = renderToStaticMarkup(
     React.createElement(
       LanguageProvider,
@@ -67,10 +61,9 @@ test("BlogPostPage scopes SSR language notice to the mismatching language via CS
     ),
   )
 
-  assert.match(html, /<aside\b[^>]*role="note"[^>]*lang="zh-CN"[^>]*class="[^"]*\blang-zh\b[^"]*"/)
+  assert.doesNotMatch(html, /<aside\b|<nav\b|本文目前仅提供英文版本|切换为英文界面|On this page|目录/)
   assert.match(html, /<div\b[^>]*\blang="en"[^>]*><p>English body<\/p><\/div>/)
-  assert.doesNotMatch(html, /<aside\b[^>]*class="[^"]*\blang-en\b[^"]*"/)
-  assert.doesNotMatch(html, /Switch site to Chinese/)
+  assert.equal((html.match(/English body/g) ?? []).length, 1)
 })
 
 test("RESUME_COPY maintains PDF language label, date range, award parity, and Chinese punctuation", () => {
