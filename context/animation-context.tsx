@@ -33,11 +33,15 @@ export function AnimationProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({ enabled, toggleAnimations }), [enabled, toggleAnimations])
 
   useEffect(() => {
-    const nextMotion = enabled ? "full" : "reduced"
+    // Combine the subscribed snapshot with a live matchMedia read so the
+    // initial hydration effect (before React's external-store correction)
+    // never temporarily overwrites pre-paint data-motion="reduced" with "full".
+    const liveReducedMotion = prefersReducedMotion || getReducedMotionPreference()
+    const nextMotion = animationsRequested && !liveReducedMotion ? "full" : "reduced"
     if (document.documentElement.dataset.motion !== nextMotion) {
       document.documentElement.dataset.motion = nextMotion
     }
-  }, [enabled])
+  }, [animationsRequested, prefersReducedMotion])
 
   return (
     <AnimationContext.Provider value={value}>
