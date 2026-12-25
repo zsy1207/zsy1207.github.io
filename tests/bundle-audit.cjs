@@ -95,6 +95,35 @@ function assertClientChunksExcludeTailwindMerge(rootDir, jsFiles) {
   console.log(`PASS built client JS chunks exclude tailwind-merge (${jsFiles.length} chunks scanned)`)
 }
 
+function assertClientChunksExcludeRadixAndCva(rootDir, jsFiles) {
+  const forbiddenSnippets = [
+    '@radix-ui/react-slot',
+    '@radix-ui/react-avatar',
+    'class-variance-authority',
+    'SlotClone',
+    'AvatarImage',
+    'AvatarFallback',
+    'compoundVariants',
+    'defaultVariants',
+  ]
+
+  const leaks = []
+  for (const file of jsFiles) {
+    const content = fs.readFileSync(file, 'utf8')
+    const matched = forbiddenSnippets.filter((snippet) => content.includes(snippet))
+    if (matched.length > 0) {
+      leaks.push({ file: path.relative(rootDir, file), matched })
+    }
+  }
+
+  assert.deepEqual(
+    leaks,
+    [],
+    `client JS chunks must not bundle @radix-ui/react-slot, @radix-ui/react-avatar, or class-variance-authority: ${JSON.stringify(leaks)}`,
+  )
+  console.log(`PASS built client JS chunks exclude @radix-ui/react-slot, @radix-ui/react-avatar, and class-variance-authority (${jsFiles.length} chunks scanned)`)
+}
+
 function assertCssAndNotoFontBudget(rootDir) {
   const cssDir = path.join(rootDir, 'out', '_next', 'static', 'css')
   const mediaDir = path.join(rootDir, 'out', '_next', 'static', 'media')
@@ -367,6 +396,7 @@ try {
   const { rootDir, jsFiles } = loadClientChunkFiles()
   assertClientChunksExcludeArticleMarkdown(rootDir, jsFiles)
   assertClientChunksExcludeTailwindMerge(rootDir, jsFiles)
+  assertClientChunksExcludeRadixAndCva(rootDir, jsFiles)
   const builtFonts = assertCssAndNotoFontBudget(rootDir)
   assertCjkSubsetAndFallbackCmap(rootDir, builtFonts)
   assertExportedOflNotice(rootDir)

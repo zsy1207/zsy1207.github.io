@@ -7,6 +7,7 @@ function runBootstrap({
   storedTheme = null,
   storedLanguage = null,
   systemDark = false,
+  reducedMotion = false,
   storageBlocked = false,
   pathname = "/",
   initialTitle = "Shiyang (Zephyr) Zhou",
@@ -14,6 +15,7 @@ function runBootstrap({
   storedTheme?: string | null
   storedLanguage?: string | null
   systemDark?: boolean
+  reducedMotion?: boolean
   storageBlocked?: boolean
   pathname?: string
   initialTitle?: string
@@ -42,8 +44,9 @@ function runBootstrap({
       setItem() { throw new Error("Preference bootstrap must not overwrite a preference") },
     },
     matchMedia(query: string) {
-      assert.equal(query, "(prefers-color-scheme: dark)")
-      return { matches: systemDark }
+      if (query === "(prefers-color-scheme: dark)") return { matches: systemDark }
+      if (query === "(prefers-reduced-motion: reduce)") return { matches: reducedMotion }
+      assert.fail(`unexpected matchMedia query: ${query}`)
     },
     setTimeout(fn: () => void, delay: number) {
       timers.push({ fn, delay })
@@ -57,6 +60,7 @@ function runBootstrap({
   assert.equal(classUpdates[0].name, "dark")
   return {
     dark: classUpdates[0].enabled,
+    motion: attributes.get("data-motion"),
     get lang() { return documentElement.lang },
     get title() { return doc.title },
     documentElement,
@@ -121,4 +125,18 @@ test("saved zh language synchronously localizes document.title for static, blog,
     "Codex APP 远程连接HPC指南 · 周世扬",
   )
   assert.equal(runBootstrap({ storedLanguage: "zh", pathname: "/missing-page" }).title, "页面不存在 · 周世扬")
+})
+
+test("data-motion is initialized synchronously before first paint for normal and reduced motion", () => {
+  const normal = runBootstrap({ reducedMotion: false })
+  assert.equal(normal.motion, "full")
+
+  const reduced = runBootstrap({ reducedMotion: true })
+  assert.equal(reduced.motion, "reduced")
+
+  const blockedStorageReduced = runBootstrap({ reducedMotion: true, storageBlocked: true })
+  assert.equal(blockedStorageReduced.motion, "reduced")
+
+  const blockedStorageNormal = runBootstrap({ reducedMotion: false, storageBlocked: true })
+  assert.equal(blockedStorageNormal.motion, "full")
 })

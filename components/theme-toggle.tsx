@@ -2,7 +2,7 @@
 
 import { Moon, Sun } from "lucide-react"
 import { Bilingual } from "@/components/bilingual"
-import { useLanguage } from "@/context/language-context"
+import { useLanguage, useLanguageReady } from "@/context/language-context"
 import { useTheme } from "@/context/theme-context"
 import { useAnimation } from "@/context/animation-context"
 import { cn } from "@/lib/utils"
@@ -14,7 +14,8 @@ export const SWITCH_THUMB = "absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)
 export function ThemeToggle() {
   const { theme, setTheme, ready } = useTheme()
   const { enabled } = useAnimation()
-  const { language, ready: langReady } = useLanguage()
+  const { language } = useLanguage()
+  const langReady = useLanguageReady()
   const isDark = theme === "dark"
 
   return (

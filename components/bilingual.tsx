@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { useLanguage, type Language } from "@/context/language-context"
+import { useLanguage, useLanguageReady, type Language } from "@/context/language-context"
 
 interface BilingualProps {
   en: ReactNode
@@ -16,7 +16,8 @@ interface BilingualProps {
  * focus, and text queries see a single language.
  */
 export function Bilingual({ en, zh }: BilingualProps) {
-  const { language, ready } = useLanguage()
+  const { language } = useLanguage()
+  const ready = useLanguageReady()
   const showEn = !ready || language === "en"
   const showZh = !ready || language === "zh"
 

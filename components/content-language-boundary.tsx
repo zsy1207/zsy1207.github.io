@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { useLanguage, type Language } from "@/context/language-context"
+import { useLanguage, useLanguageReady, type Language } from "@/context/language-context"
 import { getContentLangAttribute } from "@/lib/language"
 
 interface ContentLanguageBoundaryProps {
@@ -17,7 +17,8 @@ export function ContentLanguageBoundary({
   className,
   children,
 }: ContentLanguageBoundaryProps) {
-  const { language, ready } = useLanguage()
+  const { language } = useLanguage()
+  const ready = useLanguageReady()
   const lang = getContentLangAttribute(contentLanguage, language, ready)
   const Element = as
 

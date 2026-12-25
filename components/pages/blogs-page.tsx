@@ -7,7 +7,7 @@ import { filterBlogPosts, getBlogTagSummary } from "@/lib/content-queries"
 import { formatDate } from "@/lib/format-date"
 import { toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
-import { useLanguage, type Language } from "@/context/language-context"
+import { useLanguage, useLanguageReady, type Language } from "@/context/language-context"
 import { Bilingual, getPreHydrationLangClass } from "@/components/bilingual"
 import { FilterChip } from "@/components/ui/filter-chip"
 import { EmptyList, ListEntry } from "@/components/list-entry"
@@ -33,7 +33,8 @@ function formatPostCount(count: number, language: Language) {
 }
 
 export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
-  const { language, ready } = useLanguage()
+  const { language } = useLanguage()
+  const ready = useLanguageReady()
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [hasFiltered, setHasFiltered] = useState(false)
 

@@ -6,7 +6,7 @@ import { ArrowLeft } from "lucide-react"
 import { BLOG_TAGS } from "@/content/blog-posts/tags"
 import { Bilingual, getPreHydrationLangClass } from "@/components/bilingual"
 import { ContentLanguageBoundary } from "@/components/content-language-boundary"
-import { useLanguage, type Language } from "@/context/language-context"
+import { useLanguage, useLanguageReady, type Language } from "@/context/language-context"
 import type { BlogHeading } from "@/lib/blog-toc"
 import { formatDate } from "@/lib/format-date"
 import { getContentLangAttribute, toBcp47LanguageTag } from "@/lib/language"
@@ -43,7 +43,8 @@ export function BlogPostPage({
   headings = [],
   children,
 }: BlogPostPageProps) {
-  const { language, setLanguage, ready } = useLanguage()
+  const { language, setLanguage } = useLanguage()
+  const ready = useLanguageReady()
   const tocHeadingId = useId()
   const contentLang = getContentLangAttribute(contentLanguage, language, ready)
   const mismatchLanguage: Language = contentLanguage === "zh" ? "en" : "zh"

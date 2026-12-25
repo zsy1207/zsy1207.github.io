@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Check, Link2 } from "lucide-react"
 import { Bilingual } from "@/components/bilingual"
-import { useLanguage } from "@/context/language-context"
+import { useLanguage, useLanguageReady } from "@/context/language-context"
 import { toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
 
@@ -14,7 +14,8 @@ interface HeadingAnchorLinkProps {
 }
 
 export function HeadingAnchorLink({ id, headingText, className }: HeadingAnchorLinkProps) {
-  const { language: uiLanguage, ready } = useLanguage()
+  const { language: uiLanguage } = useLanguage()
+  const ready = useLanguageReady()
   const [copied, setCopied] = useState(false)
   const timeoutRef = useRef<number | null>(null)
 

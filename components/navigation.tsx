@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Menu, X } from "lucide-react"
-import { useLanguage } from "@/context/language-context"
+import { useLanguage, useLanguageReady } from "@/context/language-context"
 import { useAnimation } from "@/context/animation-context"
 import { NAV_ITEMS } from "@/content/navigation"
 import { cn } from "@/lib/utils"
@@ -18,7 +18,8 @@ function isNavItemActive(pathname: string, href: string) {
 
 export function Navigation() {
   const pathname = usePathname()
-  const { language, ready } = useLanguage()
+  const { language } = useLanguage()
+  const ready = useLanguageReady()
   const { enabled } = useAnimation()
   const mainNavLabelId = useId()
   const mobileNavLabelId = useId()

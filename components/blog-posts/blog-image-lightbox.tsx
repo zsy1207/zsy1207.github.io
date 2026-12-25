@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react"
 import { X, ZoomIn, ZoomOut } from "lucide-react"
 import { Bilingual } from "@/components/bilingual"
-import { useLanguage } from "@/context/language-context"
+import { useLanguage, useLanguageReady } from "@/context/language-context"
 import { toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
 
@@ -26,7 +26,8 @@ export function BlogImageLightbox({
   isLeadImage = false,
   alt,
 }: BlogImageLightboxProps) {
-  const { language: uiLanguage, ready } = useLanguage()
+  const { language: uiLanguage } = useLanguage()
+  const ready = useLanguageReady()
   const triggerLabelId = useId()
   const [isOpen, setIsOpen] = useState(false)
   const [isZoomed, setIsZoomed] = useState(false)

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react"
 import { AlertCircle, ArrowUpRight, Check, Copy } from "lucide-react"
-import { useLanguage, type Language } from "@/context/language-context"
+import { useLanguage, useLanguageReady, type Language } from "@/context/language-context"
 import { Bilingual } from "@/components/bilingual"
 import { ContentLanguageBoundary } from "@/components/content-language-boundary"
 import { EmptyList } from "@/components/list-entry"
@@ -21,7 +21,8 @@ interface CopyFeedback {
 }
 
 export function PublicationsPage() {
-  const { language, ready } = useLanguage()
+  const { language } = useLanguage()
+  const ready = useLanguageReady()
 
   return (
     <>

@@ -4,15 +4,14 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { AlertCircle, Check, Copy, WrapText } from "lucide-react"
 import { useHorizontalScrollFade } from "@/components/blog-posts/use-horizontal-scroll-fade"
 import { Bilingual } from "@/components/bilingual"
-import { useLanguage, type Language } from "@/context/language-context"
+import { useLanguage, useLanguageReady, type Language } from "@/context/language-context"
 import { copyText } from "@/lib/clipboard"
 import { toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
 
 interface CodeBlockProps {
-  code: string
   language?: string
-  children?: ReactNode
+  children: ReactNode
 }
 
 export function getCodeBlockLabel(uiLanguage: Language, language?: string): string {
@@ -25,8 +24,9 @@ export function getCodeBlockLabel(uiLanguage: Language, language?: string): stri
 
 type CopyStatus = "idle" | "copied" | "error"
 
-export function CodeBlock({ code, language, children }: CodeBlockProps) {
-  const { language: uiLanguage, ready } = useLanguage()
+export function CodeBlock({ language, children }: CodeBlockProps) {
+  const { language: uiLanguage } = useLanguage()
+  const ready = useLanguageReady()
   const labelId = useId()
   const wrapLabelId = useId()
   const copyLabelId = useId()
@@ -57,7 +57,7 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
   async function handleCopy() {
     const attemptId = ++attemptIdRef.current
     const isCurrentAttempt = () => mountedRef.current && attemptId === attemptIdRef.current
-    const ok = await copyText(code, isCurrentAttempt)
+    const ok = await copyText(preRef.current?.textContent ?? "", isCurrentAttempt)
     if (!isCurrentAttempt()) return
 
     const nextStatus: CopyStatus = ok ? "copied" : "error"
@@ -212,7 +212,7 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
             : { borderBottomLeftRadius: 11, borderBottomRightRadius: 11, overscrollBehaviorX: "contain", whiteSpace: "pre", overflowWrap: "normal" }
         }
       >
-        <code className={cn("font-mono", language && `language-${language}`)}>{children ?? code}</code>
+        <code className={cn("font-mono", language && `language-${language}`)}>{children}</code>
       </pre>
     </div>
   )

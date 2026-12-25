@@ -2,7 +2,7 @@
 
 import { Download } from "lucide-react"
 import { Bilingual } from "@/components/bilingual"
-import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 import { Section } from "@/components/section"
 import { PageHeader } from "@/components/page-header"
 import { RESUME_COPY, type LocalizedText } from "@/content/academic"
@@ -42,21 +42,17 @@ export function ResumePage() {
       </div>
 
       <PageHeader title={<Bilingual en={RESUME_COPY.title.en} zh={RESUME_COPY.title.zh} />}>
-        <Button
-          asChild
-          variant="outline"
-          size="compact"
-          radius="lg"
-          className="group gap-2 print:hidden"
+        <a
+          href="/周世扬_复旦大学_简历.pdf"
+          download
+          className={buttonVariants({ size: "compact", className: "group gap-2 print:hidden" })}
         >
-          <a href="/周世扬_复旦大学_简历.pdf" download>
-            <Download
-              className="h-4 w-4 transition-transform duration-150 motion-safe:group-hover:translate-y-0.5"
-              aria-hidden="true"
-            />
-            <Bilingual en={RESUME_COPY.download.en} zh={RESUME_COPY.download.zh} />
-          </a>
-        </Button>
+          <Download
+            className="h-4 w-4 transition-transform duration-150 motion-safe:group-hover:translate-y-0.5"
+            aria-hidden="true"
+          />
+          <Bilingual en={RESUME_COPY.download.en} zh={RESUME_COPY.download.zh} />
+        </a>
       </PageHeader>
 
       <div>

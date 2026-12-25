@@ -3,7 +3,7 @@
 import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
 import { Bilingual } from "@/components/bilingual"
-import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 
 export function NotFoundPage() {
   return (
@@ -23,21 +23,17 @@ export function NotFoundPage() {
           zh="你访问的页面不存在，或已被移动。"
         />
       </p>
-      <Button
-        asChild
-        variant="outline"
-        size="compactWide"
-        radius="lg"
-        className="group mt-8 gap-2"
+      <Link
+        href="/"
+        prefetch={false}
+        className={buttonVariants({ size: "compactWide", className: "group mt-8 gap-2" })}
       >
-        <Link href="/" prefetch={false}>
-          <ArrowLeft
-            className="h-4 w-4 transition-transform duration-150 motion-safe:group-hover:-translate-x-0.5"
-            aria-hidden="true"
-          />
-          <Bilingual en="Back to home" zh="返回首页" />
-        </Link>
-      </Button>
+        <ArrowLeft
+          className="h-4 w-4 transition-transform duration-150 motion-safe:group-hover:-translate-x-0.5"
+          aria-hidden="true"
+        />
+        <Bilingual en="Back to home" zh="返回首页" />
+      </Link>
     </div>
   )
 }

@@ -3,7 +3,7 @@
 import { useId, useRef, type ReactNode } from "react"
 import { Bilingual } from "@/components/bilingual"
 import { useHorizontalScrollFade } from "@/components/blog-posts/use-horizontal-scroll-fade"
-import { useLanguage, type Language } from "@/context/language-context"
+import { useLanguage, useLanguageReady, type Language } from "@/context/language-context"
 import { toBcp47LanguageTag } from "@/lib/language"
 
 export function getScrollableTableLabel(language: Language): string {
@@ -11,7 +11,8 @@ export function getScrollableTableLabel(language: Language): string {
 }
 
 export function ScrollableTable({ children }: { children: ReactNode }) {
-  const { language, ready } = useLanguage()
+  const { language } = useLanguage()
+  const ready = useLanguageReady()
   const labelId = useId()
   const scrollRef = useRef<HTMLDivElement>(null)
   const scrollFade = useHorizontalScrollFade(scrollRef, true)

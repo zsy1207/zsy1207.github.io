@@ -3263,6 +3263,126 @@ async function main() {
     pass('English-only blog post preserves explicit lang="en" body/TOC, Chinese CodeBlock/Lightbox labels, visible mismatch banner, and keyboard focus across blocked-JS and delayed hydration')
     await enBlogContext.close()
 
+    // Cold and slow-hydration regression for reduced-motion users: data-motion
+    // must initialize to "reduced" pre-paint and never temporarily become "full"
+    // during hydration, including with saved zh and blocked localStorage.
+    for (const scenario of [
+      { label: 'cold reduced-motion load', routePath: '/', savedLanguage: null, blockStorage: false },
+      { label: 'saved zh reduced-motion slow hydration', routePath: '/blogs/codex-remote-guide', savedLanguage: 'zh', blockStorage: false },
+      { label: 'blocked storage reduced-motion slow hydration', routePath: '/', savedLanguage: null, blockStorage: true },
+    ]) {
+      const reducedContext = await browser.newContext({ colorScheme: 'light', reducedMotion: 'reduce' })
+      await reducedContext.addInitScript(({ savedLanguage, blockStorage }) => {
+        if (savedLanguage) {
+          localStorage.setItem('language', savedLanguage)
+        }
+        if (blockStorage) {
+          Object.defineProperty(window, 'localStorage', {
+            configurable: true,
+            get() {
+              throw new DOMException('Storage blocked', 'SecurityError')
+            },
+          })
+        }
+        window.__sawPendingLanguage = false
+        window.__motionHistory = []
+        const recordMotion = (value) => {
+          if (value !== null && value !== undefined) {
+            window.__motionHistory.push(value)
+          }
+        }
+        const observer = new MutationObserver((records) => {
+          const root = document.documentElement
+          if (root?.hasAttribute('data-lang-pending')) {
+            window.__sawPendingLanguage = true
+          }
+          for (const record of records) {
+            if (record.type === 'attributes' && record.attributeName === 'data-motion') {
+              recordMotion(record.oldValue)
+              recordMotion(record.target.getAttribute('data-motion'))
+            }
+          }
+        })
+        observer.observe(document, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeOldValue: true,
+          attributeFilter: ['lang', 'data-lang-pending', 'data-motion'],
+        })
+      }, { savedLanguage: scenario.savedLanguage, blockStorage: scenario.blockStorage })
+
+      const reducedPage = await newPage(reducedContext)
+      collectBrowserErrors(reducedPage, errors)
+      const reducedWarnings = []
+      reducedPage.on('console', (msg) => {
+        if ((msg.type() === 'error' || msg.type() === 'warning') && /hydrat/i.test(msg.text())) {
+          reducedWarnings.push(msg.text())
+        }
+      })
+
+      let releaseReducedBundles
+      const reducedBundlesReady = new Promise((resolve) => { releaseReducedBundles = resolve })
+      await reducedPage.route(/\/_next\/.*\.js(?:\?.*)?$/, async (route) => {
+        await reducedBundlesReady
+        await route.continue()
+      })
+
+      try {
+        await reducedPage.goto(`${baseURL}${scenario.routePath}`, { waitUntil: 'commit' })
+        if (scenario.savedLanguage === 'zh') {
+          await reducedPage.waitForFunction(() =>
+            window.__sawPendingLanguage === false &&
+            document.documentElement.lang === 'zh-CN' &&
+            !document.documentElement.hasAttribute('data-lang-pending') &&
+            document.documentElement.getAttribute('data-motion') === 'reduced' &&
+            !!document.querySelector('main')
+          )
+          await reducedPage.waitForTimeout(100)
+        } else {
+          await reducedPage.waitForFunction(() =>
+            document.documentElement.getAttribute('data-motion') === 'reduced' &&
+            !!document.querySelector('main')
+          )
+          await reducedPage.waitForTimeout(100)
+        }
+      } finally {
+        releaseReducedBundles()
+      }
+
+      await reducedPage.waitForLoadState('networkidle')
+      if (scenario.savedLanguage === 'zh') {
+        await expect(reducedPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+        await expect(languageControls(reducedPage).zh).toHaveAttribute('aria-pressed', 'true')
+      } else {
+        await expect(reducedPage.locator('html')).toHaveAttribute('lang', 'en')
+        const themeBtn = reducedPage.getByRole('button', { name: THEME_TOGGLE_NAME })
+        const beforePressed = await themeBtn.getAttribute('aria-pressed')
+        await themeBtn.click()
+        await expect(themeBtn).toHaveAttribute('aria-pressed', String(beforePressed !== 'true'))
+      }
+
+      const motionTrace = await reducedPage.evaluate(() => ({
+        current: document.documentElement.getAttribute('data-motion'),
+        history: window.__motionHistory,
+      }))
+      assert.equal(motionTrace.current, 'reduced', `${scenario.label}: data-motion must remain "reduced" after hydration`)
+      assert.ok(
+        motionTrace.history.length > 0 && motionTrace.history.every((value) => value === 'reduced'),
+        `${scenario.label}: data-motion must never temporarily become "full": ${JSON.stringify(motionTrace)}`,
+      )
+      assert.deepEqual(reducedWarnings, [], `${scenario.label}: must not emit hydration warnings`)
+
+      // Verify live OS preference changes still synchronize after hydration.
+      await reducedPage.emulateMedia({ reducedMotion: 'no-preference' })
+      await expect(reducedPage.locator('html')).toHaveAttribute('data-motion', 'full')
+      await reducedPage.emulateMedia({ reducedMotion: 'reduce' })
+      await expect(reducedPage.locator('html')).toHaveAttribute('data-motion', 'reduced')
+
+      await reducedContext.close()
+    }
+    pass('reduced-motion users never temporarily receive data-motion="full" during cold or slow hydration (including saved zh and blocked storage)')
+
     const osSyncContext = await browser.newContext({ colorScheme: 'light' })
     const osSyncPage = await newPage(osSyncContext)
     collectBrowserErrors(osSyncPage, errors)
@@ -3440,10 +3560,15 @@ async function main() {
 
     const codeCopyContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
     await codeCopyContext.addInitScript(() => {
+      const copiedTexts = []
+      window.__copiedTexts = copiedTexts
       Object.defineProperty(navigator, 'clipboard', {
         configurable: true,
         value: {
-          writeText: () => Promise.resolve(),
+          writeText: (text) => {
+            copiedTexts.push(text)
+            return Promise.resolve()
+          },
         },
       })
     })
@@ -3470,9 +3595,30 @@ async function main() {
     await expect(copyFeedback).toHaveAttribute('aria-hidden', 'true')
     await expect(copyFeedback).toHaveAttribute('data-copy-feedback', 'copied')
     await expect(copyFeedback).toHaveText('Copied')
+    assert.equal(
+      await codeCopyPage.evaluate(() => window.__copiedTexts[window.__copiedTexts.length - 1]),
+      'ssh-keygen -t ed25519 -C "my-pc"',
+      'single-line code block copies exact normalized text',
+    )
     await expect(statusRegion).toHaveText('')
     await expect(copyFeedback).toHaveCount(0)
     await assertCopyButtonLabelInName(codeCopyButton, 'Copy', 'en reset')
+
+    const multiLineCodeBlock = codeCopyPage.locator('main div:has(> pre)').nth(1)
+    const multiLineCopyButton = multiLineCodeBlock.locator('button[aria-label^="Copy "]')
+    const multiLineFeedback = multiLineCodeBlock.locator('[data-copy-feedback]')
+    await multiLineCopyButton.click()
+    await expect(multiLineFeedback).toHaveText('Copied')
+    assert.equal(
+      await codeCopyPage.evaluate(() => window.__copiedTexts[window.__copiedTexts.length - 1]),
+      [
+        'Get-Service ssh-agent | Set-Service -StartupType Automatic',
+        'Start-Service ssh-agent',
+        'ssh-add $env:USERPROFILE\\.ssh\\id_ed25519',
+      ].join('\n'),
+      'multi-line code block copies exact normalized text including newlines',
+    )
+    await expect(multiLineFeedback).toHaveCount(0)
 
     await languageControls(codeCopyPage).zh.click()
     const zhCodeCopyButton = codeBlock.locator('button[aria-label^="复制 "]')
@@ -3496,7 +3642,7 @@ async function main() {
     await codeCopyButton.click()
     await expect(copyFeedback).toHaveText('Copied')
     await assertNoNewMobileOverflow(codeCopyPage, '/blogs/codex-remote-guide (copy feedback visible)')
-    pass('code block copy announces status, keeps focus/label/aria-label stable in EN and ZH, renders adjacent feedback, and avoids mobile overflow')
+    pass('code block copy copies exact normalized text including newlines, announces status, keeps focus/label/aria-label stable in EN and ZH, renders adjacent feedback, and avoids mobile overflow')
     await codeCopyContext.close()
 
     for (const colorScheme of ['light', 'dark']) {
