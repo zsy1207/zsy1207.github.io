@@ -55,6 +55,7 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
   }, [])
 
   async function handleCopy() {
+    if (!ready) return
     const attemptId = ++attemptIdRef.current
     const isCurrentAttempt = () => mountedRef.current && attemptId === attemptIdRef.current
     const ok = await copyText(preRef.current?.textContent ?? "", isCurrentAttempt)
@@ -154,7 +155,10 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
             aria-disabled={!ready || undefined}
             aria-label={ready ? wrapActionLabel : undefined}
             aria-labelledby={ready ? undefined : wrapLabelId}
-            onClick={() => setIsWrapped((prev) => !prev)}
+            onClick={() => {
+              if (!ready) return
+              setIsWrapped((prev) => !prev)
+            }}
             className={cn(
               "focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors duration-150 hover:text-foreground",
               isWrapped ? "bg-background text-foreground" : "text-muted-foreground",

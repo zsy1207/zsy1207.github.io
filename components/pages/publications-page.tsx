@@ -107,6 +107,7 @@ function PublicationItem({
   }, [])
 
   async function handleCopy(target: CopyTarget, value: string) {
+    if (!ready) return
     const attemptId = ++attemptIdRef.current
     const isCurrentAttempt = () => mountedRef.current && attemptId === attemptIdRef.current
     const ok = await copyText(value, isCurrentAttempt)

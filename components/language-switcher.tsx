@@ -63,7 +63,10 @@ export function LanguageSwitcher() {
         lang="en"
         aria-pressed={ready ? isEnglish : undefined}
         aria-disabled={!ready || undefined}
-        onClick={() => setLanguage("en")}
+        onClick={() => {
+          if (!ready) return
+          setLanguage("en")
+        }}
         className={cn(
           LANGUAGE_BUTTON,
           "lang-switch-en",
@@ -81,7 +84,10 @@ export function LanguageSwitcher() {
         lang="zh-CN"
         aria-pressed={ready ? !isEnglish : undefined}
         aria-disabled={!ready || undefined}
-        onClick={() => setLanguage("zh")}
+        onClick={() => {
+          if (!ready) return
+          setLanguage("zh")
+        }}
         className={cn(
           LANGUAGE_BUTTON,
           "lang-switch-zh",

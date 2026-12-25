@@ -23,7 +23,10 @@ export function ThemeToggle() {
       type="button"
       data-theme-toggle=""
       className={SWITCH_BUTTON}
-      onClick={() => setTheme(isDark ? "light" : "dark")}
+      onClick={() => {
+        if (!ready) return
+        setTheme(isDark ? "light" : "dark")
+      }}
       aria-label={langReady ? (language === "en" ? "Dark theme" : "深色主题") : undefined}
       aria-pressed={ready ? isDark : undefined}
       aria-disabled={!ready || undefined}

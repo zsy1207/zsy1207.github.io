@@ -154,7 +154,10 @@ export function Navigation() {
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-navigation"
               aria-disabled={!ready || undefined}
-              onClick={() => setMobileMenuOpen((previous) => !previous)}
+              onClick={() => {
+                if (!ready) return
+                setMobileMenuOpen((previous) => !previous)
+              }}
               className="focus-ring -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-body-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground active:bg-accent lg:hidden"
               aria-label={
                 ready

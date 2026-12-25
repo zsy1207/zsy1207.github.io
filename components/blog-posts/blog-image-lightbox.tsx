@@ -48,6 +48,7 @@ export function BlogImageLightbox({
   }, [isOpen])
 
   function openLightbox() {
+    if (!ready) return
     setIsZoomed(false)
     setIsOpen(true)
   }

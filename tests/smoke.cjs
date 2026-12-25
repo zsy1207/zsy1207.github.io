@@ -280,6 +280,151 @@ async function buildEnglishBlogFixture() {
   }
 }
 
+async function buildMultiTagBlogsFixture() {
+  const repoRoot = path.resolve(__dirname, '..')
+  const cssDir = path.join(repoRoot, 'out', '_next', 'static', 'css')
+  const cssFile = fs.readdirSync(cssDir).find((name) => name.endsWith('.css'))
+  assert.ok(cssFile, 'expected built CSS file under out/_next/static/css')
+  const cssHref = `/_next/static/css/${cssFile}`
+
+  const commonPlugins = [
+    {
+      name: 'stub-next-modules',
+      setup(build) {
+        build.onResolve({ filter: /^next\/link$/ }, () => ({
+          path: 'next/link',
+          namespace: 'stub-next-link',
+        }))
+        build.onLoad({ filter: /.*/, namespace: 'stub-next-link' }, () => ({
+          contents: `
+            import React from "react"
+            export default function Link({ href, prefetch: _prefetch, children, ...props }) {
+              return React.createElement("a", { href: typeof href === "string" ? href : String(href), ...props }, children)
+            }
+          `,
+          loader: 'js',
+          resolveDir: repoRoot,
+        }))
+        build.onResolve({ filter: /^next\/navigation$/ }, () => ({
+          path: 'next/navigation',
+          namespace: 'stub-next-navigation',
+        }))
+        build.onLoad({ filter: /.*/, namespace: 'stub-next-navigation' }, () => ({
+          contents: `export function usePathname() { return "/blogs" }`,
+          loader: 'js',
+          resolveDir: repoRoot,
+        }))
+      },
+    },
+  ]
+
+  const fixtureAppSource = `
+    import React from "react"
+    import { Navigation } from "@/components/navigation"
+    import { BlogsPage } from "@/components/pages/blogs-page"
+    import { ThemeProvider } from "@/context/theme-context"
+    import { LanguageProvider } from "@/context/language-context"
+    import { AnimationProvider } from "@/context/animation-context"
+
+    const POSTS = [
+      {
+        id: "codex-remote-guide",
+        slug: "codex-remote-guide",
+        date: "2026-04-17",
+        tags: ["experience"],
+        contentLanguage: "zh" as const,
+        title: { en: "Codex Remote Guide", zh: "Codex 远程指南" },
+        excerpt: { en: "A practical HPC workflow.", zh: "高性能计算的实践工作流。" },
+      },
+      {
+        id: "climate-notes",
+        slug: "climate-notes",
+        date: "2026-01-02",
+        tags: ["expression"],
+        contentLanguage: "en" as const,
+        title: { en: "Climate Notes", zh: "气候笔记" },
+        excerpt: { en: "Interpreting ocean temperature changes.", zh: "理解海洋温度变化。" },
+      },
+    ]
+
+    export function MultiTagBlogsFixtureApp() {
+      return (
+        <ThemeProvider>
+          <LanguageProvider>
+            <AnimationProvider>
+              <Navigation />
+              <main id="main-content" tabIndex={-1} className="site-container flex-1 py-8 outline-none">
+                <BlogsPage posts={POSTS} />
+              </main>
+            </AnimationProvider>
+          </LanguageProvider>
+        </ThemeProvider>
+      )
+    }
+  `
+
+  const ssrBuild = await esbuild.build({
+    stdin: {
+      contents: `
+        import React from "react"
+        import { renderToString } from "react-dom/server"
+        import { THEME_INIT_SCRIPT } from "@/lib/theme-init"
+        ${fixtureAppSource}
+        export const ssrHtml = renderToString(<MultiTagBlogsFixtureApp />)
+        export const initScript = THEME_INIT_SCRIPT
+      `,
+      resolveDir: repoRoot,
+      loader: 'tsx',
+      sourcefile: 'multi-tag-blogs-fixture-ssr.tsx',
+    },
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    jsx: 'automatic',
+    platform: 'node',
+    tsconfig: path.join(repoRoot, 'tsconfig.json'),
+    define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: commonPlugins,
+  })
+
+  const ssrModule = { exports: {} }
+  const ssrFn = new Function('require', 'module', 'exports', ssrBuild.outputFiles[0].text)
+  ssrFn(require, ssrModule, ssrModule.exports)
+  const { ssrHtml, initScript } = ssrModule.exports
+
+  const clientBuild = await esbuild.build({
+    stdin: {
+      contents: `
+        import React from "react"
+        import { hydrateRoot } from "react-dom/client"
+        ${fixtureAppSource}
+        const root = document.getElementById("root")
+        if (root) {
+          hydrateRoot(root, <MultiTagBlogsFixtureApp />)
+        }
+      `,
+      resolveDir: repoRoot,
+      loader: 'tsx',
+      sourcefile: 'multi-tag-blogs-fixture-client.tsx',
+    },
+    bundle: true,
+    write: false,
+    format: 'iife',
+    jsx: 'automatic',
+    platform: 'browser',
+    tsconfig: path.join(repoRoot, 'tsconfig.json'),
+    define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: commonPlugins,
+  })
+
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Blogs · Shiyang (Zephyr) Zhou</title><link rel="stylesheet" href="${cssHref}"/><script id="theme-init">${initScript}</script></head><body class="font-sans"><div id="root">${ssrHtml}</div></body></html>`
+
+  return {
+    html,
+    clientScript: clientBuild.outputFiles[0].text,
+  }
+}
+
 function languageControls(page) {
   const group = page.getByRole('group', { name: /^(Language|语言)$/ })
   return {
@@ -2854,6 +2999,7 @@ async function main() {
     await expect(blockedLangPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
     assert.equal(await blockedLangPage.title(), '周世扬', 'blocked JS home route must localize document.title to Chinese')
     await expect(blockedLangPage.getByRole('navigation', { name: '主导航', exact: true })).toBeVisible()
+    await expect(blockedLangPage.getByRole('img', { name: '周世扬', exact: true })).toBeVisible()
     const blockedHomeLangGroup = blockedLangPage.getByRole('group', { name: '语言', exact: true })
     await expect(blockedHomeLangGroup).toBeVisible()
     const blockedHomeThemeToggle = blockedLangPage.getByRole('button', { name: '深色主题', exact: true })
@@ -2864,6 +3010,7 @@ async function main() {
       const enBtn = document.querySelector('[data-language-switcher] button[lang="en"]')
       const zhBtn = document.querySelector('[data-language-switcher] button[lang="zh-CN"]')
       const themeBtn = document.querySelector('[data-theme-toggle]')
+      const avatarImgs = Array.from(document.querySelectorAll('main img[src="/photo.webp"]'))
       const main = document.querySelector('main')
       const enElements = Array.from(document.querySelectorAll('main .lang-en'))
       const zhElements = Array.from(document.querySelectorAll('main .lang-zh'))
@@ -2882,6 +3029,10 @@ async function main() {
         zhDisabled: zhBtn ? zhBtn.getAttribute('aria-disabled') : null,
         themePressed: themeBtn ? themeBtn.getAttribute('aria-pressed') : 'missing',
         themeDisabled: themeBtn ? themeBtn.getAttribute('aria-disabled') : null,
+        avatarImgCount: avatarImgs.length,
+        avatarAlt: avatarImgs[0] ? avatarImgs[0].getAttribute('alt') : null,
+        avatarRole: avatarImgs[0] ? avatarImgs[0].getAttribute('role') : null,
+        avatarLabelledBy: avatarImgs[0] ? avatarImgs[0].getAttribute('aria-labelledby') : null,
         mainVisibility: main ? getComputedStyle(main).visibility : null,
         visibleMainText: main ? main.innerText : '',
         allEnHidden: enElements.length > 0 && enElements.every((el) => getComputedStyle(el).display === 'none'),
@@ -2890,6 +3041,10 @@ async function main() {
         allZhHaveLang: zhElements.length > 0 && zhElements.every((el) => el.getAttribute('lang') === 'zh-CN'),
       }
     })
+    assert.equal(blockedFallbackState.avatarImgCount, 1, `home avatar must render a single /photo.webp <img> without duplicating image requests: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.avatarAlt, '', `home avatar must not expose untagged English alt before hydration: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.avatarRole, 'img', `home avatar must keep role="img" while labelled by Bilingual sr-only span: ${JSON.stringify(blockedFallbackState)}`)
+    assert.ok(blockedFallbackState.avatarLabelledBy, `home avatar must use aria-labelledby before hydration: ${JSON.stringify(blockedFallbackState)}`)
     assert.equal(blockedFallbackState.lang, 'zh-CN', `blocked client JS must keep html[lang='zh-CN'] without reverting: ${JSON.stringify(blockedFallbackState)}`)
     assert.equal(blockedFallbackState.hasPending, false, `data-lang-pending must never be set: ${JSON.stringify(blockedFallbackState)}`)
     assert.equal(blockedFallbackState.mainVisibility, 'visible', `content must stay visible when client JS is blocked: ${JSON.stringify(blockedFallbackState)}`)
@@ -3161,6 +3316,122 @@ async function main() {
       await delayedContext.close()
     }
     pass('delayed client bundles preserve saved Chinese and dark preferences, document.title, explicit lang boundaries, and active keyboard focus without flash or mount slide')
+
+    // Targeted delayed-hydration regression: clicking aria-disabled controls (ThemeToggle,
+    // LanguageSwitcher) before hydration must not act on stale SSR state or overwrite saved
+    // preferences once bundles hydrate, and HomePage avatar must transition cleanly to alt="周世扬".
+    {
+      const guardedContext = await browser.newContext({ colorScheme: 'light' })
+      await guardedContext.addInitScript(() => {
+        localStorage.setItem('language', 'zh')
+        localStorage.setItem('theme', 'dark')
+      })
+      const guardedPage = await newPage(guardedContext)
+      collectBrowserErrors(guardedPage, errors)
+      let photoRequests = 0
+      guardedPage.on('request', (req) => {
+        if (new URL(req.url()).pathname === '/photo.webp') {
+          photoRequests += 1
+        }
+      })
+      let releaseGuardedBundles
+      const guardedBundlesReady = new Promise((resolve) => { releaseGuardedBundles = resolve })
+      await guardedPage.route(/\/_next\/.*\.js(?:\?.*)?$/, async (route) => {
+        await guardedBundlesReady
+        await route.continue()
+      })
+      try {
+        await guardedPage.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' })
+        await guardedPage.waitForTimeout(200)
+        await expect(guardedPage.getByRole('img', { name: '周世扬', exact: true })).toBeVisible()
+        const preThemeBtn = guardedPage.getByRole('button', { name: '深色主题', exact: true })
+        const preEnBtn = guardedPage.locator('[data-language-switcher] button[lang="en"]')
+        await expect(preThemeBtn).toHaveAttribute('aria-disabled', 'true')
+        await expect(preEnBtn).toHaveAttribute('aria-disabled', 'true')
+        await preThemeBtn.click({ force: true })
+        await preEnBtn.click({ force: true })
+      } finally {
+        releaseGuardedBundles()
+      }
+      await guardedPage.waitForLoadState('networkidle')
+      const postThemeBtn = guardedPage.getByRole('button', { name: '深色主题', exact: true })
+      const postLangControls = languageControls(guardedPage)
+      await expect(postThemeBtn).toHaveAttribute('aria-pressed', 'true')
+      await expect(postThemeBtn).not.toHaveAttribute('aria-disabled', /.*/)
+      await expect(postLangControls.zh).toHaveAttribute('aria-pressed', 'true')
+      await expect(postLangControls.en).not.toHaveAttribute('aria-disabled', /.*/)
+      await expect(guardedPage.getByRole('img', { name: '周世扬', exact: true })).toBeVisible()
+      const guardedPostState = await guardedPage.evaluate(() => {
+        const avatarImg = document.querySelector('main img[src="/photo.webp"]')
+        return {
+          lang: document.documentElement.lang,
+          isDark: document.documentElement.classList.contains('dark'),
+          storedLang: localStorage.getItem('language'),
+          storedTheme: localStorage.getItem('theme'),
+          avatarAlt: avatarImg ? avatarImg.getAttribute('alt') : null,
+          avatarRole: avatarImg ? avatarImg.getAttribute('role') : null,
+          avatarLabelledBy: avatarImg ? avatarImg.getAttribute('aria-labelledby') : null,
+        }
+      })
+      assert.equal(guardedPostState.lang, 'zh-CN', `pre-hydration EN click must not overwrite saved zh language: ${JSON.stringify(guardedPostState)}`)
+      assert.equal(guardedPostState.storedLang, 'zh', `pre-hydration EN click must not overwrite localStorage language: ${JSON.stringify(guardedPostState)}`)
+      assert.equal(guardedPostState.isDark, true, `pre-hydration ThemeToggle click must not flip saved dark theme: ${JSON.stringify(guardedPostState)}`)
+      assert.equal(guardedPostState.storedTheme, 'dark', `pre-hydration ThemeToggle click must not overwrite localStorage theme: ${JSON.stringify(guardedPostState)}`)
+      assert.equal(guardedPostState.avatarAlt, '周世扬', `hydrated home avatar must set localized alt="周世扬": ${JSON.stringify(guardedPostState)}`)
+      assert.equal(guardedPostState.avatarRole, null, `hydrated home avatar must remove redundant pre-hydration role="img": ${JSON.stringify(guardedPostState)}`)
+      assert.equal(guardedPostState.avatarLabelledBy, null, `hydrated home avatar must remove pre-hydration aria-labelledby: ${JSON.stringify(guardedPostState)}`)
+      assert.equal(photoRequests, 1, `home avatar must issue only a single /photo.webp request, got ${photoRequests}`)
+      await postThemeBtn.click()
+      await expect(guardedPage.locator('html')).not.toHaveClass(/dark/)
+      await postLangControls.en.click()
+      await expect(guardedPage.locator('html')).toHaveAttribute('lang', 'en')
+      await expect(guardedPage.getByRole('img', { name: 'Shiyang Zhou', exact: true })).toBeVisible()
+      await guardedContext.close()
+    }
+    pass('pre-hydration aria-disabled controls ignore clicks before readiness and HomePage avatar keeps a single localized image request across hydration')
+
+    // Real browser test for multi-post distinct-tag BlogsPage under saved zh with JS blocked and delayed hydration
+    const multiTagBlogsFixture = await buildMultiTagBlogsFixture()
+    const multiTagContext = await browser.newContext({ colorScheme: 'light' })
+    await multiTagContext.addInitScript(() => localStorage.setItem('language', 'zh'))
+    const multiTagPage = await newPage(multiTagContext)
+    collectBrowserErrors(multiTagPage, errors)
+    const multiTagHydrationWarnings = []
+    multiTagPage.on('console', (msg) => {
+      if ((msg.type() === 'error' || msg.type() === 'warning') && /hydrat/i.test(msg.text())) {
+        multiTagHydrationWarnings.push(msg.text())
+      }
+    })
+    await multiTagPage.route(`${baseURL}/blogs`, async (route) => {
+      await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: multiTagBlogsFixture.html })
+    })
+    await multiTagPage.goto(`${baseURL}/blogs`, { waitUntil: 'domcontentloaded' })
+    await expect(multiTagPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect(multiTagPage.getByRole('group', { name: '按标签筛选文章', exact: true })).toBeVisible()
+    const preMultiTagGroupAttrs = await multiTagPage.evaluate(() => {
+      const group = document.querySelector('main [role="group"]')
+      return {
+        ariaLabel: group ? group.getAttribute('aria-label') : 'missing',
+        ariaLabelledBy: group ? group.getAttribute('aria-labelledby') : null,
+      }
+    })
+    assert.equal(preMultiTagGroupAttrs.ariaLabel, null, `multi-post tag filter group must not emit hardcoded English aria-label before hydration: ${JSON.stringify(preMultiTagGroupAttrs)}`)
+    assert.ok(preMultiTagGroupAttrs.ariaLabelledBy, `multi-post tag filter group must use localized aria-labelledby before hydration: ${JSON.stringify(preMultiTagGroupAttrs)}`)
+    await multiTagPage.addScriptTag({ content: multiTagBlogsFixture.clientScript })
+    await expect(languageControls(multiTagPage).zh).toHaveAttribute('aria-pressed', 'true')
+    await expect(multiTagPage.getByRole('group', { name: '按标签筛选文章', exact: true })).toBeVisible()
+    const postMultiTagGroupAttrs = await multiTagPage.evaluate(() => {
+      const group = document.querySelector('main [role="group"]')
+      return {
+        ariaLabel: group ? group.getAttribute('aria-label') : null,
+        ariaLabelledBy: group ? group.getAttribute('aria-labelledby') : 'missing',
+      }
+    })
+    assert.equal(postMultiTagGroupAttrs.ariaLabel, '按标签筛选文章', `hydrated multi-post tag filter group must restore localized aria-label: ${JSON.stringify(postMultiTagGroupAttrs)}`)
+    assert.equal(postMultiTagGroupAttrs.ariaLabelledBy, null, `hydrated multi-post tag filter group must clear aria-labelledby: ${JSON.stringify(postMultiTagGroupAttrs)}`)
+    assert.deepEqual(multiTagHydrationWarnings, [], `multi-post BlogsPage delayed hydration must not produce hydration warnings: ${JSON.stringify(multiTagHydrationWarnings)}`)
+    await multiTagContext.close()
+    pass('multi-post BlogsPage tag filter group localizes its accessible name via aria-labelledby before hydration and restores aria-label after hydration')
 
     // Real browser test for an English-only blog post under saved zh with JS blocked and delayed hydration
     const englishBlogFixture = await buildEnglishBlogFixture()

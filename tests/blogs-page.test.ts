@@ -87,7 +87,18 @@ test("BlogsPage renders visible filter chips and an empty persistent polite live
     ),
   )
 
-  assert.match(html, /role="group"[^>]*aria-label="Filter posts by tag"/)
+  const groupMatch = html.match(/<div\b([^>]*\brole="group"[^>]*)>/)
+  assert.ok(groupMatch, `expected tag filter group: ${html}`)
+  assert.doesNotMatch(groupMatch[1], /\baria-label="/, `tag filter group must not emit hardcoded English aria-label before hydration: ${groupMatch[0]}`)
+  const labelledByMatch = groupMatch[1].match(/\baria-labelledby="([^"]+)"/)
+  assert.ok(labelledByMatch, `expected aria-labelledby on tag filter group before hydration: ${groupMatch[0]}`)
+  const labelId = labelledByMatch[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  assert.match(
+    html,
+    new RegExp(
+      `<span id="${labelId}" class="sr-only"><span class="lang-en" lang="en">Filter posts by tag</span><span class="lang-zh" lang="zh-CN">按标签筛选文章</span></span>`,
+    ),
+  )
   assert.match(html, /<button\b[^>]*aria-pressed="true"[^>]*>[\s\S]*?All[\s\S]*?<\/button>/)
   assert.match(html, /<button\b[^>]*aria-pressed="false"[^>]*>[\s\S]*?Experience[\s\S]*?<\/button>/)
   assert.match(html, /<button\b[^>]*aria-pressed="false"[^>]*>[\s\S]*?Expression[\s\S]*?<\/button>/)

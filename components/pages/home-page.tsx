@@ -1,7 +1,8 @@
 "use client"
 
+import { useId } from "react"
 import { Mail, Github } from "lucide-react"
-import { useLanguage } from "@/context/language-context"
+import { useLanguage, useLanguageReady } from "@/context/language-context"
 import { Bilingual } from "@/components/bilingual"
 import { Avatar } from "@/components/ui/avatar"
 import { getSocialLinkLabel, SOCIAL_LINKS, type SocialLink } from "@/content/home"
@@ -11,6 +12,8 @@ const EMPHASIS = "font-medium text-foreground"
 
 export function HomePage() {
   const { language } = useLanguage()
+  const ready = useLanguageReady()
+  const avatarLabelId = useId()
 
   return (
     <div className="flex min-h-[calc(100dvh-15rem)] items-center justify-center py-4">
@@ -19,9 +22,16 @@ export function HomePage() {
           sizeClassName="h-36 w-36 sm:h-44 sm:w-44 md:h-52 md:w-52"
           className="ring-1 ring-rule-strong ring-offset-4 ring-offset-background shadow-avatar"
         >
+          {!ready && (
+            <span id={avatarLabelId} className="sr-only">
+              <Bilingual en="Shiyang Zhou" zh="周世扬" />
+            </span>
+          )}
           <img
             src="/photo.webp"
-            alt={language === "en" ? "Shiyang Zhou" : "周世扬"}
+            alt={ready ? (language === "en" ? "Shiyang Zhou" : "周世扬") : ""}
+            role={ready ? undefined : "img"}
+            aria-labelledby={ready ? undefined : avatarLabelId}
             width={224}
             height={224}
             fetchPriority="high"

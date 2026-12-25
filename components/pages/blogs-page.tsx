@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import type { BlogPost } from "@/content/blog-posts"
 import { BLOG_TAGS as TAGS } from "@/content/blog-posts/tags"
 import { filterBlogPosts, getBlogTagSummary } from "@/lib/content-queries"
@@ -35,6 +35,7 @@ function formatPostCount(count: number, language: Language) {
 export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
   const { language } = useLanguage()
   const ready = useLanguageReady()
+  const filterGroupLabelId = useId()
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [hasFiltered, setHasFiltered] = useState(false)
 
@@ -64,9 +65,15 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
       {showFilters ? (
         <div
           role="group"
-          aria-label={language === "en" ? "Filter posts by tag" : "按标签筛选文章"}
+          aria-label={ready ? (language === "en" ? "Filter posts by tag" : "按标签筛选文章") : undefined}
+          aria-labelledby={ready ? undefined : filterGroupLabelId}
           className="mb-0 flex flex-wrap items-center gap-x-4 gap-y-0 border-b border-rule pb-0 sm:gap-x-5 sm:gap-y-1"
         >
+          {!ready && (
+            <span id={filterGroupLabelId} className="sr-only">
+              <Bilingual en="Filter posts by tag" zh="按标签筛选文章" />
+            </span>
+          )}
           <FilterChip selected={effectiveSelectedTag === null} onClick={() => handleSelectTag(null)}>
             <span><Bilingual en="All" zh="全部" /></span>
             <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{totalCount}</span>
