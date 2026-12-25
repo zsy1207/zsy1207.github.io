@@ -13,18 +13,19 @@ import {
 } from "../components/blog-posts/use-horizontal-scroll-fade"
 import { BLOG_POSTS } from "../content/blog-posts"
 import { codexRemoteHpcGuidePost } from "../content/blog-posts/codex-remote-guide"
+import type { BlogLeadImageLoading } from "../content/blog-posts/types"
 import { LanguageProvider } from "../context/language-context"
 import { createHeadingSlugger, extractBlogHeadings, slugifyHeading } from "../lib/blog-toc"
 import { renderHighlightedCode, tokenizeCode } from "../lib/syntax-highlight"
 
 ;(globalThis as typeof globalThis & { React?: typeof React }).React = React
 
-function renderBody(markdown: string, prioritizeLeadImage?: boolean) {
+function renderBody(markdown: string, leadImageLoading?: BlogLeadImageLoading) {
   return renderToStaticMarkup(
     React.createElement(
       LanguageProvider,
       null,
-      React.createElement(BlogPostBody, { markdown, prioritizeLeadImage }),
+      React.createElement(BlogPostBody, { markdown, leadImageLoading }),
     ),
   )
 }
@@ -1267,7 +1268,15 @@ test("BlogPostBody keeps inline and linked images phrasing-safe while unwrapping
   assert.doesNotMatch(defaultImgs[1], /\bfetchpriority=/i)
   assert.match(defaultImgs[1], /\bloading="lazy"/i)
 
-  const prioritizedMixedHtml = renderBody(mixedMarkdown, true)
+  const eagerMixedHtml = renderBody(mixedMarkdown, "eager")
+  const eagerImgs = Array.from(eagerMixedHtml.matchAll(/<img\b([^>]*)>/g), (match) => match[1])
+  assert.equal(eagerImgs.length, 2)
+  assert.doesNotMatch(eagerImgs[0], /\bfetchpriority=/i)
+  assert.doesNotMatch(eagerImgs[0], /\bloading="lazy"/i)
+  assert.doesNotMatch(eagerImgs[1], /\bfetchpriority=/i)
+  assert.match(eagerImgs[1], /\bloading="lazy"/i)
+
+  const prioritizedMixedHtml = renderBody(mixedMarkdown, "priority")
   const prioritizedImgs = Array.from(prioritizedMixedHtml.matchAll(/<img\b([^>]*)>/g), (match) => match[1])
   assert.equal(prioritizedImgs.length, 2)
   assert.match(prioritizedImgs[0], /\bfetchpriority="high"/i)
@@ -1275,7 +1284,7 @@ test("BlogPostBody keeps inline and linked images phrasing-safe while unwrapping
   assert.doesNotMatch(prioritizedImgs[1], /\bfetchpriority=/i)
   assert.match(prioritizedImgs[1], /\bloading="lazy"/i)
 
-  const prioritizedInlineHtml = renderBody("Before ![inline hero](/blog/blog1.webp) after\n\n![second](/blog/blog1.webp)", true)
+  const prioritizedInlineHtml = renderBody("Before ![inline hero](/blog/blog1.webp) after\n\n![second](/blog/blog1.webp)", "priority")
   const prioritizedInlineImgs = Array.from(prioritizedInlineHtml.matchAll(/<img\b([^>]*)>/g), (match) => match[1])
   assert.equal(prioritizedInlineImgs.length, 2)
   assert.match(prioritizedInlineImgs[0], /\bfetchpriority="high"/i)
@@ -1284,8 +1293,9 @@ test("BlogPostBody keeps inline and linked images phrasing-safe while unwrapping
   assert.match(prioritizedInlineImgs[1], /\bloading="lazy"/i)
 })
 
-test("BlogPostRoute gates lead image priority on post.prioritizeLeadImage metadata", () => {
+test("BlogPostRoute applies post.leadImageLoading metadata (default lazy, eager, and priority)", () => {
   const defaultSlug = "__test-default-lazy-post__"
+  const eagerSlug = "__test-eager-lead-post__"
   const heroSlug = "__test-hero-priority-post__"
   const markdown = [
     "# Hero Post",
@@ -1307,6 +1317,17 @@ test("BlogPostRoute gates lead image priority on post.prioritizeLeadImage metada
       markdown,
     },
     {
+      id: eagerSlug,
+      slug: eagerSlug,
+      title: { en: "Eager Lead Post", zh: "首图立即加载文章" },
+      date: "2026-04-19",
+      tags: ["experience"],
+      excerpt: { en: "Eager lead excerpt", zh: "首图立即加载摘要" },
+      contentLanguage: "en",
+      leadImageLoading: "eager",
+      markdown,
+    },
+    {
       id: heroSlug,
       slug: heroSlug,
       title: { en: "Hero Priority Post", zh: "首图高优文章" },
@@ -1314,7 +1335,7 @@ test("BlogPostRoute gates lead image priority on post.prioritizeLeadImage metada
       tags: ["experience"],
       excerpt: { en: "Hero priority excerpt", zh: "首图高优摘要" },
       contentLanguage: "en",
-      prioritizeLeadImage: true,
+      leadImageLoading: "priority",
       markdown,
     },
   )
@@ -1334,6 +1355,20 @@ test("BlogPostRoute gates lead image priority on post.prioritizeLeadImage metada
     assert.doesNotMatch(defaultImgs[1], /\bfetchpriority=/i)
     assert.match(defaultImgs[1], /\bloading="lazy"/i)
 
+    const eagerHtml = renderToStaticMarkup(
+      React.createElement(
+        LanguageProvider,
+        null,
+        React.createElement(BlogPostRoute, { params: { slug: eagerSlug } }),
+      ),
+    )
+    const eagerImgs = Array.from(eagerHtml.matchAll(/<img\b([^>]*)>/g), (match) => match[1])
+    assert.equal(eagerImgs.length, 2)
+    assert.doesNotMatch(eagerImgs[0], /\bfetchpriority=/i)
+    assert.doesNotMatch(eagerImgs[0], /\bloading="lazy"/i)
+    assert.doesNotMatch(eagerImgs[1], /\bfetchpriority=/i)
+    assert.match(eagerImgs[1], /\bloading="lazy"/i)
+
     const heroHtml = renderToStaticMarkup(
       React.createElement(
         LanguageProvider,
@@ -1348,7 +1383,7 @@ test("BlogPostRoute gates lead image priority on post.prioritizeLeadImage metada
     assert.doesNotMatch(heroImgs[1], /\bfetchpriority=/i)
     assert.match(heroImgs[1], /\bloading="lazy"/i)
   } finally {
-    for (const slug of [heroSlug, defaultSlug]) {
+    for (const slug of [heroSlug, eagerSlug, defaultSlug]) {
       const index = BLOG_POSTS.findIndex((entry) => entry.slug === slug)
       if (index !== -1) BLOG_POSTS.splice(index, 1)
     }

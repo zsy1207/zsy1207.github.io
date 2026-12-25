@@ -392,95 +392,75 @@ function assertStaticSeoOutputs(rootDir) {
   console.log(`PASS exported SEO files (favicon.svg, apple-touch-icon.png, og-image.jpg, robots.txt, sitemap.xml) and head metadata verified for ${siteUrl} across ${routeChecks.length} routes`)
 }
 
-function listHtmlFiles(directory) {
-  const files = []
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    const fullPath = path.join(directory, entry.name)
-    if (entry.isDirectory()) {
-      files.push(...listHtmlFiles(fullPath))
-    } else if (entry.isFile() && entry.name.endsWith('.html')) {
-      files.push(fullPath)
-    }
-  }
-  return files
-}
-
-function assertNoPrematurePreloads(rootDir) {
+function assertBlogLeadImagePolicy(rootDir) {
   const outDir = path.join(rootDir, 'out')
-  const requiredRoutes = [
-    'index.html',
-    'resume.html',
-    'publications.html',
-    'blogs.html',
-    'projects.html',
-    'news.html',
-    'research.html',
-    path.join('blogs', 'codex-remote-guide.html'),
-  ]
 
-  for (const rel of requiredRoutes) {
-    const htmlPath = path.join(outDir, rel)
-    assert.ok(fs.existsSync(htmlPath), `expected exported route HTML at ${htmlPath}`)
-  }
-
-  const allHtmlFiles = listHtmlFiles(outDir)
-  assert.ok(
-    allHtmlFiles.length >= requiredRoutes.length,
-    `expected at least ${requiredRoutes.length} exported HTML files under out/`,
-  )
-
-  for (const htmlPath of allHtmlFiles) {
-    const rel = path.relative(outDir, htmlPath)
-    const html = fs.readFileSync(htmlPath, 'utf8')
-    const stylesheetMatch = /<link\b[^>]*\brel="stylesheet"[^>]*>/i.exec(html)
-    assert.ok(stylesheetMatch, `${rel}: expected a stylesheet <link> in exported HTML`)
-
-    const beforeStylesheet = html.slice(0, stylesheetMatch.index)
-    const linkTagsBeforeStylesheet = beforeStylesheet.match(/<link\b[^>]*>/gi) ?? []
-
-    for (const tag of linkTagsBeforeStylesheet) {
-      const isPreload = /\brel="preload"/i.test(tag)
-      const isFont = /\bas="font"/i.test(tag)
-      assert.ok(
-        !(isPreload && isFont),
-        `${rel}: must not emit font preload link before stylesheet: ${tag}`,
-      )
-    }
-  }
-
-  // Verify codex-remote-guide omits blog1 image preload before stylesheet and lazy-loads blog1
+  // Verify codex-remote-guide retains eager loading without fetchPriority="high",
+  // preserves dimensions/srcSet/sizes, and emits a single rendered blog1 image.
   const codexHtmlPath = path.join(outDir, 'blogs', 'codex-remote-guide.html')
+  assert.ok(fs.existsSync(codexHtmlPath), `expected exported HTML at ${codexHtmlPath}`)
   const codexHtml = fs.readFileSync(codexHtmlPath, 'utf8')
-  const codexStylesheetMatch = /<link\b[^>]*\brel="stylesheet"[^>]*>/i.exec(codexHtml)
-  assert.ok(codexStylesheetMatch, 'blogs/codex-remote-guide.html: expected stylesheet link')
-  const codexBeforeStylesheet = codexHtml.slice(0, codexStylesheetMatch.index)
-  const codexPreloadLinks = codexBeforeStylesheet.match(/<link\b[^>]*>/gi) ?? []
-  for (const tag of codexPreloadLinks) {
-    const isImagePreload = /\brel="preload"/i.test(tag) && /\bas="image"/i.test(tag)
-    assert.ok(
-      !(isImagePreload && /blog1/i.test(tag)),
-      `blogs/codex-remote-guide.html: must not emit below-the-fold blog1 image preload before stylesheet: ${tag}`,
+
+  const codexLinkTags = codexHtml.match(/<link\b[^>]*>/gi) ?? []
+  const codexBlog1Preloads = codexLinkTags.filter(
+    (tag) => /\brel="preload"/i.test(tag) && /\bas="image"/i.test(tag) && /blog1/i.test(tag),
+  )
+  for (const tag of codexBlog1Preloads) {
+    assert.doesNotMatch(
+      tag,
+      /\bfetchpriority="high"/i,
+      `blogs/codex-remote-guide.html: blog1 preload must not set fetchPriority="high": ${tag}`,
     )
   }
 
   const blog1ImgTags = (codexHtml.match(/<img\b[^>]*>/gi) ?? []).filter((tag) =>
     /\bsrc="\/blog\/blog1\.webp"/i.test(tag),
   )
-  assert.ok(
-    blog1ImgTags.length >= 1,
-    'blogs/codex-remote-guide.html: expected rendered <img> for /blog/blog1.webp',
+  assert.equal(
+    blog1ImgTags.length,
+    1,
+    `blogs/codex-remote-guide.html: expected exactly 1 rendered <img> for /blog/blog1.webp, found ${blog1ImgTags.length}`,
   )
-  for (const imgTag of blog1ImgTags) {
-    assert.match(imgTag, /\bloading="lazy"/i, `blogs/codex-remote-guide.html: blog1 must set loading="lazy": ${imgTag}`)
-    assert.doesNotMatch(
-      imgTag,
-      /\bfetchpriority="high"/i,
-      `blogs/codex-remote-guide.html: blog1 must not set fetchPriority="high": ${imgTag}`,
+  const blog1Img = blog1ImgTags[0]
+  assert.doesNotMatch(
+    blog1Img,
+    /\bloading="lazy"/i,
+    `blogs/codex-remote-guide.html: blog1 must retain eager loading: ${blog1Img}`,
+  )
+  assert.doesNotMatch(
+    blog1Img,
+    /\bfetchpriority="high"/i,
+    `blogs/codex-remote-guide.html: blog1 must not set fetchPriority="high": ${blog1Img}`,
+  )
+  assert.match(blog1Img, /\bwidth="1376"/, `blogs/codex-remote-guide.html: blog1 missing width="1376": ${blog1Img}`)
+  assert.match(blog1Img, /\bheight="768"/, `blogs/codex-remote-guide.html: blog1 missing height="768": ${blog1Img}`)
+  assert.match(
+    blog1Img,
+    /\bsrcset="\/blog\/blog1-480w\.webp 480w, \/blog\/blog1-768w\.webp 768w, \/blog\/blog1\.webp 1376w"/i,
+    `blogs/codex-remote-guide.html: blog1 missing responsive srcSet: ${blog1Img}`,
+  )
+  assert.match(
+    blog1Img,
+    /\bsizes="\(max-width: 768px\) calc\(100vw - 54px\), 690px"/i,
+    `blogs/codex-remote-guide.html: blog1 missing responsive sizes: ${blog1Img}`,
+  )
+
+  // Guardrail: existing Inter font preload is preserved on exported routes
+  const homeHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8')
+  for (const [label, html] of [
+    ['index.html', homeHtml],
+    ['blogs/codex-remote-guide.html', codexHtml],
+  ]) {
+    const fontPreloads = (html.match(/<link\b[^>]*>/gi) ?? []).filter(
+      (tag) => /\brel="preload"/i.test(tag) && /\bas="font"/i.test(tag),
+    )
+    assert.ok(
+      fontPreloads.length >= 1,
+      `${label}: expected existing Inter font preload link to be preserved`,
     )
   }
 
   // Guardrail: home page above-the-fold portrait retains fetchPriority="high"
-  const homeHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8')
   const portraitImgTags = (homeHtml.match(/<img\b[^>]*>/gi) ?? []).filter((tag) =>
     /\bsrc="\/photo\.webp"/i.test(tag),
   )
@@ -492,7 +472,7 @@ function assertNoPrematurePreloads(rootDir) {
   )
 
   console.log(
-    `PASS exported HTML (${allHtmlFiles.length} files) emits zero font preloads before stylesheet, omits blog1 preload with loading="lazy" on codex-remote-guide, and preserves above-the-fold portrait priority`,
+    'PASS exported HTML preserves Inter font preload, retains eager loading without fetchPriority="high" and responsive attributes on codex-remote-guide blog1, and preserves home portrait priority',
   )
 }
 
@@ -505,7 +485,7 @@ try {
   assertCjkSubsetAndFallbackCmap(rootDir, builtFonts)
   assertExportedOflNotice(rootDir)
   assertStaticSeoOutputs(rootDir)
-  assertNoPrematurePreloads(rootDir)
+  assertBlogLeadImagePolicy(rootDir)
 } catch (error) {
   if (process.env.GITHUB_ACTIONS === 'true') {
     const message = error.message

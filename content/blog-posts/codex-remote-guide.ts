@@ -225,5 +225,6 @@ export const codexRemoteHpcGuidePost: BlogPost = {
   },
   contentLanguage: "zh",
   socialImage: "/blog/blog1.png",
+  leadImageLoading: "eager",
   markdown: CODEX_REMOTE_HPC_GUIDE_MARKDOWN,
 }

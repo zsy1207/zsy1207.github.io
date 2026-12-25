@@ -13,6 +13,8 @@ interface BlogImageLightboxProps {
   sizes?: string
   width?: number
   height?: number
+  loading?: "eager" | "lazy"
+  fetchPriority?: "high"
   isLeadImage?: boolean
   alt: string
 }
@@ -23,9 +25,13 @@ export function BlogImageLightbox({
   sizes,
   width,
   height,
+  loading,
+  fetchPriority,
   isLeadImage = false,
   alt,
 }: BlogImageLightboxProps) {
+  const resolvedFetchPriority = fetchPriority ?? (isLeadImage ? "high" : undefined)
+  const resolvedLoading = loading ?? (isLeadImage ? "eager" : "lazy")
   const { language: uiLanguage } = useLanguage()
   const ready = useLanguageReady()
   const triggerLabelId = useId()
@@ -144,8 +150,8 @@ export function BlogImageLightbox({
             sizes={sizes}
             width={width}
             height={height}
-            fetchPriority={isLeadImage ? "high" : undefined}
-            loading={isLeadImage ? undefined : "lazy"}
+            fetchPriority={resolvedFetchPriority}
+            loading={resolvedLoading === "lazy" ? "lazy" : undefined}
             decoding="async"
             alt={alt}
             className="block h-auto w-full object-cover dark:brightness-[0.9] dark:contrast-[1.03]"

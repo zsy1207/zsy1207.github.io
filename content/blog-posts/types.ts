@@ -1,6 +1,8 @@
 import type { Language, LocalizedText } from "@/content/types"
 export type { Language, LocalizedText } from "@/content/types"
 
+export type BlogLeadImageLoading = "priority" | "eager" | "lazy"
+
 export interface BlogPost {
   id: string
   slug: string
@@ -10,6 +12,6 @@ export interface BlogPost {
   excerpt: LocalizedText
   contentLanguage: Language
   socialImage?: string
-  prioritizeLeadImage?: boolean
+  leadImageLoading?: BlogLeadImageLoading
   markdown: string
 }

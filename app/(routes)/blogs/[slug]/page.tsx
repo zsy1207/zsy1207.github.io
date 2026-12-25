@@ -50,7 +50,7 @@ export function generateMetadata({ params }: BlogPostRouteProps): Metadata {
 export default function BlogPostRoute({ params }: BlogPostRouteProps) {
   const post = getPost(params.slug)
   const { headings, content } = renderBlogPostBody(post.markdown, {
-    prioritizeLeadImage: post.prioritizeLeadImage,
+    leadImageLoading: post.leadImageLoading,
   })
   return (
     <BlogPostPage

@@ -5,6 +5,7 @@ import { BlogImageLightbox } from "@/components/blog-posts/blog-image-lightbox"
 import { CodeBlock } from "@/components/blog-posts/code-block"
 import { HeadingAnchorLink } from "@/components/blog-posts/heading-anchor-link"
 import { ScrollableTable } from "@/components/blog-posts/scrollable-table"
+import type { BlogLeadImageLoading } from "@/content/blog-posts/types"
 import { rehypeBlogHeadings, type BlogHeading } from "@/lib/blog-toc"
 import { getPublicImageDimensions, getPublicResponsiveSrcSet } from "@/lib/image-dimensions"
 import { renderHighlightedCode } from "@/lib/syntax-highlight"
@@ -39,7 +40,20 @@ function isExternalHttpUrl(href?: string): boolean {
 }
 
 export interface RenderBlogPostBodyOptions {
-  prioritizeLeadImage?: boolean
+  leadImageLoading?: BlogLeadImageLoading
+}
+
+function resolveImageLoadingPolicy(
+  isFirstImage: boolean,
+  leadImageLoading: BlogLeadImageLoading,
+): { loading: "eager" | "lazy"; fetchPriority?: "high" } {
+  if (!isFirstImage || leadImageLoading === "lazy") {
+    return { loading: "lazy" }
+  }
+  if (leadImageLoading === "priority") {
+    return { loading: "eager", fetchPriority: "high" }
+  }
+  return { loading: "eager" }
 }
 
 export function renderBlogPostBody(
@@ -49,7 +63,7 @@ export function renderBlogPostBody(
   headings: BlogHeading[]
   content: ReactNode
 } {
-  const prioritizeLeadImage = options?.prioritizeLeadImage === true
+  const leadImageLoading: BlogLeadImageLoading = options?.leadImageLoading ?? "lazy"
   let imageIndex = 0
   const headings: BlogHeading[] = []
   const content = ReactMarkdown({
@@ -155,7 +169,7 @@ export function renderBlogPostBody(
             const resolvedSrc = typeof props.src === "string" ? props.src : ""
             const alt = typeof props.alt === "string" ? props.alt : ""
             const isFirstImage = imageIndex++ === 0
-            const isLeadImage = prioritizeLeadImage && isFirstImage
+            const { loading, fetchPriority } = resolveImageLoadingPolicy(isFirstImage, leadImageLoading)
             const dimensions = getPublicImageDimensions(resolvedSrc)
             const srcSet = getPublicResponsiveSrcSet(resolvedSrc)
             return (
@@ -165,7 +179,8 @@ export function renderBlogPostBody(
                 sizes={srcSet ? BLOG_POST_IMAGE_SIZES : undefined}
                 width={dimensions?.width}
                 height={dimensions?.height}
-                isLeadImage={isLeadImage}
+                loading={loading}
+                fetchPriority={fetchPriority}
                 alt={alt}
               />
             )
@@ -178,7 +193,7 @@ export function renderBlogPostBody(
         },
         img: ({ src, alt }) => {
           const isFirstImage = imageIndex++ === 0
-          const isLeadImage = prioritizeLeadImage && isFirstImage
+          const { loading, fetchPriority } = resolveImageLoadingPolicy(isFirstImage, leadImageLoading)
           const resolvedSrc = typeof src === "string" ? src : ""
           const dimensions = getPublicImageDimensions(resolvedSrc)
           const srcSet = getPublicResponsiveSrcSet(resolvedSrc)
@@ -189,8 +204,8 @@ export function renderBlogPostBody(
               sizes={srcSet ? BLOG_POST_IMAGE_SIZES : undefined}
               width={dimensions?.width}
               height={dimensions?.height}
-              fetchPriority={isLeadImage ? "high" : undefined}
-              loading={isLeadImage ? undefined : "lazy"}
+              fetchPriority={fetchPriority}
+              loading={loading === "lazy" ? "lazy" : undefined}
               decoding="async"
               alt={alt ?? ""}
               className="inline-block h-auto max-w-full rounded-lg border border-rule-strong bg-card dark:brightness-[0.9] dark:contrast-[1.03]"
@@ -300,10 +315,10 @@ export function renderBlogPostBody(
 
 export function BlogPostBody({
   markdown,
-  prioritizeLeadImage = false,
+  leadImageLoading = "lazy",
 }: {
   markdown: string
-  prioritizeLeadImage?: boolean
+  leadImageLoading?: BlogLeadImageLoading
 }) {
-  return <>{renderBlogPostBody(markdown, { prioritizeLeadImage }).content}</>
+  return <>{renderBlogPostBody(markdown, { leadImageLoading }).content}</>
 }
