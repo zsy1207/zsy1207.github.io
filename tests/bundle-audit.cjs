@@ -392,6 +392,90 @@ function assertStaticSeoOutputs(rootDir) {
   console.log(`PASS exported SEO files (favicon.svg, apple-touch-icon.png, og-image.jpg, robots.txt, sitemap.xml) and head metadata verified for ${siteUrl} across ${routeChecks.length} routes`)
 }
 
+function assertBlogLeadImagePolicy(rootDir) {
+  const outDir = path.join(rootDir, 'out')
+
+  // Verify codex-remote-guide retains eager loading without fetchPriority="high",
+  // preserves dimensions/srcSet/sizes, and emits a single rendered blog1 image.
+  const codexHtmlPath = path.join(outDir, 'blogs', 'codex-remote-guide.html')
+  assert.ok(fs.existsSync(codexHtmlPath), `expected exported HTML at ${codexHtmlPath}`)
+  const codexHtml = fs.readFileSync(codexHtmlPath, 'utf8')
+
+  const codexLinkTags = codexHtml.match(/<link\b[^>]*>/gi) ?? []
+  const codexBlog1Preloads = codexLinkTags.filter(
+    (tag) => /\brel="preload"/i.test(tag) && /\bas="image"/i.test(tag) && /blog1/i.test(tag),
+  )
+  for (const tag of codexBlog1Preloads) {
+    assert.doesNotMatch(
+      tag,
+      /\bfetchpriority="high"/i,
+      `blogs/codex-remote-guide.html: blog1 preload must not set fetchPriority="high": ${tag}`,
+    )
+  }
+
+  const blog1ImgTags = (codexHtml.match(/<img\b[^>]*>/gi) ?? []).filter((tag) =>
+    /\bsrc="\/blog\/blog1\.webp"/i.test(tag),
+  )
+  assert.equal(
+    blog1ImgTags.length,
+    1,
+    `blogs/codex-remote-guide.html: expected exactly 1 rendered <img> for /blog/blog1.webp, found ${blog1ImgTags.length}`,
+  )
+  const blog1Img = blog1ImgTags[0]
+  assert.doesNotMatch(
+    blog1Img,
+    /\bloading="lazy"/i,
+    `blogs/codex-remote-guide.html: blog1 must retain eager loading: ${blog1Img}`,
+  )
+  assert.doesNotMatch(
+    blog1Img,
+    /\bfetchpriority="high"/i,
+    `blogs/codex-remote-guide.html: blog1 must not set fetchPriority="high": ${blog1Img}`,
+  )
+  assert.match(blog1Img, /\bwidth="1376"/, `blogs/codex-remote-guide.html: blog1 missing width="1376": ${blog1Img}`)
+  assert.match(blog1Img, /\bheight="768"/, `blogs/codex-remote-guide.html: blog1 missing height="768": ${blog1Img}`)
+  assert.match(
+    blog1Img,
+    /\bsrcset="\/blog\/blog1-480w\.webp 480w, \/blog\/blog1-768w\.webp 768w, \/blog\/blog1\.webp 1376w"/i,
+    `blogs/codex-remote-guide.html: blog1 missing responsive srcSet: ${blog1Img}`,
+  )
+  assert.match(
+    blog1Img,
+    /\bsizes="\(max-width: 768px\) calc\(100vw - 54px\), 690px"/i,
+    `blogs/codex-remote-guide.html: blog1 missing responsive sizes: ${blog1Img}`,
+  )
+
+  // Guardrail: existing Inter font preload is preserved on exported routes
+  const homeHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8')
+  for (const [label, html] of [
+    ['index.html', homeHtml],
+    ['blogs/codex-remote-guide.html', codexHtml],
+  ]) {
+    const fontPreloads = (html.match(/<link\b[^>]*>/gi) ?? []).filter(
+      (tag) => /\brel="preload"/i.test(tag) && /\bas="font"/i.test(tag),
+    )
+    assert.ok(
+      fontPreloads.length >= 1,
+      `${label}: expected existing Inter font preload link to be preserved`,
+    )
+  }
+
+  // Guardrail: home page above-the-fold portrait retains fetchPriority="high"
+  const portraitImgTags = (homeHtml.match(/<img\b[^>]*>/gi) ?? []).filter((tag) =>
+    /\bsrc="\/photo\.webp"/i.test(tag),
+  )
+  assert.equal(portraitImgTags.length, 1, 'index.html: expected above-the-fold portrait /photo.webp')
+  assert.match(
+    portraitImgTags[0],
+    /\bfetchpriority="high"/i,
+    `index.html: above-the-fold portrait must retain fetchPriority="high": ${portraitImgTags[0]}`,
+  )
+
+  console.log(
+    'PASS exported HTML preserves Inter font preload, retains eager loading without fetchPriority="high" and responsive attributes on codex-remote-guide blog1, and preserves home portrait priority',
+  )
+}
+
 try {
   const { rootDir, jsFiles } = loadClientChunkFiles()
   assertClientChunksExcludeArticleMarkdown(rootDir, jsFiles)
@@ -401,6 +485,7 @@ try {
   assertCjkSubsetAndFallbackCmap(rootDir, builtFonts)
   assertExportedOflNotice(rootDir)
   assertStaticSeoOutputs(rootDir)
+  assertBlogLeadImagePolicy(rootDir)
 } catch (error) {
   if (process.env.GITHUB_ACTIONS === 'true') {
     const message = error.message

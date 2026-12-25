@@ -7,6 +7,7 @@ import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { BLOG_POST_IMAGE_SIZES, BlogPostBody } from "../components/blog-posts/blog-post-body"
 import { BLOG_POSTS } from "../content/blog-posts"
+import type { BlogLeadImageLoading } from "../content/blog-posts/types"
 import { LanguageProvider } from "../context/language-context"
 import {
   SUPPORTED_DIMENSION_EXTENSIONS,
@@ -314,6 +315,7 @@ function assertMarkdownImagesValid(
   html: string,
   label: string,
   publicDir: string = PUBLIC_DIR,
+  leadImageLoading: BlogLeadImageLoading = "lazy",
 ): void {
   const imgTags = html.match(/<img\b[^>]*>/g) ?? []
 
@@ -323,12 +325,15 @@ function assertMarkdownImagesValid(
     assert.ok(srcMatch, `expected src attribute on ${tag}`)
     const src = decodeHtmlEntities(srcMatch[1])
 
-    if (index === 0) {
-      assert.match(tag, /\bfetchpriority="high"/i, `expected lead image to set fetchPriority="high" on ${tag}`)
-      assert.doesNotMatch(tag, /\bloading="lazy"/i, `lead image must not be lazy-loaded on ${tag}`)
+    if (index === 0 && leadImageLoading === "priority") {
+      assert.match(tag, /\bfetchpriority="high"/i, `expected priority lead image to set fetchPriority="high" on ${tag}`)
+      assert.doesNotMatch(tag, /\bloading="lazy"/i, `priority lead image must not be lazy-loaded on ${tag}`)
+    } else if (index === 0 && leadImageLoading === "eager") {
+      assert.doesNotMatch(tag, /\bloading="lazy"/i, `eager lead image must not be lazy-loaded on ${tag}`)
+      assert.doesNotMatch(tag, /\bfetchpriority="high"/i, `eager lead image must not set fetchPriority="high" on ${tag}`)
     } else {
-      assert.match(tag, /\bloading="lazy"/i, `expected subsequent image to set loading="lazy" on ${tag}`)
-      assert.doesNotMatch(tag, /\bfetchpriority="high"/i, `subsequent image must not set fetchPriority="high" on ${tag}`)
+      assert.match(tag, /\bloading="lazy"/i, `expected image to set loading="lazy" on ${tag}`)
+      assert.doesNotMatch(tag, /\bfetchpriority="high"/i, `image must not set fetchPriority="high" on ${tag}`)
     }
 
     if (src.startsWith("/") && !src.startsWith("//")) {
@@ -375,36 +380,66 @@ function assertMarkdownImagesValid(
 }
 
 test("BlogPostBody emits intrinsic width and height for supported local Markdown images and validates other local formats", () => {
-  const renderMarkdown = (markdown: string) =>
+  const renderMarkdown = (markdown: string, leadImageLoading?: BlogLeadImageLoading) =>
     renderToStaticMarkup(
-      React.createElement(LanguageProvider, null, React.createElement(BlogPostBody, { markdown })),
+      React.createElement(
+        LanguageProvider,
+        null,
+        React.createElement(BlogPostBody, { markdown, leadImageLoading }),
+      ),
     )
 
   for (const post of BLOG_POSTS) {
-    const html = renderMarkdown(post.markdown)
-    assertMarkdownImagesValid(html, post.slug)
+    const html = renderMarkdown(post.markdown, post.leadImageLoading)
+    assertMarkdownImagesValid(html, post.slug, PUBLIC_DIR, post.leadImageLoading ?? "lazy")
     if (post.slug === "codex-remote-guide") {
+      assert.equal(post.leadImageLoading, "eager")
       assert.match(
         html,
         /\bsrcSet="\/blog\/blog1-480w\.webp 480w, \/blog\/blog1-768w\.webp 768w, \/blog\/blog1\.webp 1376w"/i,
       )
       assert.match(html, /\bsizes="\(max-width: 768px\) calc\(100vw - 54px\), 690px"/i)
-      assert.match(html, /\bfetchPriority="high"/i)
+      assert.doesNotMatch(html, /\bloading="lazy"/i)
+      assert.doesNotMatch(html, /\bfetchPriority="high"/i)
     }
   }
 
-  // Multi-image Markdown prioritizes only the lead image and lazy-loads subsequent images
-  const multiImgHtml = renderMarkdown("![Lead](/blog/blog1.webp)\n\n![Second](/photo.webp)")
-  assertMarkdownImagesValid(multiImgHtml, "multi-image")
-  const multiImgTags = multiImgHtml.match(/<img\b[^>]*>/g) ?? []
-  assert.equal(multiImgTags.length, 2)
-  assert.match(multiImgTags[0], /\bfetchpriority="high"/i)
-  assert.doesNotMatch(multiImgTags[0], /\bloading="lazy"/i)
-  assert.match(multiImgTags[0], /\bsrcset=/i)
-  assert.match(multiImgTags[1], /\bloading="lazy"/i)
-  assert.doesNotMatch(multiImgTags[1], /\bfetchpriority="high"/i)
-  assert.doesNotMatch(multiImgTags[1], /\bsrcset=/i)
-  assert.doesNotMatch(multiImgTags[1], /\bsizes=/i)
+  // Multi-image Markdown lazy-loads all images by default
+  const defaultMultiImgHtml = renderMarkdown("![Lead](/blog/blog1.webp)\n\n![Second](/photo.webp)")
+  assertMarkdownImagesValid(defaultMultiImgHtml, "multi-image-default", PUBLIC_DIR, "lazy")
+  const defaultMultiImgTags = defaultMultiImgHtml.match(/<img\b[^>]*>/g) ?? []
+  assert.equal(defaultMultiImgTags.length, 2)
+  assert.match(defaultMultiImgTags[0], /\bloading="lazy"/i)
+  assert.doesNotMatch(defaultMultiImgTags[0], /\bfetchpriority="high"/i)
+  assert.match(defaultMultiImgTags[0], /\bsrcset=/i)
+  assert.match(defaultMultiImgTags[1], /\bloading="lazy"/i)
+  assert.doesNotMatch(defaultMultiImgTags[1], /\bfetchpriority="high"/i)
+  assert.doesNotMatch(defaultMultiImgTags[1], /\bsrcset=/i)
+  assert.doesNotMatch(defaultMultiImgTags[1], /\bsizes=/i)
+
+  // leadImageLoading="eager" keeps the first image eager without fetchPriority="high" and subsequent images lazy
+  const eagerMultiImgHtml = renderMarkdown("![Lead](/blog/blog1.webp)\n\n![Second](/photo.webp)", "eager")
+  assertMarkdownImagesValid(eagerMultiImgHtml, "multi-image-eager", PUBLIC_DIR, "eager")
+  const eagerMultiImgTags = eagerMultiImgHtml.match(/<img\b[^>]*>/g) ?? []
+  assert.equal(eagerMultiImgTags.length, 2)
+  assert.doesNotMatch(eagerMultiImgTags[0], /\bloading="lazy"/i)
+  assert.doesNotMatch(eagerMultiImgTags[0], /\bfetchpriority="high"/i)
+  assert.match(eagerMultiImgTags[0], /\bsrcset=/i)
+  assert.match(eagerMultiImgTags[1], /\bloading="lazy"/i)
+  assert.doesNotMatch(eagerMultiImgTags[1], /\bfetchpriority="high"/i)
+
+  // leadImageLoading="priority" prioritizes only the first image and keeps subsequent images lazy
+  const prioritizedMultiImgHtml = renderMarkdown("![Lead](/blog/blog1.webp)\n\n![Second](/photo.webp)", "priority")
+  assertMarkdownImagesValid(prioritizedMultiImgHtml, "multi-image-prioritized", PUBLIC_DIR, "priority")
+  const prioritizedMultiImgTags = prioritizedMultiImgHtml.match(/<img\b[^>]*>/g) ?? []
+  assert.equal(prioritizedMultiImgTags.length, 2)
+  assert.match(prioritizedMultiImgTags[0], /\bfetchpriority="high"/i)
+  assert.doesNotMatch(prioritizedMultiImgTags[0], /\bloading="lazy"/i)
+  assert.match(prioritizedMultiImgTags[0], /\bsrcset=/i)
+  assert.match(prioritizedMultiImgTags[1], /\bloading="lazy"/i)
+  assert.doesNotMatch(prioritizedMultiImgTags[1], /\bfetchpriority="high"/i)
+  assert.doesNotMatch(prioritizedMultiImgTags[1], /\bsrcset=/i)
+  assert.doesNotMatch(prioritizedMultiImgTags[1], /\bsizes=/i)
 
   // Existing SVG in public/ passes safe-path/existence without requiring raster dimension parsing
   const svgHtml = renderMarkdown("![Google Scholar](/google-scholar.svg)")
