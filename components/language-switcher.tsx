@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
+import { Bilingual } from "@/components/bilingual"
 import { useLanguage } from "@/context/language-context"
 import { useAnimation } from "@/context/animation-context"
 import { SWITCH_THUMB, SWITCH_TRACK } from "@/components/theme-toggle"
@@ -13,6 +14,7 @@ const LANGUAGE_BUTTON =
 export function LanguageSwitcher() {
   const { language, setLanguage, ready } = useLanguage()
   const { enabled } = useAnimation()
+  const groupLabelId = useId()
   const isEnglish = language === "en"
   const [motionReady, setMotionReady] = useState(false)
 
@@ -33,7 +35,9 @@ export function LanguageSwitcher() {
   return (
     <div
       role="group"
-      aria-label={isEnglish ? "Language" : "语言"}
+      data-language-switcher=""
+      aria-label={ready ? (isEnglish ? "Language" : "语言") : undefined}
+      aria-labelledby={ready ? undefined : groupLabelId}
       className="group relative inline-grid h-11 shrink-0 grid-cols-2 items-center text-[0.8125rem] font-medium leading-none tracking-normal"
     >
       <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2">
@@ -48,16 +52,25 @@ export function LanguageSwitcher() {
           />
         </span>
       </span>
+      {!ready && (
+        <span id={groupLabelId} className="sr-only">
+          <Bilingual en="Language" zh="语言" />
+        </span>
+      )}
       <button
         type="button"
         lang="en"
-        aria-pressed={isEnglish}
+        aria-pressed={ready ? isEnglish : undefined}
+        aria-disabled={!ready || undefined}
         onClick={() => setLanguage("en")}
         className={cn(
           LANGUAGE_BUTTON,
-          isEnglish
-            ? "text-foreground forced-colors:text-[ButtonText]"
-            : "text-muted-foreground hover:text-foreground forced-colors:text-[ButtonText]",
+          "lang-switch-en",
+          ready
+            ? isEnglish
+              ? "text-foreground forced-colors:text-[ButtonText]"
+              : "text-muted-foreground hover:text-foreground forced-colors:text-[ButtonText]"
+            : "hover:text-foreground forced-colors:text-[ButtonText]",
         )}
       >
         EN
@@ -65,13 +78,17 @@ export function LanguageSwitcher() {
       <button
         type="button"
         lang="zh-CN"
-        aria-pressed={!isEnglish}
+        aria-pressed={ready ? !isEnglish : undefined}
+        aria-disabled={!ready || undefined}
         onClick={() => setLanguage("zh")}
         className={cn(
           LANGUAGE_BUTTON,
-          !isEnglish
-            ? "text-foreground forced-colors:text-[ButtonText]"
-            : "text-muted-foreground hover:text-foreground forced-colors:text-[ButtonText]",
+          "lang-switch-zh",
+          ready
+            ? !isEnglish
+              ? "text-foreground forced-colors:text-[ButtonText]"
+              : "text-muted-foreground hover:text-foreground forced-colors:text-[ButtonText]"
+            : "hover:text-foreground forced-colors:text-[ButtonText]",
         )}
       >
         中文

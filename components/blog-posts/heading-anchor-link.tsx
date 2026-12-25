@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { Check, Link2 } from "lucide-react"
+import { Bilingual } from "@/components/bilingual"
 import { useLanguage } from "@/context/language-context"
 import { toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
@@ -13,7 +14,7 @@ interface HeadingAnchorLinkProps {
 }
 
 export function HeadingAnchorLink({ id, headingText, className }: HeadingAnchorLinkProps) {
-  const { language: uiLanguage } = useLanguage()
+  const { language: uiLanguage, ready } = useLanguage()
   const [copied, setCopied] = useState(false)
   const timeoutRef = useRef<number | null>(null)
 
@@ -55,8 +56,8 @@ export function HeadingAnchorLink({ id, headingText, className }: HeadingAnchorL
   return (
     <a
       href={`#${id}`}
-      lang={toBcp47LanguageTag(uiLanguage)}
-      aria-label={label}
+      lang={ready ? toBcp47LanguageTag(uiLanguage) : undefined}
+      aria-label={ready ? label : undefined}
       onClick={handleClick}
       className={cn(
         "focus-ring inline-flex items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:text-accent-ink",
@@ -68,6 +69,14 @@ export function HeadingAnchorLink({ id, headingText, className }: HeadingAnchorL
         <Check className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
       ) : (
         <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+      )}
+      {!ready && (
+        <span className="sr-only">
+          <Bilingual
+            en={`Copy link to section: ${headingText}`}
+            zh={`复制章节链接：${headingText}`}
+          />
+        </span>
       )}
     </a>
   )

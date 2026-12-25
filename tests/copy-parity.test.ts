@@ -67,7 +67,8 @@ test("BlogPostPage scopes SSR language notice to the mismatching language via CS
     ),
   )
 
-  assert.match(html, /<aside\b[^>]*role="note"[^>]*class="[^"]*\blang-zh\b[^"]*"/)
+  assert.match(html, /<aside\b[^>]*role="note"[^>]*lang="zh-CN"[^>]*class="[^"]*\blang-zh\b[^"]*"/)
+  assert.match(html, /<div\b[^>]*\blang="en"[^>]*><p>English body<\/p><\/div>/)
   assert.doesNotMatch(html, /<aside\b[^>]*class="[^"]*\blang-en\b[^"]*"/)
   assert.doesNotMatch(html, /Switch site to Chinese/)
 })

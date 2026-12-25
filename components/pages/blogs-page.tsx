@@ -131,7 +131,10 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
                       </span>
                     ))}
                     {showMismatchBadge && (
-                      <span className={cn(badgeVisibilityClass, "ml-1 inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-normal leading-none text-muted-foreground")}>
+                      <span
+                        lang={ready ? undefined : toBcp47LanguageTag(mismatchLanguage)}
+                        className={cn(badgeVisibilityClass, "ml-1 inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-normal leading-none text-muted-foreground")}
+                      >
                         {languageBadge}
                       </span>
                     )}

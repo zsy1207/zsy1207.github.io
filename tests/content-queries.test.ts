@@ -111,7 +111,7 @@ test("BlogsPage hides filter chips and shows post count summary for single-post 
     ),
   )
   assert.doesNotMatch(singleHtml, /\baria-pressed=/)
-  assert.match(singleHtml, /<span class="lang-en">1 post<\/span><span class="lang-zh">1 篇文章<\/span><\/p>/)
+  assert.match(singleHtml, /<span class="lang-en" lang="en">1 post<\/span><span class="lang-zh" lang="zh-CN">1 篇文章<\/span><\/p>/)
 
   const multiHtml = renderToStaticMarkup(
     React.createElement(
@@ -121,7 +121,7 @@ test("BlogsPage hides filter chips and shows post count summary for single-post 
     ),
   )
   assert.match(multiHtml, /role="group"[^>]*aria-label="Filter posts by tag"/)
-  assert.match(multiHtml, /<span><span class="lang-en">All<\/span><span class="lang-zh">全部<\/span><\/span><span[^>]*>3<\/span>/)
-  assert.match(multiHtml, /<span><span class="lang-en">Experience<\/span><span class="lang-zh">经验<\/span><\/span><span[^>]*>2<\/span>/)
-  assert.match(multiHtml, /<span><span class="lang-en">Expression<\/span><span class="lang-zh">表达<\/span><\/span><span[^>]*>2<\/span>/)
+  assert.match(multiHtml, /<span><span class="lang-en" lang="en">All<\/span><span class="lang-zh" lang="zh-CN">全部<\/span><\/span><span[^>]*>3<\/span>/)
+  assert.match(multiHtml, /<span><span class="lang-en" lang="en">Experience<\/span><span class="lang-zh" lang="zh-CN">经验<\/span><\/span><span[^>]*>2<\/span>/)
+  assert.match(multiHtml, /<span><span class="lang-en" lang="en">Expression<\/span><span class="lang-zh" lang="zh-CN">表达<\/span><\/span><span[^>]*>2<\/span>/)
 })

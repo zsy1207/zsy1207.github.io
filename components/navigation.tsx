@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Menu, X } from "lucide-react"
@@ -18,8 +18,10 @@ function isNavItemActive(pathname: string, href: string) {
 
 export function Navigation() {
   const pathname = usePathname()
-  const { language } = useLanguage()
+  const { language, ready } = useLanguage()
   const { enabled } = useAnimation()
+  const mainNavLabelId = useId()
+  const mobileNavLabelId = useId()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -117,7 +119,16 @@ export function Navigation() {
               <Bilingual en=" — Home" zh=" — 首页" />
             </span>
           </Link>
-          <nav aria-label={language === "en" ? "Main navigation" : "主导航"} className="hidden min-w-0 flex-wrap items-center justify-center gap-x-6 gap-y-0 text-sm lg:flex">
+          <nav
+            aria-label={ready ? (language === "en" ? "Main navigation" : "主导航") : undefined}
+            aria-labelledby={ready ? undefined : mainNavLabelId}
+            className="hidden min-w-0 flex-wrap items-center justify-center gap-x-6 gap-y-0 text-sm lg:flex"
+          >
+            {!ready && (
+              <span id={mainNavLabelId} className="sr-only">
+                <Bilingual en="Main navigation" zh="主导航" />
+              </span>
+            )}
             {NAV_ITEMS.map((item) => (
               <Link
                 key={item.href}
@@ -141,15 +152,23 @@ export function Navigation() {
               type="button"
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-navigation"
+              aria-disabled={!ready || undefined}
               onClick={() => setMobileMenuOpen((previous) => !previous)}
               className="focus-ring -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-body-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground active:bg-accent lg:hidden"
               aria-label={
-                language === "en"
-                  ? mobileMenuOpen ? "Close menu" : "Open menu"
-                  : mobileMenuOpen ? "关闭菜单" : "打开菜单"
+                ready
+                  ? language === "en"
+                    ? mobileMenuOpen ? "Close menu" : "Open menu"
+                    : mobileMenuOpen ? "关闭菜单" : "打开菜单"
+                  : undefined
               }
             >
               {mobileMenuOpen ? <X className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" /> : <Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}
+              {!ready && (
+                <span className="sr-only">
+                  <Bilingual en="Open menu" zh="打开菜单" />
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -162,7 +181,16 @@ export function Navigation() {
         >
           <div className="min-h-0 overflow-hidden">
             <div className="border-t border-rule bg-background/[0.98] backdrop-blur-md">
-              <nav aria-label={language === "en" ? "Mobile navigation" : "移动导航"} className="site-container flex flex-col gap-1 py-3">
+              <nav
+                aria-label={ready ? (language === "en" ? "Mobile navigation" : "移动导航") : undefined}
+                aria-labelledby={ready ? undefined : mobileNavLabelId}
+                className="site-container flex flex-col gap-1 py-3"
+              >
+                {!ready && (
+                  <span id={mobileNavLabelId} className="sr-only">
+                    <Bilingual en="Mobile navigation" zh="移动导航" />
+                  </span>
+                )}
                 {NAV_ITEMS.map((item) => (
                   <Link
                     key={item.href}

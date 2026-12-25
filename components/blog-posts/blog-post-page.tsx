@@ -9,7 +9,7 @@ import { ContentLanguageBoundary } from "@/components/content-language-boundary"
 import { useLanguage, type Language } from "@/context/language-context"
 import type { BlogHeading } from "@/lib/blog-toc"
 import { formatDate } from "@/lib/format-date"
-import { getContentLangAttribute } from "@/lib/language"
+import { getContentLangAttribute, toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
 
 interface BlogPostPageProps {
@@ -45,7 +45,7 @@ export function BlogPostPage({
 }: BlogPostPageProps) {
   const { language, setLanguage, ready } = useLanguage()
   const tocHeadingId = useId()
-  const contentLang = getContentLangAttribute(contentLanguage, language)
+  const contentLang = getContentLangAttribute(contentLanguage, language, ready)
   const mismatchLanguage: Language = contentLanguage === "zh" ? "en" : "zh"
   const showMismatchNotice = !ready || contentLanguage !== language
   const mismatchVisibilityClass = getPreHydrationLangClass(mismatchLanguage, ready)
@@ -72,6 +72,7 @@ export function BlogPostPage({
         {showMismatchNotice && (
           <aside
             role="note"
+            lang={ready ? undefined : toBcp47LanguageTag(mismatchLanguage)}
             className={cn(
               mismatchVisibilityClass,
               "mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-lg border border-rule-strong bg-secondary/60 px-4 py-3 text-sm text-body-foreground",
@@ -84,6 +85,7 @@ export function BlogPostPage({
             </p>
             <button
               type="button"
+              aria-disabled={!ready || undefined}
               onClick={() => setLanguage(contentLanguage)}
               className="focus-ring inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-control-border bg-card px-3 text-sm font-medium text-foreground shadow-control-subtle transition-[background-color,border-color,color] duration-150 ease-out hover:border-foreground/60 hover:bg-secondary/70 active:bg-secondary motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11"
             >

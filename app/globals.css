@@ -107,7 +107,7 @@
     --tracking-display: 0em;
     --leading-body: 1.84;
   }
-  :where([lang="en"], [lang="zh-CN"]) {
+  :where([lang="en"]:not(.lang-en), [lang="zh-CN"]:not(.lang-zh)) {
     letter-spacing: var(--tracking-body);
   }
   html:lang(zh-CN) .lang-en,
@@ -116,6 +116,14 @@
   }
   html:lang(zh-CN) .lang-switch-thumb {
     transform: translateX(100%);
+  }
+  html:lang(zh-CN) .lang-switch-en,
+  html:not(:lang(zh-CN)) .lang-switch-zh {
+    color: hsl(var(--muted-foreground));
+  }
+  html:lang(zh-CN) .lang-switch-zh,
+  html:not(:lang(zh-CN)) .lang-switch-en {
+    color: hsl(var(--foreground));
   }
   body {
     @apply bg-background text-foreground antialiased;
@@ -220,6 +228,7 @@
 
 @layer utilities {
   .prose-leading { line-height: var(--leading-body); }
+  .sr-only { font-family: sans-serif; }
 }
 
 .tok-comment { color: #5a687c; font-style: italic; }

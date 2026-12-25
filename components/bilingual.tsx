@@ -17,13 +17,29 @@ interface BilingualProps {
  */
 export function Bilingual({ en, zh }: BilingualProps) {
   const { language, ready } = useLanguage()
-  if (ready) {
-    return <>{language === "en" ? en : zh}</>
-  }
+  const showEn = !ready || language === "en"
+  const showZh = !ready || language === "zh"
+
   return (
     <>
-      <span className="lang-en">{en}</span>
-      <span className="lang-zh">{zh}</span>
+      {showEn && (
+        <span
+          key="en"
+          className={ready ? undefined : "lang-en"}
+          lang={ready ? undefined : "en"}
+        >
+          {en}
+        </span>
+      )}
+      {showZh && (
+        <span
+          key="zh"
+          className={ready ? undefined : "lang-zh"}
+          lang={ready ? undefined : "zh-CN"}
+        >
+          {zh}
+        </span>
+      )}
     </>
   )
 }

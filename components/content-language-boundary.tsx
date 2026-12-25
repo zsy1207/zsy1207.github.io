@@ -17,8 +17,8 @@ export function ContentLanguageBoundary({
   className,
   children,
 }: ContentLanguageBoundaryProps) {
-  const { language } = useLanguage()
-  const lang = getContentLangAttribute(contentLanguage, language)
+  const { language, ready } = useLanguage()
+  const lang = getContentLangAttribute(contentLanguage, language, ready)
   const Element = as
 
   return (

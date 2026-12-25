@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type MouseEvent } from "react"
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react"
 import { X, ZoomIn, ZoomOut } from "lucide-react"
 import { Bilingual } from "@/components/bilingual"
 import { useLanguage } from "@/context/language-context"
@@ -26,7 +26,8 @@ export function BlogImageLightbox({
   isLeadImage = false,
   alt,
 }: BlogImageLightboxProps) {
-  const { language: uiLanguage } = useLanguage()
+  const { language: uiLanguage, ready } = useLanguage()
+  const triggerLabelId = useId()
   const [isOpen, setIsOpen] = useState(false)
   const [isZoomed, setIsZoomed] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -94,12 +95,22 @@ export function BlogImageLightbox({
   return (
     <figure className="my-6 overflow-hidden rounded-xl border border-rule-strong bg-card shadow-media">
       <div className="relative bg-secondary">
+        {!ready && (
+          <span id={triggerLabelId} className="sr-only">
+            <Bilingual
+              en={alt ? `Zoom image: ${alt}` : "Zoom image"}
+              zh={alt ? `放大查看图片：${alt}` : "放大查看图片"}
+            />
+          </span>
+        )}
         <button
           ref={triggerRef}
           type="button"
-          lang={langTag}
+          lang={ready ? langTag : undefined}
+          aria-disabled={!ready || undefined}
           onClick={openLightbox}
-          aria-label={triggerAriaLabel}
+          aria-label={ready ? triggerAriaLabel : undefined}
+          aria-labelledby={ready ? undefined : triggerLabelId}
           className="focus-ring focus-ring-inset group relative block w-full"
           style={{ textAlign: "left" }}
         >
@@ -141,7 +152,7 @@ export function BlogImageLightbox({
         </button>
       </div>
       <figcaption
-        lang={langTag}
+        lang={ready ? langTag : undefined}
         className="border-t border-rule bg-secondary px-4 py-2 text-center text-xs text-muted-foreground"
       >
         <Bilingual en="Click image to zoom" zh="点击图片放大查看" />
@@ -150,7 +161,7 @@ export function BlogImageLightbox({
       <dialog
         ref={dialogRef}
         aria-label={dialogLabel}
-        lang={langTag}
+        lang={ready ? langTag : undefined}
         onCancel={(event) => {
           event.preventDefault()
           closeLightbox()

@@ -35,6 +35,19 @@ function normalizePathname(pathname: string): string {
   return pathname.replace(/\/+$/, "") || "/"
 }
 
+export const CHINESE_NOT_FOUND_TITLE = formatDocumentTitle(NOT_FOUND_TITLE.zh, "zh")
+
+export function getChineseDocumentTitleMap(): Record<string, string> {
+  const titles: Record<string, string> = { "/": SITE_NAME.zh }
+  for (const [route, localized] of STATIC_ROUTE_TITLES) {
+    titles[route] = formatDocumentTitle(localized.zh, "zh")
+  }
+  for (const [slug, localized] of BLOG_POST_TITLES) {
+    titles[`${BLOG_ROUTE_PREFIX}${slug}`] = formatDocumentTitle(localized.zh, "zh")
+  }
+  return titles
+}
+
 export function resolveDocumentTitle(
   pathname: string | null | undefined,
   language: Language

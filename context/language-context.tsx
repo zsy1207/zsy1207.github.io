@@ -20,8 +20,14 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   // screen readers announce the page title using that active language.
   useEffect(() => {
     if (!ready) return
-    document.documentElement.lang = toBcp47LanguageTag(language)
-    document.title = resolveDocumentTitle(pathname, language)
+    const nextLang = toBcp47LanguageTag(language)
+    if (document.documentElement.lang !== nextLang) {
+      document.documentElement.lang = nextLang
+    }
+    const nextTitle = resolveDocumentTitle(pathname, language)
+    if (document.title !== nextTitle) {
+      document.title = nextTitle
+    }
   }, [language, pathname, ready])
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
 }

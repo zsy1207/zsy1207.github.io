@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { AlertCircle, ArrowUpRight, Check, Copy } from "lucide-react"
 import { useLanguage, type Language } from "@/context/language-context"
 import { Bilingual } from "@/components/bilingual"
@@ -21,7 +21,7 @@ interface CopyFeedback {
 }
 
 export function PublicationsPage() {
-  const { language } = useLanguage()
+  const { language, ready } = useLanguage()
 
   return (
     <>
@@ -48,6 +48,7 @@ export function PublicationsPage() {
                   publication={pub}
                   number={offset + index + 1}
                   language={language}
+                  ready={ready}
                 />
               ))}
             </ol>
@@ -73,11 +74,16 @@ function PublicationItem({
   publication,
   number,
   language,
+  ready,
 }: {
   publication: Publication
   number: number
   language: Language
+  ready: boolean
 }) {
+  const doiLabelId = useId()
+  const citationLabelId = useId()
+  const bibtexLabelId = useId()
   const [feedback, setFeedback] = useState<CopyFeedback | null>(null)
   const [isAnnouncementReset, setIsAnnouncementReset] = useState(false)
   const timeoutRef = useRef<number | null>(null)
@@ -180,13 +186,29 @@ function PublicationItem({
           )}
           data-publication-actions=""
         >
+          {!ready && (
+            <>
+              {publication.doiUrl && (
+                <span id={doiLabelId} className="sr-only">
+                  <Bilingual en={`Open DOI for [${number}]`} zh={`打开 [${number}] 的 DOI`} />
+                </span>
+              )}
+              <span id={citationLabelId} className="sr-only">
+                <Bilingual en={`Copy citation for [${number}]`} zh={`复制 [${number}] 的引用`} />
+              </span>
+              <span id={bibtexLabelId} className="sr-only">
+                <Bilingual en={`Copy BibTeX for [${number}]`} zh={`复制 [${number}] 的 BibTeX`} />
+              </span>
+            </>
+          )}
           {publication.doiUrl && (
             <a
               href={publication.doiUrl}
               target="_blank"
               rel="noopener noreferrer"
-              lang={uiLangTag}
-              aria-label={language === "en" ? `Open DOI for [${number}]` : `打开 [${number}] 的 DOI`}
+              lang={ready ? uiLangTag : undefined}
+              aria-label={ready ? (language === "en" ? `Open DOI for [${number}]` : `打开 [${number}] 的 DOI`) : undefined}
+              aria-labelledby={ready ? undefined : doiLabelId}
               className="focus-ring inline-flex min-h-8 items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-accent-ink [@media(pointer:coarse)]:min-h-10 print:min-h-0 print:gap-0 print:font-normal print:no-underline"
             >
               <span className="print:hidden" data-publication-screen-doi="">DOI</span>
@@ -198,10 +220,12 @@ function PublicationItem({
           )}
           <button
             type="button"
-            lang={uiLangTag}
+            lang={ready ? uiLangTag : undefined}
+            aria-disabled={!ready || undefined}
             data-publication-copy="citation"
             data-copy-feedback={citationFeedback ?? undefined}
-            aria-label={language === "en" ? `Copy citation for [${number}]` : `复制 [${number}] 的引用`}
+            aria-label={ready ? (language === "en" ? `Copy citation for [${number}]` : `复制 [${number}] 的引用`) : undefined}
+            aria-labelledby={ready ? undefined : citationLabelId}
             onClick={() => handleCopy("citation", publication.plainCitation)}
             className={cn(
               "focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-sm text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-10 print:hidden",
@@ -229,10 +253,12 @@ function PublicationItem({
           </button>
           <button
             type="button"
-            lang={uiLangTag}
+            lang={ready ? uiLangTag : undefined}
+            aria-disabled={!ready || undefined}
             data-publication-copy="bibtex"
             data-copy-feedback={bibtexFeedback ?? undefined}
-            aria-label={language === "en" ? `Copy BibTeX for [${number}]` : `复制 [${number}] 的 BibTeX`}
+            aria-label={ready ? (language === "en" ? `Copy BibTeX for [${number}]` : `复制 [${number}] 的 BibTeX`) : undefined}
+            aria-labelledby={ready ? undefined : bibtexLabelId}
             onClick={() => handleCopy("bibtex", publication.bibtex)}
             className={cn(
               "focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-sm text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-10 print:hidden",

@@ -8,11 +8,15 @@ function runBootstrap({
   storedLanguage = null,
   systemDark = false,
   storageBlocked = false,
+  pathname = "/",
+  initialTitle = "Shiyang (Zephyr) Zhou",
 }: {
   storedTheme?: string | null
   storedLanguage?: string | null
   systemDark?: boolean
   storageBlocked?: boolean
+  pathname?: string
+  initialTitle?: string
 }) {
   const classUpdates: { name: string; enabled: boolean }[] = []
   const attributes = new Map<string, string>()
@@ -26,6 +30,7 @@ function runBootstrap({
     setAttribute(name: string, value: string) { attributes.set(name, value) },
     removeAttribute(name: string) { attributes.delete(name) },
   }
+  const doc = { documentElement, title: initialTitle }
 
   runInNewContext(THEME_INIT_SCRIPT, {
     localStorage: {
@@ -44,7 +49,8 @@ function runBootstrap({
       timers.push({ fn, delay })
       return timers.length
     },
-    document: { documentElement },
+    location: { pathname },
+    document: doc,
   })
 
   assert.equal(classUpdates.length, 1)
@@ -52,6 +58,7 @@ function runBootstrap({
   return {
     dark: classUpdates[0].enabled,
     get lang() { return documentElement.lang },
+    get title() { return doc.title },
     documentElement,
     attributes,
     timers,
@@ -97,9 +104,21 @@ test("saved zh language sets html[lang='zh-CN'] synchronously without data-lang-
 
 test("saved en, missing, or invalid language defaults to html[lang='en'] without masking paint", () => {
   for (const storedLanguage of ["en", null, "fr"]) {
-    const result = runBootstrap({ storedLanguage })
+    const result = runBootstrap({ storedLanguage, pathname: "/publications", initialTitle: "Publications · Shiyang (Zephyr) Zhou" })
     assert.equal(result.lang, "en")
+    assert.equal(result.title, "Publications · Shiyang (Zephyr) Zhou")
     assert.equal(result.attributes.has("data-lang-pending"), false)
     assert.equal(result.timers.length, 0)
   }
+})
+
+test("saved zh language synchronously localizes document.title for static, blog, and 404 routes", () => {
+  assert.equal(runBootstrap({ storedLanguage: "zh", pathname: "/" }).title, "周世扬")
+  assert.equal(runBootstrap({ storedLanguage: "zh", pathname: "/publications" }).title, "出版物 · 周世扬")
+  assert.equal(runBootstrap({ storedLanguage: "zh", pathname: "/publications/" }).title, "出版物 · 周世扬")
+  assert.equal(
+    runBootstrap({ storedLanguage: "zh", pathname: "/blogs/codex-remote-guide" }).title,
+    "Codex APP 远程连接HPC指南 · 周世扬",
+  )
+  assert.equal(runBootstrap({ storedLanguage: "zh", pathname: "/missing-page" }).title, "页面不存在 · 周世扬")
 })

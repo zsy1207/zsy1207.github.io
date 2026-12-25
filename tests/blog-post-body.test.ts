@@ -29,14 +29,16 @@ function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
-function assertHiddenLabel(html: string, id: string, expectedLang: string, expectedText: string) {
+function assertHiddenLabel(html: string, id: string, expectedEn: string, expectedZh: string) {
   const pattern = new RegExp(
-    `<span\\b([^>]*\\bid="${escapeRegExp(id)}"[^>]*)>${escapeRegExp(expectedText)}</span>`,
+    `<span\\b([^>]*\\bid="${escapeRegExp(id)}"[^>]*)><span class="lang-en" lang="en">${escapeRegExp(expectedEn)}</span><span class="lang-zh" lang="zh-CN">${escapeRegExp(expectedZh)}</span></span>`,
   )
   const match = html.match(pattern)
-  assert.ok(match, `expected hidden label span #${id} with text "${expectedText}": ${html}`)
-  assert.match(match[1], new RegExp(`\\blang="${escapeRegExp(expectedLang)}"`))
-  assert.match(match[1], /\bhidden(?:=""|\b)/)
+  assert.ok(match, `expected bilingual hidden label span #${id} with "${expectedEn}" / "${expectedZh}": ${html}`)
+  assert.doesNotMatch(match[1], /\blang=/)
+  assert.match(match[1], /\bclass="sr-only"/)
+  assert.doesNotMatch(match[1], /\bhidden\b/)
+  assert.doesNotMatch(match[1], /\baria-hidden=/)
 }
 
 function assertAccessibleTable(html: string) {
@@ -52,7 +54,7 @@ function assertAccessibleTable(html: string) {
 
   const labelledByMatch = wrapperAttrs.match(/\baria-labelledby="([^"]+)"/)
   assert.ok(labelledByMatch, `expected aria-labelledby on table wrapper: ${wrapperAttrs}`)
-  assertHiddenLabel(html, labelledByMatch[1], "en", "Scrollable table")
+  assertHiddenLabel(html, labelledByMatch[1], "Scrollable table", "可横向滚动的表格")
 
   const thMatches = Array.from(html.matchAll(/<th\b([^>]*)>/g))
   assert.equal(thMatches.length, 2, "expected two table header cells")
@@ -120,7 +122,7 @@ test("BlogPostRoute preserves article contentLanguage while marking table and co
 
     const preLabelledBy = preMatch[1].match(/\baria-labelledby="([^"]+)"/)
     assert.ok(preLabelledBy, `expected aria-labelledby on pre element: ${preMatch[1]}`)
-    assertHiddenLabel(html, preLabelledBy[1], "en", "bash code block")
+    assertHiddenLabel(html, preLabelledBy[1], "bash code block", "bash 代码块")
   } finally {
     const index = BLOG_POSTS.findIndex((post) => post.slug === slug)
     if (index !== -1) BLOG_POSTS.splice(index, 1)
@@ -154,7 +156,7 @@ test("BlogPostBody renders fenced code blocks as keyboard-focusable non-landmark
   assert.match(preMatches[0][1], /\bclass="[^"]*\bfocus-ring\b[^"]*"/)
   const firstLabelId = preMatches[0][1].match(/\baria-labelledby="([^"]+)"/)?.[1]
   assert.ok(firstLabelId, `expected aria-labelledby on first code block: ${preMatches[0][1]}`)
-  assertHiddenLabel(html, firstLabelId, "en", "bash code block")
+  assertHiddenLabel(html, firstLabelId, "bash code block", "bash 代码块")
 
   assert.match(preMatches[1][1], /\btabindex="0"/i)
   assert.match(preMatches[1][1], /\brole="group"/)
@@ -163,7 +165,7 @@ test("BlogPostBody renders fenced code blocks as keyboard-focusable non-landmark
   assert.match(preMatches[1][1], /\bclass="[^"]*\bfocus-ring\b[^"]*"/)
   const secondLabelId = preMatches[1][1].match(/\baria-labelledby="([^"]+)"/)?.[1]
   assert.ok(secondLabelId, `expected aria-labelledby on second code block: ${preMatches[1][1]}`)
-  assertHiddenLabel(html, secondLabelId, "en", "Code block")
+  assertHiddenLabel(html, secondLabelId, "Code block", "代码块")
 })
 
 test("getCodeBlockLabel localizes labels and avoids repeating 'code'", () => {
@@ -372,7 +374,7 @@ test("BlogPostBody assigns matching anchor IDs and scroll margins for Codex guid
   )
 
   // Compact TOC nav appears with localized heading and contentLanguage on the list
-  assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en">On this page<\/span><span class="lang-zh">目录<\/span><\/p>/)
+  assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en" lang="en">On this page<\/span><span class="lang-zh" lang="zh-CN">目录<\/span><\/p>/)
   assert.match(html, /<ol\b[^>]*lang="zh-CN"[^>]*>/)
 
   // Every extracted heading has a matching TOC link and an anchored heading element with scroll-mt-24
@@ -535,7 +537,7 @@ test("BlogPostRoute and extractBlogHeadings match TOC and rendered heading IDs f
       ),
     )
 
-    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en">On this page<\/span><span class="lang-zh">目录<\/span><\/p>/)
+    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en" lang="en">On this page<\/span><span class="lang-zh" lang="zh-CN">目录<\/span><\/p>/)
     for (const heading of expectedHeadings) {
       assert.match(
         html,
@@ -623,7 +625,7 @@ test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote ID
     assert.equal(new Set(ids).size, ids.length, `expected all rendered IDs to be unique, found: ${ids.join(", ")}`)
 
     // TOC links point to the deduplicated visible heading IDs
-    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en">On this page<\/span><span class="lang-zh">目录<\/span><\/p>/)
+    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en" lang="en">On this page<\/span><span class="lang-zh" lang="zh-CN">目录<\/span><\/p>/)
     for (const heading of expectedHeadings) {
       assert.match(
         html,
