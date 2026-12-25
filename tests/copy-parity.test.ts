@@ -53,7 +53,7 @@ test("BlogPostPage renders an inline language notice and parsed-heading TOC abov
   assert.match(html, /role="note"[\s\S]*?<nav\b[^>]*>[\s\S]*?<div\b[^>]*\blang="zh-CN"[^>]*>/)
 })
 
-test("BlogPostPage omits language notice when contentLanguage matches active language", () => {
+test("BlogPostPage scopes SSR language notice to the mismatching language via CSS classes", () => {
   const html = renderToStaticMarkup(
     React.createElement(
       LanguageProvider,
@@ -67,7 +67,8 @@ test("BlogPostPage omits language notice when contentLanguage matches active lan
     ),
   )
 
-  assert.doesNotMatch(html, /role="note"/)
+  assert.match(html, /<aside\b[^>]*role="note"[^>]*class="[^"]*\blang-zh\b[^"]*"/)
+  assert.doesNotMatch(html, /<aside\b[^>]*class="[^"]*\blang-en\b[^"]*"/)
   assert.doesNotMatch(html, /Switch site to Chinese/)
 })
 

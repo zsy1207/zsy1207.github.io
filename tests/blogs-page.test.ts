@@ -114,7 +114,7 @@ test("BlogsPage keeps EmptyList free of live-region attributes when there are no
   const statusMatches = Array.from(html.matchAll(/\brole="status"/g))
   assert.equal(statusMatches.length, 1, `expected only the persistent status live region: ${html}`)
 
-  const emptyListMatch = html.match(/<p\b([^>]*)>No posts found\.<\/p>/)
+  const emptyListMatch = html.match(/<p\b([^>]*)><span class="lang-en">No posts found\.<\/span><span class="lang-zh">未找到文章。<\/span><\/p>/)
   assert.ok(emptyListMatch, `expected EmptyList paragraph: ${html}`)
   assert.doesNotMatch(emptyListMatch[1], /\brole="status"/)
   assert.doesNotMatch(emptyListMatch[1], /\baria-live=/)

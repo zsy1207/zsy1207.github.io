@@ -21,7 +21,6 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!ready) return
     document.documentElement.lang = toBcp47LanguageTag(language)
-    document.documentElement.removeAttribute("data-lang-pending")
     document.title = resolveDocumentTitle(pathname, language)
   }, [language, pathname, ready])
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>

@@ -6,7 +6,9 @@ import { BLOG_TAGS as TAGS } from "@/content/blog-posts/tags"
 import { filterBlogPosts, getBlogTagSummary } from "@/lib/content-queries"
 import { formatDate } from "@/lib/format-date"
 import { toBcp47LanguageTag } from "@/lib/language"
+import { cn } from "@/lib/utils"
 import { useLanguage, type Language } from "@/context/language-context"
+import { Bilingual, getPreHydrationLangClass } from "@/components/bilingual"
 import { FilterChip } from "@/components/ui/filter-chip"
 import { EmptyList, ListEntry } from "@/components/list-entry"
 import { PageHeader } from "@/components/page-header"
@@ -31,7 +33,7 @@ function formatPostCount(count: number, language: Language) {
 }
 
 export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
-  const { language } = useLanguage()
+  const { language, ready } = useLanguage()
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [hasFiltered, setHasFiltered] = useState(false)
 
@@ -54,8 +56,8 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
   return (
     <>
       <PageHeader
-        title={language === "en" ? "Blogs" : "博客"}
-        description={language === "en" ? "Writing, notes, and practical guides." : "记录阅读、思考与实践经验。"}
+        title={<Bilingual en="Blogs" zh="博客" />}
+        description={<Bilingual en="Writing, notes, and practical guides." zh="记录阅读、思考与实践经验。" />}
       />
 
       {showFilters ? (
@@ -65,7 +67,7 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
           className="mb-0 flex flex-wrap items-center gap-x-4 gap-y-0 border-b border-rule pb-0 sm:gap-x-5 sm:gap-y-1"
         >
           <FilterChip selected={effectiveSelectedTag === null} onClick={() => handleSelectTag(null)}>
-            <span>{allLabel}</span>
+            <span><Bilingual en="All" zh="全部" /></span>
             <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{totalCount}</span>
           </FilterChip>
           {tags.map((tagId) => (
@@ -74,7 +76,7 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
               selected={effectiveSelectedTag === tagId}
               onClick={() => handleSelectTag(tagId)}
             >
-              <span>{TAGS[tagId]?.name[language] ?? tagId}</span>
+              <span><Bilingual en={TAGS[tagId]?.name.en ?? tagId} zh={TAGS[tagId]?.name.zh ?? tagId} /></span>
               <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">
                 {tagCounts[tagId]}
               </span>
@@ -84,7 +86,7 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
       ) : (
         <div className="border-b border-rule pb-3">
           <p className="text-sm tabular-nums text-muted-foreground">
-            {formatPostCount(totalCount, language)}
+            <Bilingual en={formatPostCount(totalCount, "en")} zh={formatPostCount(totalCount, "zh")} />
           </p>
         </div>
       )}
@@ -102,37 +104,34 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
       <div id="blogs-results">
         <ul>
           {filteredPosts.map((post) => {
-            const isLanguageMismatch = post.contentLanguage !== language
+            const mismatchLanguage: Language = post.contentLanguage === "zh" ? "en" : "zh"
+            const showMismatchBadge = !ready || post.contentLanguage !== language
+            const badgeVisibilityClass = getPreHydrationLangClass(mismatchLanguage, ready)
             const languageBadge =
               post.contentLanguage === "zh" ? "Chinese only" : "仅英文"
-            const actionLabel = isLanguageMismatch
-              ? post.contentLanguage === "zh"
-                ? "Read in Chinese"
-                : "阅读英文原文"
-              : language === "en"
-                ? "Read more"
-                : "阅读更多"
+            const enActionLabel = post.contentLanguage === "zh" ? "Read in Chinese" : "Read more"
+            const zhActionLabel = post.contentLanguage === "en" ? "阅读英文原文" : "阅读更多"
 
             return (
               <ListEntry
                 key={post.id}
                 href={`/blogs/${post.slug}`}
-                title={post.title[language]}
-                summary={post.excerpt[language]}
-                action={actionLabel}
+                title={<Bilingual en={post.title.en} zh={post.title.zh} />}
+                summary={<Bilingual en={post.excerpt.en} zh={post.excerpt.zh} />}
+                action={<Bilingual en={enActionLabel} zh={zhActionLabel} />}
                 meta={
                   <>
                     <time dateTime={post.date} className="tabular-nums">
-                      {formatDate(post.date, language)}
+                      <Bilingual en={formatDate(post.date, "en")} zh={formatDate(post.date, "zh")} />
                     </time>
                     {post.tags.map((tagId) => (
                       <span key={tagId} className="inline-flex items-center gap-2">
                         <span aria-hidden="true" className="text-muted-foreground/50">·</span>
-                        <span>{TAGS[tagId]?.name[language] ?? tagId}</span>
+                        <span><Bilingual en={TAGS[tagId]?.name.en ?? tagId} zh={TAGS[tagId]?.name.zh ?? tagId} /></span>
                       </span>
                     ))}
-                    {isLanguageMismatch && (
-                      <span className="ml-1 inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-normal leading-none text-muted-foreground">
+                    {showMismatchBadge && (
+                      <span className={cn(badgeVisibilityClass, "ml-1 inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-normal leading-none text-muted-foreground")}>
                         {languageBadge}
                       </span>
                     )}
@@ -144,7 +143,7 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
         </ul>
 
         {filteredPosts.length === 0 && (
-          <EmptyList>{language === "en" ? "No posts found." : "未找到文章。"}</EmptyList>
+          <EmptyList><Bilingual en="No posts found." zh="未找到文章。" /></EmptyList>
         )}
       </div>
     </>

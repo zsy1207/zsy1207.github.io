@@ -88,25 +88,11 @@ test("unavailable local storage does not break the first paint", () => {
   assert.equal(initialTheme(null, false, true), false)
 })
 
-test("saved zh language sets html[lang='zh-CN'] and failsafe restores html[lang='en'] if hydration does not complete", () => {
+test("saved zh language sets html[lang='zh-CN'] synchronously without data-lang-pending or failsafe timers", () => {
   const result = runBootstrap({ storedLanguage: "zh" })
   assert.equal(result.lang, "zh-CN")
-  assert.equal(result.attributes.has("data-lang-pending"), true)
-  assert.equal(result.timers.length, 1)
-  assert.ok(result.timers[0].delay > 0 && result.timers[0].delay <= 500)
-  result.timers[0].fn()
   assert.equal(result.attributes.has("data-lang-pending"), false)
-  assert.equal(result.lang, "en")
-})
-
-test("failsafe timer leaves html[lang='zh-CN'] intact once hydration clears data-lang-pending", () => {
-  const result = runBootstrap({ storedLanguage: "zh" })
-  assert.equal(result.lang, "zh-CN")
-  assert.equal(result.attributes.has("data-lang-pending"), true)
-  result.documentElement.removeAttribute("data-lang-pending")
-  result.timers[0].fn()
-  assert.equal(result.lang, "zh-CN")
-  assert.equal(result.attributes.has("data-lang-pending"), false)
+  assert.equal(result.timers.length, 0)
 })
 
 test("saved en, missing, or invalid language defaults to html[lang='en'] without masking paint", () => {

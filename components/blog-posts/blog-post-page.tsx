@@ -4,6 +4,7 @@ import { useId, type ReactNode } from "react"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import { BLOG_TAGS } from "@/content/blog-posts/tags"
+import { Bilingual, getPreHydrationLangClass } from "@/components/bilingual"
 import { ContentLanguageBoundary } from "@/components/content-language-boundary"
 import { useLanguage, type Language } from "@/context/language-context"
 import type { BlogHeading } from "@/lib/blog-toc"
@@ -19,7 +20,7 @@ interface BlogPostPageProps {
   children: ReactNode
 }
 
-function BackToPostsLink({ label }: { label: string }) {
+function BackToPostsLink() {
   return (
     <Link
       href="/blogs"
@@ -30,7 +31,7 @@ function BackToPostsLink({ label }: { label: string }) {
         className="h-4 w-4 transition-transform duration-200 motion-reduce:transition-none motion-safe:[@media(hover:hover)]:group-hover:-translate-x-0.5 motion-safe:group-focus-visible:-translate-x-0.5"
         aria-hidden="true"
       />
-      {label}
+      <Bilingual en="Back to all posts" zh="返回所有文章" />
     </Link>
   )
 }
@@ -42,32 +43,39 @@ export function BlogPostPage({
   headings = [],
   children,
 }: BlogPostPageProps) {
-  const { language, setLanguage } = useLanguage()
+  const { language, setLanguage, ready } = useLanguage()
   const tocHeadingId = useId()
-  const backLabel = language === "en" ? "Back to all posts" : "返回所有文章"
-  const tocHeading = language === "en" ? "On this page" : "目录"
   const contentLang = getContentLangAttribute(contentLanguage, language)
-  const isLanguageMismatch = contentLanguage !== language
+  const mismatchLanguage: Language = contentLanguage === "zh" ? "en" : "zh"
+  const showMismatchNotice = !ready || contentLanguage !== language
+  const mismatchVisibilityClass = getPreHydrationLangClass(mismatchLanguage, ready)
 
   return (
     <div className="mx-auto max-w-[44rem]">
-      <BackToPostsLink label={backLabel} />
+      <BackToPostsLink />
 
       <article className="min-w-0 [overflow-wrap:anywhere]">
         <p className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums text-muted-foreground">
-          <time dateTime={date}>{formatDate(date, language)}</time>
+          <time dateTime={date}>
+            <Bilingual en={formatDate(date, "en")} zh={formatDate(date, "zh")} />
+          </time>
           {tags.map((tagId) => (
             <span key={tagId} className="inline-flex items-center gap-2">
               <span aria-hidden="true" className="text-border">·</span>
-              <span>{BLOG_TAGS[tagId]?.name[language] ?? tagId}</span>
+              <span>
+                <Bilingual en={BLOG_TAGS[tagId]?.name.en ?? tagId} zh={BLOG_TAGS[tagId]?.name.zh ?? tagId} />
+              </span>
             </span>
           ))}
         </p>
 
-        {isLanguageMismatch && (
+        {showMismatchNotice && (
           <aside
             role="note"
-            className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-lg border border-rule-strong bg-secondary/60 px-4 py-3 text-sm text-body-foreground"
+            className={cn(
+              mismatchVisibilityClass,
+              "mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-lg border border-rule-strong bg-secondary/60 px-4 py-3 text-sm text-body-foreground",
+            )}
           >
             <p className="min-w-0 leading-relaxed">
               {contentLanguage === "zh"
@@ -93,7 +101,7 @@ export function BlogPostPage({
               id={tocHeadingId}
               className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground"
             >
-              {tocHeading}
+              <Bilingual en="On this page" zh="目录" />
             </p>
             <ol lang={contentLang} className="mt-2.5 space-y-1 text-sm leading-relaxed">
               {headings.map((heading) => (
@@ -122,7 +130,7 @@ export function BlogPostPage({
       </article>
 
       <div className="mt-14 border-t border-rule pt-6">
-        <BackToPostsLink label={backLabel} />
+        <BackToPostsLink />
       </div>
     </div>
   )

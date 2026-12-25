@@ -1,16 +1,14 @@
 "use client"
 
-import { useLanguage } from "@/context/language-context"
+import { Bilingual } from "@/components/bilingual"
 import { PageHeader } from "@/components/page-header"
 import { NEWS_ITEMS } from "@/content/academic"
 import { formatDate } from "@/lib/format-date"
 
 export function NewsPage() {
-  const { language } = useLanguage()
-
   return (
     <>
-      <PageHeader title={language === "en" ? "Timeline" : "时间线"} />
+      <PageHeader title={<Bilingual en="Timeline" zh="时间线" />} />
 
       <div className="border-t border-rule pt-8">
         <ol>
@@ -26,7 +24,7 @@ export function NewsPage() {
                   dateTime={item.date}
                   className="col-start-2 row-start-1 text-sm leading-5 tabular-nums text-muted-foreground md:col-start-1 md:row-start-1 md:w-36 md:shrink-0 md:pt-[0.125rem] md:text-right"
                 >
-                  {formatDate(item.date, language)}
+                  <Bilingual en={formatDate(item.date, "en")} zh={formatDate(item.date, "zh")} />
                 </time>
 
                 <div
@@ -52,10 +50,10 @@ export function NewsPage() {
                   className={`col-start-2 row-start-2 mt-1 md:col-start-3 md:row-start-1 md:mt-0 ${isLast ? "" : "pb-8"}`}
                 >
                   <h2 className="text-base font-semibold leading-snug text-foreground">
-                    {item.title[language]}
+                    <Bilingual en={item.title.en} zh={item.title.zh} />
                   </h2>
                   <p className="mt-1.5 max-w-[60ch] text-base prose-leading text-body-foreground">
-                    {item.content[language]}
+                    <Bilingual en={item.content.en} zh={item.content.zh} />
                   </p>
                 </div>
               </li>

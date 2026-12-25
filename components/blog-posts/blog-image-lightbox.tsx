@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from "react"
 import { X, ZoomIn, ZoomOut } from "lucide-react"
+import { Bilingual } from "@/components/bilingual"
 import { useLanguage } from "@/context/language-context"
 import { toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
@@ -64,7 +65,6 @@ export function BlogImageLightbox({
   }
 
   const langTag = toBcp47LanguageTag(uiLanguage)
-  const zoomBadgeLabel = uiLanguage === "en" ? "Zoom" : "放大"
   const triggerAriaLabel =
     uiLanguage === "en"
       ? alt
@@ -123,7 +123,7 @@ export function BlogImageLightbox({
               <line x1="11" x2="11" y1="8" y2="14" />
               <line x1="8" x2="14" y1="11" y2="11" />
             </svg>
-            <span>{zoomBadgeLabel}</span>
+            <span><Bilingual en="Zoom" zh="放大" /></span>
           </span>
           <img
             src={src}
@@ -144,7 +144,7 @@ export function BlogImageLightbox({
         lang={langTag}
         className="border-t border-rule bg-secondary px-4 py-2 text-center text-xs text-muted-foreground"
       >
-        {captionHint}
+        <Bilingual en="Click image to zoom" zh="点击图片放大查看" />
       </figcaption>
 
       <dialog

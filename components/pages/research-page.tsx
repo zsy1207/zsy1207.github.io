@@ -1,19 +1,17 @@
 "use client"
 
+import { Bilingual } from "@/components/bilingual"
 import { Section } from "@/components/section"
 import { PageHeader } from "@/components/page-header"
-import { useLanguage } from "@/context/language-context"
 
 export function ResearchPage() {
-  const { language } = useLanguage()
-
   return (
     <>
-      <PageHeader title={language === "en" ? "Research" : "研究"} />
+      <PageHeader title={<Bilingual en="Research" zh="研究" />} />
 
-      <Section label={language === "en" ? "Status" : "状态"}>
+      <Section label={<Bilingual en="Status" zh="状态" />}>
         <p className="text-base prose-leading text-muted-foreground">
-          {language === "en" ? "To be updated." : "待更新"}
+          <Bilingual en="To be updated." zh="待更新" />
         </p>
       </Section>
     </>

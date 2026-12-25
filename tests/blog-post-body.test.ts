@@ -372,7 +372,7 @@ test("BlogPostBody assigns matching anchor IDs and scroll margins for Codex guid
   )
 
   // Compact TOC nav appears with localized heading and contentLanguage on the list
-  assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?>On this page<\/p>/)
+  assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en">On this page<\/span><span class="lang-zh">目录<\/span><\/p>/)
   assert.match(html, /<ol\b[^>]*lang="zh-CN"[^>]*>/)
 
   // Every extracted heading has a matching TOC link and an anchored heading element with scroll-mt-24
@@ -535,7 +535,7 @@ test("BlogPostRoute and extractBlogHeadings match TOC and rendered heading IDs f
       ),
     )
 
-    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?>On this page<\/p>/)
+    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en">On this page<\/span><span class="lang-zh">目录<\/span><\/p>/)
     for (const heading of expectedHeadings) {
       assert.match(
         html,
@@ -623,7 +623,7 @@ test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote ID
     assert.equal(new Set(ids).size, ids.length, `expected all rendered IDs to be unique, found: ${ids.join(", ")}`)
 
     // TOC links point to the deduplicated visible heading IDs
-    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?>On this page<\/p>/)
+    assert.match(html, /<nav\b[^>]*aria-labelledby="[^"]+"[^>]*>[\s\S]*?<span class="lang-en">On this page<\/span><span class="lang-zh">目录<\/span><\/p>/)
     for (const heading of expectedHeadings) {
       assert.match(
         html,

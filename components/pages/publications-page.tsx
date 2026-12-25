@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { AlertCircle, ArrowUpRight, Check, Copy } from "lucide-react"
 import { useLanguage, type Language } from "@/context/language-context"
+import { Bilingual } from "@/components/bilingual"
 import { ContentLanguageBoundary } from "@/components/content-language-boundary"
 import { EmptyList } from "@/components/list-entry"
 import { PageHeader } from "@/components/page-header"
@@ -24,7 +25,7 @@ export function PublicationsPage() {
 
   return (
     <>
-      <PageHeader title={language === "en" ? "Publications" : "出版物"} />
+      <PageHeader title={<Bilingual en="Publications" zh="出版物" />} />
 
       {PUBLICATION_GROUPS.map((group, groupIndex) => {
         // Reference numbers run across year groups.
@@ -34,9 +35,10 @@ export function PublicationsPage() {
             <div className="flex break-after-avoid items-baseline justify-between gap-4">
               <h2 className="text-lg font-semibold tabular-nums tracking-tight text-foreground">{group.year}</h2>
               <span className="text-sm tabular-nums text-muted-foreground">
-                {language === "en"
-                  ? `${group.publications.length} ${group.publications.length === 1 ? "paper" : "papers"}`
-                  : `${group.publications.length} 篇`}
+                <Bilingual
+                  en={`${group.publications.length} ${group.publications.length === 1 ? "paper" : "papers"}`}
+                  zh={`${group.publications.length} 篇`}
+                />
               </span>
             </div>
             <ol className="mt-2 divide-y divide-rule-subtle" start={offset + 1}>
@@ -56,9 +58,10 @@ export function PublicationsPage() {
       {PUBLICATION_GROUPS.length === 0 && (
         <div className="border-t border-rule">
           <EmptyList>
-            {language === "en"
-              ? "Publication list is being updated. Please check back later."
-              : "待更新"}
+            <Bilingual
+              en="Publication list is being updated. Please check back later."
+              zh="待更新"
+            />
           </EmptyList>
         </div>
       )}
@@ -221,9 +224,7 @@ function PublicationItem({
                 ? copiedLabel
                 : citationFeedback === "error"
                   ? errorLabel
-                  : language === "en"
-                    ? "Copy citation"
-                    : "复制引用"}
+                  : <Bilingual en="Copy citation" zh="复制引用" />}
             </span>
           </button>
           <button
@@ -254,9 +255,7 @@ function PublicationItem({
                 ? copiedLabel
                 : bibtexFeedback === "error"
                   ? errorLabel
-                  : language === "en"
-                    ? "Copy BibTeX"
-                    : "复制 BibTeX"}
+                  : <Bilingual en="Copy BibTeX" zh="复制 BibTeX" />}
             </span>
           </button>
           <span

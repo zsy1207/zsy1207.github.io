@@ -18,9 +18,8 @@ export function LanguageSwitcher() {
 
   useEffect(() => {
     if (!ready) return
-    // A delayed hydration can follow the English SSR failsafe. Commit the
-    // restored preference without sliding, then enable later transitions only
-    // after the browser has had a chance to paint the restored position.
+    // Commit the restored preference without sliding on initial hydration, then
+    // enable transitions for deliberate user toggles after the next paint.
     let nextFrame = 0
     const firstFrame = window.requestAnimationFrame(() => {
       nextFrame = window.requestAnimationFrame(() => setMotionReady(true))

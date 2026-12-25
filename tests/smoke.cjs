@@ -2668,17 +2668,22 @@ async function main() {
     await initialLangPage.route(/\/_next\/.*\.js(?:\?.*)?$/, (route) => route.abort())
     await initialLangPage.goto(`${baseURL}/`, { waitUntil: 'load' })
     await expect(initialLangPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
-    await expect(initialLangPage.locator('html')).toHaveAttribute('data-lang-pending', '')
+    await expect(initialLangPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
     const preHydrationLangState = await initialLangPage.evaluate(() => {
       const rootStyle = getComputedStyle(document.documentElement)
       const langThumb = document.querySelector('.lang-switch-thumb')
       const main = document.querySelector('main')
+      const h1En = document.querySelector('main h1 .lang-en')
+      const h1Zh = document.querySelector('main h1 .lang-zh')
       return {
         trackingBody: rootStyle.getPropertyValue('--tracking-body').trim(),
         leadingBody: rootStyle.getPropertyValue('--leading-body').trim(),
         thumbX: langThumb ? new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41 : null,
         thumbWidth: langThumb ? langThumb.getBoundingClientRect().width : null,
         mainVisibility: main ? getComputedStyle(main).visibility : null,
+        h1EnDisplay: h1En ? getComputedStyle(h1En).display : null,
+        h1ZhDisplay: h1Zh ? getComputedStyle(h1Zh).display : null,
+        visibleH1Text: document.querySelector('main h1')?.innerText?.trim() ?? null,
       }
     })
     assert.equal(preHydrationLangState.trackingBody, '0em', `zh-CN tracking token before hydration: ${JSON.stringify(preHydrationLangState)}`)
@@ -2687,8 +2692,11 @@ async function main() {
       preHydrationLangState.thumbWidth > 0 && Math.abs(preHydrationLangState.thumbX - preHydrationLangState.thumbWidth) < 0.5,
       `LanguageSwitcher thumb must start on 中文 (x=100% of thumb width) before hydration: ${JSON.stringify(preHydrationLangState)}`,
     )
-    assert.equal(preHydrationLangState.mainVisibility, 'hidden', `body children must be masked while data-lang-pending is active: ${JSON.stringify(preHydrationLangState)}`)
-    pass('saved Chinese language applies lang, typography tokens, switcher position, and paint mask before hydration')
+    assert.equal(preHydrationLangState.mainVisibility, 'visible', `body children must paint immediately without data-lang-pending mask: ${JSON.stringify(preHydrationLangState)}`)
+    assert.equal(preHydrationLangState.h1EnDisplay, 'none', `.lang-en must be display:none under html:lang(zh-CN): ${JSON.stringify(preHydrationLangState)}`)
+    assert.notEqual(preHydrationLangState.h1ZhDisplay, 'none', `.lang-zh must be visible under html:lang(zh-CN): ${JSON.stringify(preHydrationLangState)}`)
+    assert.equal(preHydrationLangState.visibleH1Text, '周世扬', `Chinese heading must be immediately visible before hydration: ${JSON.stringify(preHydrationLangState)}`)
+    pass('saved Chinese language applies lang, typography tokens, switcher position, and immediate Chinese visibility before hydration')
     await initialLangContext.close()
 
     const blockedLangContext = await browser.newContext({ colorScheme: 'light' })
@@ -2698,28 +2706,53 @@ async function main() {
     await blockedLangPage.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' })
     await blockedLangPage.waitForTimeout(450)
     await expect(blockedLangPage.locator('html')).not.toHaveAttribute('data-lang-pending', /.*/)
-    await expect(blockedLangPage.locator('html')).toHaveAttribute('lang', 'en')
-    await expect(blockedLangPage.locator('main')).toContainText('I am currently pursuing')
+    await expect(blockedLangPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
     const blockedFallbackState = await blockedLangPage.evaluate(() => {
       const rootStyle = getComputedStyle(document.documentElement)
       const langThumb = document.querySelector('.lang-switch-thumb')
       const main = document.querySelector('main')
+      const enElements = Array.from(document.querySelectorAll('main .lang-en'))
+      const zhElements = Array.from(document.querySelectorAll('main .lang-zh'))
       return {
         lang: document.documentElement.lang,
         hasPending: document.documentElement.hasAttribute('data-lang-pending'),
         trackingBody: rootStyle.getPropertyValue('--tracking-body').trim(),
         leadingBody: rootStyle.getPropertyValue('--leading-body').trim(),
         thumbX: langThumb ? new DOMMatrixReadOnly(getComputedStyle(langThumb).transform).m41 : null,
+        thumbWidth: langThumb ? langThumb.getBoundingClientRect().width : null,
         mainVisibility: main ? getComputedStyle(main).visibility : null,
+        visibleMainText: main ? main.innerText : '',
+        allEnHidden: enElements.length > 0 && enElements.every((el) => getComputedStyle(el).display === 'none'),
+        allZhVisible: zhElements.length > 0 && zhElements.every((el) => getComputedStyle(el).display !== 'none'),
       }
     })
-    assert.equal(blockedFallbackState.lang, 'en', `failsafe fallback must restore html[lang='en'] to match visible English SSR text: ${JSON.stringify(blockedFallbackState)}`)
-    assert.equal(blockedFallbackState.hasPending, false, `failsafe timer must clear data-lang-pending after 350ms: ${JSON.stringify(blockedFallbackState)}`)
-    assert.equal(blockedFallbackState.mainVisibility, 'visible', `failsafe timer must reveal content when client JS does not hydrate: ${JSON.stringify(blockedFallbackState)}`)
-    assert.equal(blockedFallbackState.trackingBody, '-0.011em', `failsafe fallback must restore English tracking token: ${JSON.stringify(blockedFallbackState)}`)
-    assert.equal(blockedFallbackState.leadingBody, '1.72', `failsafe fallback must restore English leading token: ${JSON.stringify(blockedFallbackState)}`)
-    assert.ok(Math.abs(blockedFallbackState.thumbX) < 0.5, `failsafe fallback must restore LanguageSwitcher thumb to EN (x=0): ${JSON.stringify(blockedFallbackState)}`)
-    pass('blocked client bundles beyond 350ms reveal English SSR content with restored html[lang="en"]')
+    assert.equal(blockedFallbackState.lang, 'zh-CN', `blocked client JS must keep html[lang='zh-CN'] without reverting: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.hasPending, false, `data-lang-pending must never be set: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.mainVisibility, 'visible', `content must stay visible when client JS is blocked: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.allEnHidden, true, `English variants must stay display:none when client JS is blocked: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.allZhVisible, true, `Chinese variants must stay visible when client JS is blocked: ${JSON.stringify(blockedFallbackState)}`)
+    assert.ok(blockedFallbackState.visibleMainText.includes('复旦大学'), `Chinese bio must remain readable with blocked JS: ${blockedFallbackState.visibleMainText}`)
+    assert.equal(blockedFallbackState.visibleMainText.includes('I am currently pursuing'), false, `English bio must stay hidden with blocked JS: ${blockedFallbackState.visibleMainText}`)
+    assert.equal(blockedFallbackState.trackingBody, '0em', `zh-CN tracking token persists with blocked JS: ${JSON.stringify(blockedFallbackState)}`)
+    assert.equal(blockedFallbackState.leadingBody, '1.84', `zh-CN leading token persists with blocked JS: ${JSON.stringify(blockedFallbackState)}`)
+    assert.ok(
+      blockedFallbackState.thumbWidth > 0 && Math.abs(blockedFallbackState.thumbX - blockedFallbackState.thumbWidth) < 0.5,
+      `LanguageSwitcher thumb stays on 中文 with blocked JS: ${JSON.stringify(blockedFallbackState)}`,
+    )
+    await blockedLangPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'domcontentloaded' })
+    const blockedBlogState = await blockedLangPage.evaluate(() => {
+      const note = document.querySelector('aside[role="note"]')
+      const tocHeading = document.querySelector('article nav p')
+      return {
+        lang: document.documentElement.lang,
+        noteDisplay: note ? getComputedStyle(note).display : null,
+        tocText: tocHeading ? tocHeading.innerText.trim() : null,
+      }
+    })
+    assert.equal(blockedBlogState.lang, 'zh-CN', `blocked blog route must keep html[lang='zh-CN']: ${JSON.stringify(blockedBlogState)}`)
+    assert.equal(blockedBlogState.noteDisplay, 'none', `English mismatch banner must be display:none before hydration on zh blog post: ${JSON.stringify(blockedBlogState)}`)
+    assert.equal(blockedBlogState.tocText, '目录', `TOC heading must display in Chinese before hydration: ${JSON.stringify(blockedBlogState)}`)
+    pass('blocked client bundles keep Chinese SSR content visible with hidden English variants and no 350ms revert')
     await blockedLangContext.close()
 
     const returningZhDarkContext = await browser.newContext({ colorScheme: 'light' })
@@ -2777,19 +2810,26 @@ async function main() {
     pass('returning Chinese dark-mode visitor hydrates cleanly with zero mount slide transitions or hydration warnings')
     await returningZhDarkContext.close()
 
-    // Hold the client bundles until the English SSR failsafe has actually
-    // painted. Once hydration resumes, neither thumb may slide on mount.
+    // Hold the client bundles past the old 350ms window and verify Chinese SSR
+    // stays painted continuously with zero flash or mount slide once hydrated.
     for (const routePath of ['/', '/blogs/codex-remote-guide']) {
       const delayedContext = await browser.newContext({ colorScheme: 'light' })
       await delayedContext.addInitScript(() => {
         localStorage.setItem('language', 'zh')
         localStorage.setItem('theme', 'dark')
         window.__sawPendingLanguage = false
+        window.__sawZhLang = false
+        window.__sawEnglishRevert = false
         window.__mountTransitionEvents = []
         const observer = new MutationObserver(() => {
           const root = document.documentElement
-          if (root?.lang === 'zh-CN' && root.hasAttribute('data-lang-pending')) {
+          if (root?.hasAttribute('data-lang-pending')) {
             window.__sawPendingLanguage = true
+          }
+          if (root?.lang === 'zh-CN') {
+            window.__sawZhLang = true
+          } else if (window.__sawZhLang && root?.lang === 'en') {
+            window.__sawEnglishRevert = true
           }
         })
         observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['lang', 'data-lang-pending'] })
@@ -2814,17 +2854,32 @@ async function main() {
         await route.continue()
       })
       try {
-        await delayedPage.goto(`${baseURL}${routePath}`, { waitUntil: 'commit' })
-        await delayedPage.waitForFunction(() =>
-          window.__sawPendingLanguage === true &&
-          document.documentElement.lang === 'en' &&
-          !document.documentElement.hasAttribute('data-lang-pending') &&
-          !!document.querySelector('main') &&
-          getComputedStyle(document.querySelector('main')).visibility === 'visible'
-        )
-        const fallbackThumb = delayedPage.locator('.lang-switch-thumb')
-        assert.ok(Math.abs(await fallbackThumb.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m41)) < 0.5)
-        await expect(languageControls(delayedPage).en).toHaveAttribute('aria-pressed', 'true')
+        await delayedPage.goto(`${baseURL}${routePath}`, { waitUntil: 'domcontentloaded' })
+        await delayedPage.waitForTimeout(400)
+        const preReleaseState = await delayedPage.evaluate(() => {
+          const thumb = document.querySelector('.lang-switch-thumb')
+          const main = document.querySelector('main')
+          const note = document.querySelector('aside[role="note"]')
+          return {
+            lang: document.documentElement.lang,
+            hasPending: document.documentElement.hasAttribute('data-lang-pending'),
+            sawPending: window.__sawPendingLanguage,
+            sawEnglishRevert: window.__sawEnglishRevert,
+            mainVisibility: main ? getComputedStyle(main).visibility : null,
+            thumbX: thumb ? new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41 : null,
+            thumbWidth: thumb ? thumb.getBoundingClientRect().width : null,
+            noteDisplay: note ? getComputedStyle(note).display : null,
+          }
+        })
+        assert.equal(preReleaseState.lang, 'zh-CN', `${routePath}: html[lang] must stay zh-CN while bundles are delayed`)
+        assert.equal(preReleaseState.hasPending, false, `${routePath}: data-lang-pending must not be set`)
+        assert.equal(preReleaseState.sawPending, false, `${routePath}: data-lang-pending must never be observed`)
+        assert.equal(preReleaseState.sawEnglishRevert, false, `${routePath}: html[lang] must never revert to en`)
+        assert.equal(preReleaseState.mainVisibility, 'visible', `${routePath}: main must remain visible while bundles are delayed`)
+        assert.ok(preReleaseState.thumbWidth > 0 && Math.abs(preReleaseState.thumbX - preReleaseState.thumbWidth) < 0.5, `${routePath}: thumb stays on 中文 while bundles are delayed`)
+        if (routePath === '/blogs/codex-remote-guide') {
+          assert.equal(preReleaseState.noteDisplay, 'none', `${routePath}: mismatch banner stays display:none while bundles are delayed`)
+        }
       } finally {
         releaseBundles()
       }
@@ -2841,17 +2896,19 @@ async function main() {
           x: new DOMMatrixReadOnly(getComputedStyle(thumb).transform).m41,
           width: thumb.getBoundingClientRect().width,
           events: window.__mountTransitionEvents,
+          sawEnglishRevert: window.__sawEnglishRevert,
         }
       })
-      assert.ok(restoredState.width > 0 && Math.abs(restoredState.x - restoredState.width) < 0.5, `${routePath}: delayed hydration must restore Chinese thumb position`)
+      assert.ok(restoredState.width > 0 && Math.abs(restoredState.x - restoredState.width) < 0.5, `${routePath}: delayed hydration must keep Chinese thumb position`)
       assert.deepEqual(restoredState.events, [], `${routePath}: delayed hydration must not animate either toggle`)
+      assert.equal(restoredState.sawEnglishRevert, false, `${routePath}: delayed hydration must not revert html[lang] to en`)
       assert.deepEqual(delayedWarnings, [], `${routePath}: delayed hydration must not produce hydration warnings`)
       await delayedLang.en.click()
       await delayedPage.waitForFunction(() => window.__mountTransitionEvents.some((classes) => classes.includes('lang-switch-thumb')))
       await expect(delayedLang.en).toHaveAttribute('aria-pressed', 'true')
       await delayedContext.close()
     }
-    pass('delayed client bundles restore saved Chinese and dark preferences without mount slide, then allow deliberate language motion')
+    pass('delayed client bundles preserve saved Chinese and dark preferences without flash or mount slide, then allow deliberate language motion')
 
     const osSyncContext = await browser.newContext({ colorScheme: 'light' })
     const osSyncPage = await newPage(osSyncContext)
@@ -4743,10 +4800,10 @@ async function main() {
         }, THEME_TOGGLE_SELECTOR)
 
         const beforeTimeout = await measurePreHydration()
-        assert.equal(beforeTimeout.lang, 'zh-CN', `${label} html[lang] must be zh-CN before timeout`)
-        assert.equal(beforeTimeout.hasPending, true, `${label} data-lang-pending must be set before timeout`)
+        assert.equal(beforeTimeout.lang, 'zh-CN', `${label} html[lang] must be zh-CN before hydration`)
+        assert.equal(beforeTimeout.hasPending, false, `${label} data-lang-pending must not be set`)
         assert.equal(beforeTimeout.isDarkClass, savedTheme === 'dark', `${label} html.dark must match savedTheme=${savedTheme}`)
-        assert.equal(beforeTimeout.mainVisibility, 'hidden', `${label} main must be masked while data-lang-pending is active`)
+        assert.equal(beforeTimeout.mainVisibility, 'visible', `${label} main must be immediately visible before hydration`)
 
         const expectedLangFontPx = rootPx * 0.8125
         assert.ok(Math.abs(beforeTimeout.enFontSize - expectedLangFontPx) < 0.5, `${label} EN font-size expected ${expectedLangFontPx}px, got ${beforeTimeout.enFontSize}px`)
@@ -4804,23 +4861,26 @@ async function main() {
           `${label} ThemeToggle visible icon stays enclosed inside thumb before hydration`,
         )
 
-        // Advance past #55's 350ms failsafe timeout and verify English SSR reveal + restored EN thumb while saved theme persists
+        // Advance past the old 350ms window and verify Chinese SSR + ZH thumb + saved theme all persist without reverting
         await preHydrationZoomPage.clock.runFor(400)
         const afterTimeout = await measurePreHydration()
-        assert.equal(afterTimeout.hasPending, false, `${label} failsafe timer clears data-lang-pending after 350ms`)
-        assert.equal(afterTimeout.lang, 'en', `${label} failsafe timer restores html[lang="en"]`)
-        assert.equal(afterTimeout.mainVisibility, 'visible', `${label} failsafe timer reveals main content`)
-        assert.ok(Math.abs(afterTimeout.langThumbX) < 0.5, `${label} failsafe timer returns LanguageSwitcher thumb to EN (x=0)`)
+        assert.equal(afterTimeout.hasPending, false, `${label} data-lang-pending remains unset after 400ms`)
+        assert.equal(afterTimeout.lang, 'zh-CN', `${label} html[lang="zh-CN"] persists without failsafe revert`)
+        assert.equal(afterTimeout.mainVisibility, 'visible', `${label} main content remains visible`)
         assert.ok(
-          afterTimeout.langThumb.left >= afterTimeout.enBtn.left - 1 && afterTimeout.langThumb.right <= afterTimeout.enBtn.right + 1,
-          `${label} failsafe timer places LanguageSwitcher thumb inside EN half`,
+          afterTimeout.langThumb.width > 0 && Math.abs(afterTimeout.langThumbX - afterTimeout.langThumb.width) <= 1,
+          `${label} LanguageSwitcher thumb remains on 中文 (x=100% of thumb width)`,
         )
-        assert.equal(afterTimeout.isDarkClass, savedTheme === 'dark', `${label} savedTheme=${savedTheme} persists after failsafe timeout`)
+        assert.ok(
+          afterTimeout.langThumb.left >= afterTimeout.zhBtn.left - 1 && afterTimeout.langThumb.right <= afterTimeout.zhBtn.right + 1,
+          `${label} LanguageSwitcher thumb stays inside ZH half`,
+        )
+        assert.equal(afterTimeout.isDarkClass, savedTheme === 'dark', `${label} savedTheme=${savedTheme} persists after 400ms`)
 
         await preHydrationZoomContext.close()
       }
     }
-    pass('saved language and theme preserve proportional pre-hydration switch geometry and failsafe fallback with client bundles blocked at 100% and 200% text-only zoom')
+    pass('saved language and theme preserve proportional pre-hydration switch geometry and immediate Chinese visibility with client bundles blocked at 100% and 200% text-only zoom')
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')

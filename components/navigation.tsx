@@ -10,6 +10,7 @@ import { NAV_ITEMS } from "@/content/navigation"
 import { cn } from "@/lib/utils"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { LanguageSwitcher } from "@/components/language-switcher"
+import { Bilingual } from "@/components/bilingual"
 
 function isNavItemActive(pathname: string, href: string) {
   return pathname === href || (href !== "/" && pathname.startsWith(`${href}/`))
@@ -80,7 +81,9 @@ export function Navigation() {
 
   return (
     <>
-      <a href="#main-content" className="skip-link print:hidden">{language === "en" ? "Skip to content" : "跳转到正文"}</a>
+      <a href="#main-content" className="skip-link print:hidden">
+        <Bilingual en="Skip to content" zh="跳转到正文" />
+      </a>
       <header
         ref={header}
         className={cn(
@@ -100,16 +103,19 @@ export function Navigation() {
               <img src="/weather-icons-59-svgrepo-com.svg" alt="" width={26} height={26} decoding="async" className="dark:invert" />
             </span>
             <span className="text-[15px] font-semibold leading-snug tracking-tight text-foreground sm:text-[17px] lg:whitespace-nowrap">
-              {language === "en" ? (
-                "Shiyang Zhou"
-              ) : (
-                <>
-                  <span className="sm:hidden">周世扬</span>
-                  <span className="hidden sm:inline">Shiyang Zhou（周世扬）</span>
-                </>
-              )}
+              <Bilingual
+                en="Shiyang Zhou"
+                zh={
+                  <>
+                    <span className="sm:hidden">周世扬</span>
+                    <span className="hidden sm:inline">Shiyang Zhou（周世扬）</span>
+                  </>
+                }
+              />
             </span>
-            <span className="sr-only">{language === "en" ? " — Home" : " — 首页"}</span>
+            <span className="sr-only">
+              <Bilingual en=" — Home" zh=" — 首页" />
+            </span>
           </Link>
           <nav aria-label={language === "en" ? "Main navigation" : "主导航"} className="hidden min-w-0 flex-wrap items-center justify-center gap-x-6 gap-y-0 text-sm lg:flex">
             {NAV_ITEMS.map((item) => (
@@ -123,7 +129,7 @@ export function Navigation() {
                   isNavItemActive(pathname, item.href) ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                {item.title[language]}
+                <Bilingual en={item.title.en} zh={item.title.zh} />
               </Link>
             ))}
           </nav>
@@ -172,7 +178,7 @@ export function Navigation() {
                         : "text-muted-foreground hover:text-foreground",
                     )}
                   >
-                    {item.title[language]}
+                    <Bilingual en={item.title.en} zh={item.title.zh} />
                   </Link>
                 ))}
               </nav>

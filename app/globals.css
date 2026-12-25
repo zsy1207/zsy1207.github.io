@@ -110,8 +110,9 @@
   :where([lang="en"], [lang="zh-CN"]) {
     letter-spacing: var(--tracking-body);
   }
-  html[data-lang-pending] body > * {
-    visibility: hidden;
+  html:lang(zh-CN) .lang-en,
+  html:not(:lang(zh-CN)) .lang-zh {
+    display: none;
   }
   html:lang(zh-CN) .lang-switch-thumb {
     transform: translateX(100%);

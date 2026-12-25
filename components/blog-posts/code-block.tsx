@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { AlertCircle, Check, Copy, WrapText } from "lucide-react"
 import { useHorizontalScrollFade } from "@/components/blog-posts/use-horizontal-scroll-fade"
+import { Bilingual } from "@/components/bilingual"
 import { useLanguage, type Language } from "@/context/language-context"
 import { copyText } from "@/lib/clipboard"
 import { toBcp47LanguageTag } from "@/lib/language"
@@ -91,18 +92,10 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
 
   const label = language?.trim() || "code"
   const langTag = toBcp47LanguageTag(uiLanguage)
-  const copyLabel = uiLanguage === "en" ? "Copy" : "复制"
   const copiedLabel = uiLanguage === "en" ? "Copied" : "已复制"
   const codeBlockLabel = getCodeBlockLabel(uiLanguage, language)
   const copyErrorLabel = uiLanguage === "en" ? "Copy failed" : "复制失败"
   const copyActionLabel = uiLanguage === "en" ? `Copy ${label} code` : `复制 ${label} 代码`
-  const wrapLabel = isWrapped
-    ? uiLanguage === "en"
-      ? "Unwrap"
-      : "取消换行"
-    : uiLanguage === "en"
-      ? "Wrap"
-      : "换行"
   const wrapActionLabel = isWrapped
     ? uiLanguage === "en"
       ? `Unwrap ${label} code lines`
@@ -155,7 +148,11 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
             )}
           >
             <WrapText className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{wrapLabel}</span>
+            <span>
+              {isWrapped
+                ? <Bilingual en="Unwrap" zh="取消换行" />
+                : <Bilingual en="Wrap" zh="换行" />}
+            </span>
           </button>
           <button
             type="button"
@@ -165,7 +162,7 @@ export function CodeBlock({ code, language, children }: CodeBlockProps) {
             className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground"
           >
             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{copyLabel}</span>
+            <span><Bilingual en="Copy" zh="复制" /></span>
           </button>
         </div>
       </div>
