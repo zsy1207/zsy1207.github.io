@@ -363,6 +363,110 @@ function assertStaticSeoOutputs(rootDir) {
   console.log(`PASS exported SEO files (favicon.svg, apple-touch-icon.png, og-image.jpg, robots.txt, sitemap.xml) and head metadata verified for ${siteUrl} across ${routeChecks.length} routes`)
 }
 
+function listHtmlFiles(directory) {
+  const files = []
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const fullPath = path.join(directory, entry.name)
+    if (entry.isDirectory()) {
+      files.push(...listHtmlFiles(fullPath))
+    } else if (entry.isFile() && entry.name.endsWith('.html')) {
+      files.push(fullPath)
+    }
+  }
+  return files
+}
+
+function assertNoPrematurePreloads(rootDir) {
+  const outDir = path.join(rootDir, 'out')
+  const requiredRoutes = [
+    'index.html',
+    'resume.html',
+    'publications.html',
+    'blogs.html',
+    'projects.html',
+    'news.html',
+    'research.html',
+    path.join('blogs', 'codex-remote-guide.html'),
+  ]
+
+  for (const rel of requiredRoutes) {
+    const htmlPath = path.join(outDir, rel)
+    assert.ok(fs.existsSync(htmlPath), `expected exported route HTML at ${htmlPath}`)
+  }
+
+  const allHtmlFiles = listHtmlFiles(outDir)
+  assert.ok(
+    allHtmlFiles.length >= requiredRoutes.length,
+    `expected at least ${requiredRoutes.length} exported HTML files under out/`,
+  )
+
+  for (const htmlPath of allHtmlFiles) {
+    const rel = path.relative(outDir, htmlPath)
+    const html = fs.readFileSync(htmlPath, 'utf8')
+    const stylesheetMatch = /<link\b[^>]*\brel="stylesheet"[^>]*>/i.exec(html)
+    assert.ok(stylesheetMatch, `${rel}: expected a stylesheet <link> in exported HTML`)
+
+    const beforeStylesheet = html.slice(0, stylesheetMatch.index)
+    const linkTagsBeforeStylesheet = beforeStylesheet.match(/<link\b[^>]*>/gi) ?? []
+
+    for (const tag of linkTagsBeforeStylesheet) {
+      const isPreload = /\brel="preload"/i.test(tag)
+      const isFont = /\bas="font"/i.test(tag)
+      assert.ok(
+        !(isPreload && isFont),
+        `${rel}: must not emit font preload link before stylesheet: ${tag}`,
+      )
+    }
+  }
+
+  // Verify codex-remote-guide omits blog1 image preload before stylesheet and lazy-loads blog1
+  const codexHtmlPath = path.join(outDir, 'blogs', 'codex-remote-guide.html')
+  const codexHtml = fs.readFileSync(codexHtmlPath, 'utf8')
+  const codexStylesheetMatch = /<link\b[^>]*\brel="stylesheet"[^>]*>/i.exec(codexHtml)
+  assert.ok(codexStylesheetMatch, 'blogs/codex-remote-guide.html: expected stylesheet link')
+  const codexBeforeStylesheet = codexHtml.slice(0, codexStylesheetMatch.index)
+  const codexPreloadLinks = codexBeforeStylesheet.match(/<link\b[^>]*>/gi) ?? []
+  for (const tag of codexPreloadLinks) {
+    const isImagePreload = /\brel="preload"/i.test(tag) && /\bas="image"/i.test(tag)
+    assert.ok(
+      !(isImagePreload && /blog1/i.test(tag)),
+      `blogs/codex-remote-guide.html: must not emit below-the-fold blog1 image preload before stylesheet: ${tag}`,
+    )
+  }
+
+  const blog1ImgTags = (codexHtml.match(/<img\b[^>]*>/gi) ?? []).filter((tag) =>
+    /\bsrc="\/blog\/blog1\.webp"/i.test(tag),
+  )
+  assert.ok(
+    blog1ImgTags.length >= 1,
+    'blogs/codex-remote-guide.html: expected rendered <img> for /blog/blog1.webp',
+  )
+  for (const imgTag of blog1ImgTags) {
+    assert.match(imgTag, /\bloading="lazy"/i, `blogs/codex-remote-guide.html: blog1 must set loading="lazy": ${imgTag}`)
+    assert.doesNotMatch(
+      imgTag,
+      /\bfetchpriority="high"/i,
+      `blogs/codex-remote-guide.html: blog1 must not set fetchPriority="high": ${imgTag}`,
+    )
+  }
+
+  // Guardrail: home page above-the-fold portrait retains fetchPriority="high"
+  const homeHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8')
+  const portraitImgTags = (homeHtml.match(/<img\b[^>]*>/gi) ?? []).filter((tag) =>
+    /\bsrc="\/photo\.webp"/i.test(tag),
+  )
+  assert.equal(portraitImgTags.length, 1, 'index.html: expected above-the-fold portrait /photo.webp')
+  assert.match(
+    portraitImgTags[0],
+    /\bfetchpriority="high"/i,
+    `index.html: above-the-fold portrait must retain fetchPriority="high": ${portraitImgTags[0]}`,
+  )
+
+  console.log(
+    `PASS exported HTML (${allHtmlFiles.length} files) emits zero font preloads before stylesheet, omits blog1 preload with loading="lazy" on codex-remote-guide, and preserves above-the-fold portrait priority`,
+  )
+}
+
 try {
   const { rootDir, jsFiles } = loadClientChunkFiles()
   assertClientChunksExcludeArticleMarkdown(rootDir, jsFiles)
@@ -371,6 +475,7 @@ try {
   assertCjkSubsetAndFallbackCmap(rootDir, builtFonts)
   assertExportedOflNotice(rootDir)
   assertStaticSeoOutputs(rootDir)
+  assertNoPrematurePreloads(rootDir)
 } catch (error) {
   if (process.env.GITHUB_ACTIONS === 'true') {
     const message = error.message

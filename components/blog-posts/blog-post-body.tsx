@@ -38,10 +38,18 @@ function isExternalHttpUrl(href?: string): boolean {
   }
 }
 
-export function renderBlogPostBody(markdown: string): {
+export interface RenderBlogPostBodyOptions {
+  prioritizeLeadImage?: boolean
+}
+
+export function renderBlogPostBody(
+  markdown: string,
+  options?: RenderBlogPostBodyOptions,
+): {
   headings: BlogHeading[]
   content: ReactNode
 } {
+  const prioritizeLeadImage = options?.prioritizeLeadImage === true
   let imageIndex = 0
   const headings: BlogHeading[] = []
   const content = ReactMarkdown({
@@ -146,7 +154,8 @@ export function renderBlogPostBody(markdown: string): {
             const props = onlyChild.properties ?? {}
             const resolvedSrc = typeof props.src === "string" ? props.src : ""
             const alt = typeof props.alt === "string" ? props.alt : ""
-            const isLeadImage = imageIndex++ === 0
+            const isFirstImage = imageIndex++ === 0
+            const isLeadImage = prioritizeLeadImage && isFirstImage
             const dimensions = getPublicImageDimensions(resolvedSrc)
             const srcSet = getPublicResponsiveSrcSet(resolvedSrc)
             return (
@@ -168,7 +177,8 @@ export function renderBlogPostBody(markdown: string): {
           )
         },
         img: ({ src, alt }) => {
-          const isLeadImage = imageIndex++ === 0
+          const isFirstImage = imageIndex++ === 0
+          const isLeadImage = prioritizeLeadImage && isFirstImage
           const resolvedSrc = typeof src === "string" ? src : ""
           const dimensions = getPublicImageDimensions(resolvedSrc)
           const srcSet = getPublicResponsiveSrcSet(resolvedSrc)
@@ -288,6 +298,12 @@ export function renderBlogPostBody(markdown: string): {
   return { headings, content }
 }
 
-export function BlogPostBody({ markdown }: { markdown: string }) {
-  return <>{renderBlogPostBody(markdown).content}</>
+export function BlogPostBody({
+  markdown,
+  prioritizeLeadImage = false,
+}: {
+  markdown: string
+  prioritizeLeadImage?: boolean
+}) {
+  return <>{renderBlogPostBody(markdown, { prioritizeLeadImage }).content}</>
 }

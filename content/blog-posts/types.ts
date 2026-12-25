@@ -10,5 +10,6 @@ export interface BlogPost {
   excerpt: LocalizedText
   contentLanguage: Language
   socialImage?: string
+  prioritizeLeadImage?: boolean
   markdown: string
 }

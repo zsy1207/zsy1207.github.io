@@ -15,12 +15,12 @@ import { tokenizeCode } from "../lib/syntax-highlight"
 
 ;(globalThis as typeof globalThis & { React?: typeof React }).React = React
 
-function renderBody(markdown: string) {
+function renderBody(markdown: string, prioritizeLeadImage?: boolean) {
   return renderToStaticMarkup(
     React.createElement(
       LanguageProvider,
       null,
-      React.createElement(BlogPostBody, { markdown }),
+      React.createElement(BlogPostBody, { markdown, prioritizeLeadImage }),
     ),
   )
 }
@@ -437,21 +437,109 @@ test("BlogPostBody keeps inline and linked images phrasing-safe while unwrapping
   const standaloneHtml = renderBody("![standalone example](/blog/blog1.webp)")
   assert.doesNotMatch(standaloneHtml, /^<p\b/)
   assert.match(standaloneHtml, /^<figure\b[\s\S]*<button\b[\s\S]*<img\b[^>]*alt="standalone example"[^>]*\/>[\s\S]*<dialog\b[\s\S]*<\/figure>$/i)
-  assert.match(standaloneHtml, /<img\b[^>]*fetchpriority="high"/i)
+  assert.doesNotMatch(standaloneHtml, /<img\b[^>]*fetchpriority="high"/i)
+  assert.match(standaloneHtml, /<img\b[^>]*loading="lazy"/i)
 
-  const mixedHtml = renderBody(
-    [
-      "![lead image](/blog/blog1.webp)",
-      "",
-      "Before ![inline follow-up](/blog/blog1.webp) after",
-    ].join("\n"),
+  const mixedMarkdown = [
+    "![lead image](/blog/blog1.webp)",
+    "",
+    "Before ![inline follow-up](/blog/blog1.webp) after",
+  ].join("\n")
+
+  const defaultMixedHtml = renderBody(mixedMarkdown)
+  const defaultImgs = Array.from(defaultMixedHtml.matchAll(/<img\b([^>]*)>/g), (match) => match[1])
+  assert.equal(defaultImgs.length, 2)
+  assert.doesNotMatch(defaultImgs[0], /\bfetchpriority=/i)
+  assert.match(defaultImgs[0], /\bloading="lazy"/i)
+  assert.doesNotMatch(defaultImgs[1], /\bfetchpriority=/i)
+  assert.match(defaultImgs[1], /\bloading="lazy"/i)
+
+  const prioritizedMixedHtml = renderBody(mixedMarkdown, true)
+  const prioritizedImgs = Array.from(prioritizedMixedHtml.matchAll(/<img\b([^>]*)>/g), (match) => match[1])
+  assert.equal(prioritizedImgs.length, 2)
+  assert.match(prioritizedImgs[0], /\bfetchpriority="high"/i)
+  assert.doesNotMatch(prioritizedImgs[0], /\bloading="lazy"/i)
+  assert.doesNotMatch(prioritizedImgs[1], /\bfetchpriority=/i)
+  assert.match(prioritizedImgs[1], /\bloading="lazy"/i)
+
+  const prioritizedInlineHtml = renderBody("Before ![inline hero](/blog/blog1.webp) after\n\n![second](/blog/blog1.webp)", true)
+  const prioritizedInlineImgs = Array.from(prioritizedInlineHtml.matchAll(/<img\b([^>]*)>/g), (match) => match[1])
+  assert.equal(prioritizedInlineImgs.length, 2)
+  assert.match(prioritizedInlineImgs[0], /\bfetchpriority="high"/i)
+  assert.doesNotMatch(prioritizedInlineImgs[0], /\bloading="lazy"/i)
+  assert.doesNotMatch(prioritizedInlineImgs[1], /\bfetchpriority=/i)
+  assert.match(prioritizedInlineImgs[1], /\bloading="lazy"/i)
+})
+
+test("BlogPostRoute gates lead image priority on post.prioritizeLeadImage metadata", () => {
+  const defaultSlug = "__test-default-lazy-post__"
+  const heroSlug = "__test-hero-priority-post__"
+  const markdown = [
+    "# Hero Post",
+    "",
+    "![Lead](/blog/blog1.webp)",
+    "",
+    "![Follow-up](/blog/blog1.webp)",
+  ].join("\n")
+
+  BLOG_POSTS.push(
+    {
+      id: defaultSlug,
+      slug: defaultSlug,
+      title: { en: "Default Lazy Post", zh: "默认懒加载文章" },
+      date: "2026-04-19",
+      tags: ["experience"],
+      excerpt: { en: "Default lazy excerpt", zh: "默认懒加载摘要" },
+      contentLanguage: "en",
+      markdown,
+    },
+    {
+      id: heroSlug,
+      slug: heroSlug,
+      title: { en: "Hero Priority Post", zh: "首图高优文章" },
+      date: "2026-04-19",
+      tags: ["experience"],
+      excerpt: { en: "Hero priority excerpt", zh: "首图高优摘要" },
+      contentLanguage: "en",
+      prioritizeLeadImage: true,
+      markdown,
+    },
   )
-  const imgs = Array.from(mixedHtml.matchAll(/<img\b([^>]*)>/g), (match) => match[1])
-  assert.equal(imgs.length, 2)
-  assert.match(imgs[0], /\bfetchpriority="high"/i)
-  assert.doesNotMatch(imgs[0], /\bloading="lazy"/i)
-  assert.doesNotMatch(imgs[1], /\bfetchpriority=/i)
-  assert.match(imgs[1], /\bloading="lazy"/i)
+
+  try {
+    const defaultHtml = renderToStaticMarkup(
+      React.createElement(
+        LanguageProvider,
+        null,
+        React.createElement(BlogPostRoute, { params: { slug: defaultSlug } }),
+      ),
+    )
+    const defaultImgs = Array.from(defaultHtml.matchAll(/<img\b([^>]*)>/g), (match) => match[1])
+    assert.equal(defaultImgs.length, 2)
+    assert.doesNotMatch(defaultImgs[0], /\bfetchpriority=/i)
+    assert.match(defaultImgs[0], /\bloading="lazy"/i)
+    assert.doesNotMatch(defaultImgs[1], /\bfetchpriority=/i)
+    assert.match(defaultImgs[1], /\bloading="lazy"/i)
+
+    const heroHtml = renderToStaticMarkup(
+      React.createElement(
+        LanguageProvider,
+        null,
+        React.createElement(BlogPostRoute, { params: { slug: heroSlug } }),
+      ),
+    )
+    const heroImgs = Array.from(heroHtml.matchAll(/<img\b([^>]*)>/g), (match) => match[1])
+    assert.equal(heroImgs.length, 2)
+    assert.match(heroImgs[0], /\bfetchpriority="high"/i)
+    assert.doesNotMatch(heroImgs[0], /\bloading="lazy"/i)
+    assert.doesNotMatch(heroImgs[1], /\bfetchpriority=/i)
+    assert.match(heroImgs[1], /\bloading="lazy"/i)
+  } finally {
+    for (const slug of [heroSlug, defaultSlug]) {
+      const index = BLOG_POSTS.findIndex((entry) => entry.slug === slug)
+      if (index !== -1) BLOG_POSTS.splice(index, 1)
+    }
+  }
 })
 
 test("BlogPostRoute omits the table of contents when an article has fewer than three headings", () => {

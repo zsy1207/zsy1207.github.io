@@ -20,6 +20,7 @@ const inter = localFont({
   weight: "100 900",
   style: "normal",
   display: "swap",
+  preload: false,
   adjustFontFallback: "Arial",
   variable: "--font-inter",
 })
