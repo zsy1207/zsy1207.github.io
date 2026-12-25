@@ -474,6 +474,175 @@ test("attachHorizontalScrollFade shares one ResizeObserver, avoids window.resize
   }
 })
 
+test("attachHorizontalScrollFade retains all subscribers on shared targets and unobserves only when the last subscriber is removed", () => {
+  const globals = globalThis as unknown as {
+    ResizeObserver?: typeof ResizeObserver
+    window?: typeof window
+    requestAnimationFrame?: typeof requestAnimationFrame
+    cancelAnimationFrame?: typeof cancelAnimationFrame
+  }
+  const origResizeObserver = globals.ResizeObserver
+  const origWindow = globals.window
+  const origRAF = globals.requestAnimationFrame
+  const origCAF = globals.cancelAnimationFrame
+
+  interface MockResizeObserverInstance {
+    callback: ResizeObserverCallback
+    observed: Element[]
+    unobserved: Element[]
+    trigger: (targets: Element[]) => void
+  }
+
+  const observerInstances: MockResizeObserverInstance[] = []
+  class MockResizeObserver {
+    callback: ResizeObserverCallback
+    observed: Element[] = []
+    unobserved: Element[] = []
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback
+      observerInstances.push(this)
+    }
+    observe(target: Element) {
+      this.observed.push(target)
+    }
+    unobserve(target: Element) {
+      this.unobserved.push(target)
+    }
+    disconnect() {}
+    trigger(targets: Element[]) {
+      const entries = targets.map((target) => ({ target }) as ResizeObserverEntry)
+      this.callback(entries, this as unknown as ResizeObserver)
+    }
+  }
+
+  let nextRafId = 1
+  const pendingRafs = new Map<number, FrameRequestCallback>()
+  const fakeRAF = (cb: FrameRequestCallback) => {
+    const id = nextRafId++
+    pendingRafs.set(id, cb)
+    return id
+  }
+  const fakeCAF = (id: number) => {
+    pendingRafs.delete(id)
+  }
+
+  function createFakeContainer(
+    initial: { scrollLeft: number; clientWidth: number; scrollWidth: number },
+    firstElementChild: Element | null,
+  ) {
+    let geometryReads = 0
+    const state = { ...initial, firstElementChild }
+    return {
+      get scrollLeft() {
+        geometryReads += 1
+        return state.scrollLeft
+      },
+      set scrollLeft(v: number) {
+        state.scrollLeft = v
+      },
+      get clientWidth() {
+        geometryReads += 1
+        return state.clientWidth
+      },
+      set clientWidth(v: number) {
+        state.clientWidth = v
+      },
+      get scrollWidth() {
+        geometryReads += 1
+        return state.scrollWidth
+      },
+      set scrollWidth(v: number) {
+        state.scrollWidth = v
+      },
+      get firstElementChild() {
+        return state.firstElementChild
+      },
+      set firstElementChild(v: Element | null) {
+        state.firstElementChild = v
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      get geometryReads() {
+        return geometryReads
+      },
+    }
+  }
+
+  try {
+    globals.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver
+    globals.requestAnimationFrame = fakeRAF
+    globals.cancelAnimationFrame = fakeCAF
+
+    const innerChild = {} as Element
+    const inner = createFakeContainer({ scrollLeft: 0, clientWidth: 300, scrollWidth: 300 }, innerChild)
+    const outer = createFakeContainer(
+      { scrollLeft: 0, clientWidth: 300, scrollWidth: 300 },
+      inner as unknown as Element,
+    )
+
+    const outerStates: ScrollFadeState[] = []
+    const innerStates: ScrollFadeState[] = []
+
+    const cleanupOuter = attachHorizontalScrollFade(outer as unknown as HTMLElement, (next) =>
+      outerStates.push(next),
+    )
+    const cleanupInner = attachHorizontalScrollFade(inner as unknown as HTMLElement, (next) =>
+      innerStates.push(next),
+    )
+
+    assert.equal(observerInstances.length, 1, "expected a single shared ResizeObserver")
+    const sharedObserver = observerInstances[0]
+    // Shared target `inner` should only be observed once even with two subscribers
+    assert.deepEqual(sharedObserver.observed, [
+      outer as unknown as Element,
+      inner as unknown as Element,
+      innerChild,
+    ])
+
+    // Initial delivery for all targets deduplicates callbacks per subscriber
+    sharedObserver.trigger([outer as unknown as Element, inner as unknown as Element, innerChild])
+    assert.deepEqual(outerStates, ["none"])
+    assert.deepEqual(innerStates, ["none"])
+    assert.equal(outer.geometryReads, 3, "expected outer callback to run once in deduplicated batch")
+    assert.equal(inner.geometryReads, 3, "expected inner callback to run once in deduplicated batch")
+
+    // Inner widens to 600px while outer stays 300px; outer scrollWidth becomes 600px
+    inner.clientWidth = 600
+    inner.scrollWidth = 600
+    outer.scrollWidth = 600
+    sharedObserver.trigger([inner as unknown as Element, innerChild])
+    assert.deepEqual(outerStates, ["none", "right"], "expected outer fade to update when shared inner target resizes")
+    assert.deepEqual(innerStates, ["none", "none"])
+    assert.equal(outer.geometryReads, 6)
+    assert.equal(inner.geometryReads, 6, "expected inner callback to stay deduplicated across inner + innerChild")
+
+    // Cleaning up inner must not unobserve shared `inner` target while outer still subscribes
+    cleanupInner()
+    assert.deepEqual(sharedObserver.unobserved, [innerChild])
+
+    // Outer continues receiving updates when `inner` resizes back to 300px
+    outer.scrollWidth = 300
+    sharedObserver.trigger([inner as unknown as Element])
+    assert.deepEqual(outerStates, ["none", "right", "none"])
+    assert.deepEqual(innerStates, ["none", "none"], "expected cleaned-up inner callback not to run")
+    assert.equal(outer.geometryReads, 9)
+    assert.equal(inner.geometryReads, 6)
+
+    // Cleaning up outer removes the last subscriber and unobserves both outer and inner
+    cleanupOuter()
+    assert.deepEqual(sharedObserver.unobserved, [
+      innerChild,
+      outer as unknown as Element,
+      inner as unknown as Element,
+    ])
+  } finally {
+    globals.ResizeObserver = origResizeObserver
+    globals.window = origWindow
+    globals.requestAnimationFrame = origRAF
+    globals.cancelAnimationFrame = origCAF
+  }
+})
+
 test("attachHorizontalScrollFade falls back to initial rAF and window.resize when ResizeObserver is unavailable", () => {
   const globals = globalThis as unknown as {
     ResizeObserver?: typeof ResizeObserver

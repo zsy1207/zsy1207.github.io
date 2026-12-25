@@ -20,30 +20,67 @@ export function computeScrollFadeState(
   return "none"
 }
 
-let sharedResizeObserver: ResizeObserver | null = null
-let sharedResizeObserverCtor: typeof ResizeObserver | null = null
-const resizeCallbacks = new WeakMap<Element, () => void>()
+interface SharedResizeObserverState {
+  ctor: typeof ResizeObserver
+  observer: ResizeObserver
+  callbacks: WeakMap<Element, Set<() => void>>
+}
 
-function getSharedResizeObserver(): ResizeObserver | null {
+let sharedResizeObserverState: SharedResizeObserverState | null = null
+
+function getSharedResizeObserverState(): SharedResizeObserverState | null {
   if (typeof ResizeObserver === "undefined") {
     return null
   }
-  if (!sharedResizeObserver || sharedResizeObserverCtor !== ResizeObserver) {
-    sharedResizeObserverCtor = ResizeObserver
-    sharedResizeObserver = new ResizeObserver((entries) => {
-      const callbacks = new Set<() => void>()
+  if (!sharedResizeObserverState || sharedResizeObserverState.ctor !== ResizeObserver) {
+    const callbacks = new WeakMap<Element, Set<() => void>>()
+    const observer = new ResizeObserver((entries) => {
+      const pending = new Set<() => void>()
       for (const entry of entries) {
-        const callback = resizeCallbacks.get(entry.target)
-        if (callback) {
-          callbacks.add(callback)
+        const subscribers = callbacks.get(entry.target)
+        if (subscribers) {
+          for (const callback of subscribers) {
+            pending.add(callback)
+          }
         }
       }
-      for (const callback of callbacks) {
+      for (const callback of pending) {
         callback()
       }
     })
+    sharedResizeObserverState = { ctor: ResizeObserver, observer, callbacks }
   }
-  return sharedResizeObserver
+  return sharedResizeObserverState
+}
+
+function observeResizeTarget(
+  state: SharedResizeObserverState,
+  target: Element,
+  callback: () => void,
+): boolean {
+  let subscribers = state.callbacks.get(target)
+  const isNewTarget = !subscribers
+  if (!subscribers) {
+    subscribers = new Set()
+    state.callbacks.set(target, subscribers)
+    state.observer.observe(target)
+  }
+  subscribers.add(callback)
+  return isNewTarget
+}
+
+function unobserveResizeTarget(
+  state: SharedResizeObserverState,
+  target: Element,
+  callback: () => void,
+): void {
+  const subscribers = state.callbacks.get(target)
+  if (!subscribers) return
+  subscribers.delete(callback)
+  if (subscribers.size === 0) {
+    state.callbacks.delete(target)
+    state.observer.unobserve(target)
+  }
 }
 
 export function attachHorizontalScrollFade(
@@ -73,15 +110,17 @@ export function attachHorizontalScrollFade(
 
   el.addEventListener("scroll", scheduleUpdate, { passive: true })
 
-  const observer = getSharedResizeObserver()
-  const firstChild = observer ? el.firstElementChild : null
+  const observerState = getSharedResizeObserverState()
+  const firstChild = observerState ? el.firstElementChild : null
 
-  if (observer) {
-    resizeCallbacks.set(el, update)
-    observer.observe(el)
+  if (observerState) {
+    let observedNewTarget = observeResizeTarget(observerState, el, update)
     if (firstChild) {
-      resizeCallbacks.set(firstChild, update)
-      observer.observe(firstChild)
+      observedNewTarget =
+        observeResizeTarget(observerState, firstChild, update) || observedNewTarget
+    }
+    if (!observedNewTarget) {
+      scheduleUpdate()
     }
   } else {
     scheduleUpdate()
@@ -99,12 +138,10 @@ export function attachHorizontalScrollFade(
       }
       rafId = null
     }
-    if (observer) {
-      observer.unobserve(el)
-      resizeCallbacks.delete(el)
+    if (observerState) {
+      unobserveResizeTarget(observerState, el, update)
       if (firstChild) {
-        observer.unobserve(firstChild)
-        resizeCallbacks.delete(firstChild)
+        unobserveResizeTarget(observerState, firstChild, update)
       }
     } else if (typeof window !== "undefined") {
       window.removeEventListener("resize", scheduleUpdate)
