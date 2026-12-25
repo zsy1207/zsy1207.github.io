@@ -643,6 +643,166 @@ test("attachHorizontalScrollFade retains all subscribers on shared targets and u
   }
 })
 
+test("attachHorizontalScrollFade schedules initial rAF when primary target is already observed even if a non-replaced inline child is newly observed", () => {
+  const globals = globalThis as unknown as {
+    ResizeObserver?: typeof ResizeObserver
+    window?: typeof window
+    requestAnimationFrame?: typeof requestAnimationFrame
+    cancelAnimationFrame?: typeof cancelAnimationFrame
+  }
+  const origResizeObserver = globals.ResizeObserver
+  const origWindow = globals.window
+  const origRAF = globals.requestAnimationFrame
+  const origCAF = globals.cancelAnimationFrame
+
+  interface MockResizeObserverInstance {
+    callback: ResizeObserverCallback
+    observed: Element[]
+    unobserved: Element[]
+    trigger: (targets: Element[]) => void
+  }
+
+  const observerInstances: MockResizeObserverInstance[] = []
+  class MockResizeObserver {
+    callback: ResizeObserverCallback
+    observed: Element[] = []
+    unobserved: Element[] = []
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback
+      observerInstances.push(this)
+    }
+    observe(target: Element) {
+      this.observed.push(target)
+    }
+    unobserve(target: Element) {
+      this.unobserved.push(target)
+    }
+    disconnect() {}
+    trigger(targets: Element[]) {
+      const entries = targets.map((target) => ({ target }) as ResizeObserverEntry)
+      this.callback(entries, this as unknown as ResizeObserver)
+    }
+  }
+
+  let nextRafId = 1
+  const pendingRafs = new Map<number, FrameRequestCallback>()
+  const fakeRAF = (cb: FrameRequestCallback) => {
+    const id = nextRafId++
+    pendingRafs.set(id, cb)
+    return id
+  }
+  const fakeCAF = (id: number) => {
+    pendingRafs.delete(id)
+  }
+  const flushRafs = () => {
+    const entries = Array.from(pendingRafs.entries())
+    pendingRafs.clear()
+    for (const [, cb] of entries) {
+      cb(16)
+    }
+  }
+
+  function createFakeContainer(
+    initial: { scrollLeft: number; clientWidth: number; scrollWidth: number },
+    firstElementChild: Element | null,
+  ) {
+    let geometryReads = 0
+    const state = { ...initial, firstElementChild }
+    return {
+      get scrollLeft() {
+        geometryReads += 1
+        return state.scrollLeft
+      },
+      get clientWidth() {
+        geometryReads += 1
+        return state.clientWidth
+      },
+      get scrollWidth() {
+        geometryReads += 1
+        return state.scrollWidth
+      },
+      get firstElementChild() {
+        return state.firstElementChild
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      get geometryReads() {
+        return geometryReads
+      },
+    }
+  }
+
+  try {
+    globals.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver
+    globals.requestAnimationFrame = fakeRAF
+    globals.cancelAnimationFrame = fakeCAF
+
+    // Non-replaced inline <code> child does not produce ResizeObserver notifications per spec
+    const inlineCodeChild = { tagName: "CODE" } as unknown as Element
+    const inner = createFakeContainer(
+      { scrollLeft: 0, clientWidth: 300, scrollWidth: 700 },
+      inlineCodeChild,
+    )
+    const outer = createFakeContainer(
+      { scrollLeft: 0, clientWidth: 300, scrollWidth: 300 },
+      inner as unknown as Element,
+    )
+
+    const outerStates: ScrollFadeState[] = []
+    const innerStates: ScrollFadeState[] = []
+
+    const cleanupOuter = attachHorizontalScrollFade(outer as unknown as HTMLElement, (next) =>
+      outerStates.push(next),
+    )
+    assert.equal(observerInstances.length, 1)
+    assert.equal(pendingRafs.size, 0, "expected newly observed outer primary target not to schedule an extra rAF")
+
+    const sharedObserver = observerInstances[0]
+    assert.deepEqual(sharedObserver.observed, [
+      outer as unknown as Element,
+      inner as unknown as Element,
+    ])
+
+    // Initial ResizeObserver delivery for outer already covered inner before inner is attached itself
+    sharedObserver.trigger([outer as unknown as Element, inner as unknown as Element])
+    assert.deepEqual(outerStates, ["none"])
+
+    // Late overlapping subscriber attaches inner (already observed) with a newly observed inline <code> child
+    const cleanupInner = attachHorizontalScrollFade(inner as unknown as HTMLElement, (next) =>
+      innerStates.push(next),
+    )
+    assert.deepEqual(sharedObserver.observed, [
+      outer as unknown as Element,
+      inner as unknown as Element,
+      inlineCodeChild,
+    ])
+    assert.equal(inner.geometryReads, 0, "expected no synchronous mount geometry reads on inner")
+    assert.equal(
+      pendingRafs.size,
+      1,
+      "expected initial rAF to be scheduled when primary target is already observed despite newly observed inline child",
+    )
+
+    // Spec-faithful: no ResizeObserver callback fires for inner or its non-replaced inline <code> child
+    flushRafs()
+    assert.deepEqual(innerStates, ["right"], "expected inner initial fade to resolve via rAF")
+    assert.equal(inner.geometryReads, 3)
+
+    cleanupInner()
+    cleanupOuter()
+    assert.deepEqual(sharedObserver.unobserved, [
+      inlineCodeChild,
+      outer as unknown as Element,
+      inner as unknown as Element,
+    ])
+  } finally {
+    globals.ResizeObserver = origResizeObserver
+    globals.window = origWindow
+    globals.requestAnimationFrame = origRAF
+    globals.cancelAnimationFrame = origCAF
+  }
+})
+
 test("attachHorizontalScrollFade falls back to initial rAF and window.resize when ResizeObserver is unavailable", () => {
   const globals = globalThis as unknown as {
     ResizeObserver?: typeof ResizeObserver

@@ -114,12 +114,11 @@ export function attachHorizontalScrollFade(
   const firstChild = observerState ? el.firstElementChild : null
 
   if (observerState) {
-    let observedNewTarget = observeResizeTarget(observerState, el, update)
+    const observedPrimaryTarget = observeResizeTarget(observerState, el, update)
     if (firstChild) {
-      observedNewTarget =
-        observeResizeTarget(observerState, firstChild, update) || observedNewTarget
+      observeResizeTarget(observerState, firstChild, update)
     }
-    if (!observedNewTarget) {
+    if (!observedPrimaryTarget) {
       scheduleUpdate()
     }
   } else {
