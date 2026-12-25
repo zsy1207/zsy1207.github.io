@@ -6,7 +6,11 @@ import BlogPostRoute from "../app/(routes)/blogs/[slug]/page"
 import { BlogPostBody, renderBlogPostBody } from "../components/blog-posts/blog-post-body"
 import { getCodeBlockLabel } from "../components/blog-posts/code-block"
 import { getScrollableTableLabel } from "../components/blog-posts/scrollable-table"
-import { computeScrollFadeState } from "../components/blog-posts/use-horizontal-scroll-fade"
+import {
+  attachHorizontalScrollFade,
+  computeScrollFadeState,
+  type ScrollFadeState,
+} from "../components/blog-posts/use-horizontal-scroll-fade"
 import { BLOG_POSTS } from "../content/blog-posts"
 import { codexRemoteHpcGuidePost } from "../content/blog-posts/codex-remote-guide"
 import { LanguageProvider } from "../context/language-context"
@@ -248,6 +252,310 @@ test("computeScrollFadeState reports none, right, both, and left states accurate
   assert.equal(computeScrollFadeState(0, 500, 900), "right")
   assert.equal(computeScrollFadeState(120, 500, 900), "both")
   assert.equal(computeScrollFadeState(400, 500, 900), "left")
+})
+
+test("attachHorizontalScrollFade shares one ResizeObserver, avoids window.resize, coalesces scroll frames, and unobserves cleanly", () => {
+  const globals = globalThis as unknown as {
+    ResizeObserver?: typeof ResizeObserver
+    window?: typeof window
+    requestAnimationFrame?: typeof requestAnimationFrame
+    cancelAnimationFrame?: typeof cancelAnimationFrame
+  }
+  const origResizeObserver = globals.ResizeObserver
+  const origWindow = globals.window
+  const origRAF = globals.requestAnimationFrame
+  const origCAF = globals.cancelAnimationFrame
+
+  interface MockResizeObserverInstance {
+    callback: ResizeObserverCallback
+    observed: Element[]
+    unobserved: Element[]
+    trigger: (targets: Element[]) => void
+  }
+
+  const observerInstances: MockResizeObserverInstance[] = []
+  class MockResizeObserver {
+    callback: ResizeObserverCallback
+    observed: Element[] = []
+    unobserved: Element[] = []
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback
+      observerInstances.push(this)
+    }
+    observe(target: Element) {
+      this.observed.push(target)
+    }
+    unobserve(target: Element) {
+      this.unobserved.push(target)
+    }
+    disconnect() {}
+    trigger(targets: Element[]) {
+      const entries = targets.map((target) => ({ target }) as ResizeObserverEntry)
+      this.callback(entries, this as unknown as ResizeObserver)
+    }
+  }
+
+  const windowResizeListeners: EventListener[] = []
+  const fakeWindow = {
+    addEventListener(type: string, listener: EventListener) {
+      if (type === "resize") windowResizeListeners.push(listener)
+    },
+    removeEventListener(type: string, listener: EventListener) {
+      if (type === "resize") {
+        const idx = windowResizeListeners.indexOf(listener)
+        if (idx !== -1) windowResizeListeners.splice(idx, 1)
+      }
+    },
+  }
+
+  let nextRafId = 1
+  const pendingRafs = new Map<number, FrameRequestCallback>()
+  const cancelledRafIds: number[] = []
+  const fakeRAF = (cb: FrameRequestCallback) => {
+    const id = nextRafId++
+    pendingRafs.set(id, cb)
+    return id
+  }
+  const fakeCAF = (id: number) => {
+    cancelledRafIds.push(id)
+    pendingRafs.delete(id)
+  }
+  const flushRafs = () => {
+    const entries = Array.from(pendingRafs.entries())
+    pendingRafs.clear()
+    for (const [, cb] of entries) {
+      cb(16)
+    }
+  }
+
+  function createFakeElement(initial: { scrollLeft: number; clientWidth: number; scrollWidth: number }) {
+    let geometryReads = 0
+    const child = {} as Element
+    const scrollListeners: Array<{ listener: EventListener; options?: AddEventListenerOptions | boolean }> = []
+    const state = { ...initial, firstElementChild: child as Element | null }
+    const el = {
+      get scrollLeft() {
+        geometryReads += 1
+        return state.scrollLeft
+      },
+      set scrollLeft(v: number) {
+        state.scrollLeft = v
+      },
+      get clientWidth() {
+        geometryReads += 1
+        return state.clientWidth
+      },
+      set clientWidth(v: number) {
+        state.clientWidth = v
+      },
+      get scrollWidth() {
+        geometryReads += 1
+        return state.scrollWidth
+      },
+      set scrollWidth(v: number) {
+        state.scrollWidth = v
+      },
+      get firstElementChild() {
+        return state.firstElementChild
+      },
+      set firstElementChild(v: Element | null) {
+        state.firstElementChild = v
+      },
+      addEventListener(type: string, listener: EventListener, options?: AddEventListenerOptions | boolean) {
+        if (type === "scroll") scrollListeners.push({ listener, options })
+      },
+      removeEventListener(type: string, listener: EventListener) {
+        if (type === "scroll") {
+          const idx = scrollListeners.findIndex((entry) => entry.listener === listener)
+          if (idx !== -1) scrollListeners.splice(idx, 1)
+        }
+      },
+      dispatchScroll() {
+        for (const entry of [...scrollListeners]) {
+          entry.listener({} as Event)
+        }
+      },
+      get geometryReads() {
+        return geometryReads
+      },
+      get scrollListeners() {
+        return scrollListeners
+      },
+      initialChild: child,
+    }
+    return el
+  }
+
+  try {
+    globals.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver
+    globals.window = fakeWindow as unknown as Window & typeof globalThis
+    globals.requestAnimationFrame = fakeRAF
+    globals.cancelAnimationFrame = fakeCAF
+
+    const el1 = createFakeElement({ scrollLeft: 0, clientWidth: 300, scrollWidth: 700 })
+    const el2 = createFakeElement({ scrollLeft: 0, clientWidth: 300, scrollWidth: 300 })
+    const states1: ScrollFadeState[] = []
+    const states2: ScrollFadeState[] = []
+
+    const cleanup1 = attachHorizontalScrollFade(el1 as unknown as HTMLElement, (next) => states1.push(next))
+    const cleanup2 = attachHorizontalScrollFade(el2 as unknown as HTMLElement, (next) => states2.push(next))
+
+    // Single shared ResizeObserver observing both elements and their firstElementChild
+    assert.equal(observerInstances.length, 1, "expected exactly one shared ResizeObserver instance")
+    assert.equal(windowResizeListeners.length, 0, "expected zero window.resize listeners when ResizeObserver exists")
+    assert.equal(el1.geometryReads, 0, "expected zero synchronous mount geometry reads on el1")
+    assert.equal(el2.geometryReads, 0, "expected zero synchronous mount geometry reads on el2")
+    assert.equal(el1.scrollListeners.length, 1)
+    assert.deepEqual(el1.scrollListeners[0].options, { passive: true })
+
+    const sharedObserver = observerInstances[0]
+    assert.deepEqual(sharedObserver.observed, [
+      el1 as unknown as Element,
+      el1.initialChild,
+      el2 as unknown as Element,
+      el2.initialChild,
+    ])
+
+    // Initial ResizeObserver batch with both el1 and el1.firstElementChild deduplicates to one read per instance
+    sharedObserver.trigger([
+      el1 as unknown as Element,
+      el1.initialChild,
+      el2 as unknown as Element,
+      el2.initialChild,
+    ])
+    assert.deepEqual(states1, ["right"])
+    assert.deepEqual(states2, ["none"])
+    assert.equal(el1.geometryReads, 3, "expected exactly one geometry read set (3 properties) for deduplicated batch")
+    assert.equal(el2.geometryReads, 3)
+
+    // Multiple scroll events within one frame coalesce into a single requestAnimationFrame update
+    el1.scrollLeft = 50
+    el1.dispatchScroll()
+    el1.scrollLeft = 150
+    el1.dispatchScroll()
+    el1.scrollLeft = 200
+    el1.dispatchScroll()
+    assert.equal(pendingRafs.size, 1, "expected burst scroll events to coalesce into one pending animation frame")
+    assert.equal(el1.geometryReads, 3, "expected no synchronous reads before animation frame flushes")
+
+    flushRafs()
+    assert.deepEqual(states1, ["right", "both"])
+    assert.equal(el1.geometryReads, 6, "expected exactly one geometry read set when animation frame flushes")
+
+    // Cleanup cancels pending rAF, removes scroll listener, and unobserves captured firstElementChild even if DOM changes
+    el1.scrollLeft = 400
+    el1.dispatchScroll()
+    assert.equal(pendingRafs.size, 1)
+    el1.firstElementChild = {} as Element
+    cleanup1()
+
+    assert.equal(pendingRafs.size, 0, "expected cleanup to cancel pending animation frame")
+    assert.equal(cancelledRafIds.length, 1)
+    assert.equal(el1.scrollListeners.length, 0, "expected cleanup to remove scroll listener")
+    assert.deepEqual(sharedObserver.unobserved, [el1 as unknown as Element, el1.initialChild])
+
+    // Stale observer notifications for cleaned-up element do not trigger updates
+    sharedObserver.trigger([el1 as unknown as Element, el1.initialChild])
+    assert.deepEqual(states1, ["right", "both"])
+    assert.equal(el1.geometryReads, 6)
+
+    cleanup2()
+    assert.deepEqual(sharedObserver.unobserved, [
+      el1 as unknown as Element,
+      el1.initialChild,
+      el2 as unknown as Element,
+      el2.initialChild,
+    ])
+  } finally {
+    globals.ResizeObserver = origResizeObserver
+    globals.window = origWindow
+    globals.requestAnimationFrame = origRAF
+    globals.cancelAnimationFrame = origCAF
+  }
+})
+
+test("attachHorizontalScrollFade falls back to initial rAF and window.resize when ResizeObserver is unavailable", () => {
+  const globals = globalThis as unknown as {
+    ResizeObserver?: typeof ResizeObserver
+    window?: typeof window
+    requestAnimationFrame?: typeof requestAnimationFrame
+    cancelAnimationFrame?: typeof cancelAnimationFrame
+  }
+  const origResizeObserver = globals.ResizeObserver
+  const origWindow = globals.window
+  const origRAF = globals.requestAnimationFrame
+  const origCAF = globals.cancelAnimationFrame
+
+  const windowResizeListeners: EventListener[] = []
+  const fakeWindow = {
+    addEventListener(type: string, listener: EventListener) {
+      if (type === "resize") windowResizeListeners.push(listener)
+    },
+    removeEventListener(type: string, listener: EventListener) {
+      if (type === "resize") {
+        const idx = windowResizeListeners.indexOf(listener)
+        if (idx !== -1) windowResizeListeners.splice(idx, 1)
+      }
+    },
+  }
+
+  let nextRafId = 1
+  const pendingRafs = new Map<number, FrameRequestCallback>()
+  const fakeRAF = (cb: FrameRequestCallback) => {
+    const id = nextRafId++
+    pendingRafs.set(id, cb)
+    return id
+  }
+  const fakeCAF = (id: number) => {
+    pendingRafs.delete(id)
+  }
+  const flushRafs = () => {
+    const entries = Array.from(pendingRafs.entries())
+    pendingRafs.clear()
+    for (const [, cb] of entries) {
+      cb(16)
+    }
+  }
+
+  const el = {
+    scrollLeft: 0,
+    clientWidth: 300,
+    scrollWidth: 600,
+    firstElementChild: null,
+    addEventListener() {},
+    removeEventListener() {},
+  }
+
+  try {
+    globals.ResizeObserver = undefined
+    globals.window = fakeWindow as unknown as Window & typeof globalThis
+    globals.requestAnimationFrame = fakeRAF
+    globals.cancelAnimationFrame = fakeCAF
+
+    const states: ScrollFadeState[] = []
+    const cleanup = attachHorizontalScrollFade(el as unknown as HTMLElement, (next) => states.push(next))
+
+    assert.equal(windowResizeListeners.length, 1, "expected fallback window.resize listener")
+    assert.equal(pendingRafs.size, 1, "expected initial rAF measurement in fallback mode")
+    assert.deepEqual(states, [])
+
+    flushRafs()
+    assert.deepEqual(states, ["right"])
+
+    el.scrollWidth = 300
+    windowResizeListeners[0]({} as Event)
+    assert.equal(pendingRafs.size, 1)
+    flushRafs()
+    assert.deepEqual(states, ["right", "none"])
+
+    cleanup()
+    assert.equal(windowResizeListeners.length, 0, "expected cleanup to remove fallback window.resize listener")
+  } finally {
+    globals.ResizeObserver = origResizeObserver
+    globals.window = origWindow
+    globals.requestAnimationFrame = origRAF
+    globals.cancelAnimationFrame = origCAF
+  }
 })
 
 test("BlogPostBody generates deterministic heading IDs with anchor links, maps h5 to anchored h2, and formats codex-remote-guide headings and inline code", () => {
