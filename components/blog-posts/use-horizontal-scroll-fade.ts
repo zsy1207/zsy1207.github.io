@@ -20,6 +20,134 @@ export function computeScrollFadeState(
   return "none"
 }
 
+interface SharedResizeObserverState {
+  ctor: typeof ResizeObserver
+  observer: ResizeObserver
+  callbacks: WeakMap<Element, Set<() => void>>
+}
+
+let sharedResizeObserverState: SharedResizeObserverState | null = null
+
+function getSharedResizeObserverState(): SharedResizeObserverState | null {
+  if (typeof ResizeObserver === "undefined") {
+    return null
+  }
+  if (!sharedResizeObserverState || sharedResizeObserverState.ctor !== ResizeObserver) {
+    const callbacks = new WeakMap<Element, Set<() => void>>()
+    const observer = new ResizeObserver((entries) => {
+      const pending = new Set<() => void>()
+      for (const entry of entries) {
+        const subscribers = callbacks.get(entry.target)
+        if (subscribers) {
+          for (const callback of subscribers) {
+            pending.add(callback)
+          }
+        }
+      }
+      for (const callback of pending) {
+        callback()
+      }
+    })
+    sharedResizeObserverState = { ctor: ResizeObserver, observer, callbacks }
+  }
+  return sharedResizeObserverState
+}
+
+function observeResizeTarget(
+  state: SharedResizeObserverState,
+  target: Element,
+  callback: () => void,
+): boolean {
+  let subscribers = state.callbacks.get(target)
+  const isNewTarget = !subscribers
+  if (!subscribers) {
+    subscribers = new Set()
+    state.callbacks.set(target, subscribers)
+    state.observer.observe(target)
+  }
+  subscribers.add(callback)
+  return isNewTarget
+}
+
+function unobserveResizeTarget(
+  state: SharedResizeObserverState,
+  target: Element,
+  callback: () => void,
+): void {
+  const subscribers = state.callbacks.get(target)
+  if (!subscribers) return
+  subscribers.delete(callback)
+  if (subscribers.size === 0) {
+    state.callbacks.delete(target)
+    state.observer.unobserve(target)
+  }
+}
+
+export function attachHorizontalScrollFade(
+  el: HTMLElement,
+  onFadeStateChange: (next: ScrollFadeState) => void,
+): () => void {
+  let rafId: number | null = null
+  let disposed = false
+
+  const update = () => {
+    if (disposed) return
+    const next = computeScrollFadeState(el.scrollLeft, el.clientWidth, el.scrollWidth)
+    onFadeStateChange(next)
+  }
+
+  const scheduleUpdate = () => {
+    if (disposed || rafId !== null) return
+    if (typeof requestAnimationFrame === "function") {
+      rafId = requestAnimationFrame(() => {
+        rafId = null
+        update()
+      })
+    } else {
+      update()
+    }
+  }
+
+  el.addEventListener("scroll", scheduleUpdate, { passive: true })
+
+  const observerState = getSharedResizeObserverState()
+  const firstChild = observerState ? el.firstElementChild : null
+
+  if (observerState) {
+    const observedPrimaryTarget = observeResizeTarget(observerState, el, update)
+    if (firstChild) {
+      observeResizeTarget(observerState, firstChild, update)
+    }
+    if (!observedPrimaryTarget) {
+      scheduleUpdate()
+    }
+  } else {
+    scheduleUpdate()
+    if (typeof window !== "undefined") {
+      window.addEventListener("resize", scheduleUpdate, { passive: true })
+    }
+  }
+
+  return () => {
+    disposed = true
+    el.removeEventListener("scroll", scheduleUpdate)
+    if (rafId !== null) {
+      if (typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rafId)
+      }
+      rafId = null
+    }
+    if (observerState) {
+      unobserveResizeTarget(observerState, el, update)
+      if (firstChild) {
+        unobserveResizeTarget(observerState, firstChild, update)
+      }
+    } else if (typeof window !== "undefined") {
+      window.removeEventListener("resize", scheduleUpdate)
+    }
+  }
+}
+
 export function useHorizontalScrollFade(
   ref: RefObject<HTMLElement | null>,
   enabled = true,
@@ -35,30 +163,9 @@ export function useHorizontalScrollFade(
     const el = ref.current
     if (!el) return
 
-    const update = () => {
-      const next = computeScrollFadeState(el.scrollLeft, el.clientWidth, el.scrollWidth)
+    return attachHorizontalScrollFade(el, (next) => {
       setFadeState((prev) => (prev === next ? prev : next))
-    }
-
-    update()
-    el.addEventListener("scroll", update, { passive: true })
-
-    let observer: ResizeObserver | null = null
-    if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(update)
-      observer.observe(el)
-      if (el.firstElementChild) {
-        observer.observe(el.firstElementChild)
-      }
-    }
-
-    window.addEventListener("resize", update, { passive: true })
-
-    return () => {
-      el.removeEventListener("scroll", update)
-      window.removeEventListener("resize", update)
-      observer?.disconnect()
-    }
+    })
   }, [ref, enabled])
 
   return fadeState
