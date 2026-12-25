@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useLanguage } from "@/context/language-context"
+import { useLanguage, useLanguageReady } from "@/context/language-context"
 import { useAnimation } from "@/context/animation-context"
 import { SWITCH_THUMB, SWITCH_TRACK } from "@/components/theme-toggle"
 import { cn } from "@/lib/utils"
@@ -11,7 +11,8 @@ const LANGUAGE_BUTTON =
 
 /** Two-option language toggle group matching the theme toggle pill aesthetic. */
 export function LanguageSwitcher() {
-  const { language, setLanguage, ready } = useLanguage()
+  const { language, setLanguage } = useLanguage()
+  const ready = useLanguageReady()
   const { enabled } = useAnimation()
   const isEnglish = language === "en"
   const [motionReady, setMotionReady] = useState(false)

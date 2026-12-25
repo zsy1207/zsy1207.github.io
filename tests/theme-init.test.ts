@@ -7,11 +7,13 @@ function runBootstrap({
   storedTheme = null,
   storedLanguage = null,
   systemDark = false,
+  reducedMotion = false,
   storageBlocked = false,
 }: {
   storedTheme?: string | null
   storedLanguage?: string | null
   systemDark?: boolean
+  reducedMotion?: boolean
   storageBlocked?: boolean
 }) {
   const classUpdates: { name: string; enabled: boolean }[] = []
@@ -37,8 +39,9 @@ function runBootstrap({
       setItem() { throw new Error("Preference bootstrap must not overwrite a preference") },
     },
     matchMedia(query: string) {
-      assert.equal(query, "(prefers-color-scheme: dark)")
-      return { matches: systemDark }
+      if (query === "(prefers-color-scheme: dark)") return { matches: systemDark }
+      if (query === "(prefers-reduced-motion: reduce)") return { matches: reducedMotion }
+      assert.fail(`unexpected matchMedia query: ${query}`)
     },
     setTimeout(fn: () => void, delay: number) {
       timers.push({ fn, delay })
@@ -51,6 +54,7 @@ function runBootstrap({
   assert.equal(classUpdates[0].name, "dark")
   return {
     dark: classUpdates[0].enabled,
+    motion: attributes.get("data-motion"),
     get lang() { return documentElement.lang },
     documentElement,
     attributes,
@@ -116,4 +120,18 @@ test("saved en, missing, or invalid language defaults to html[lang='en'] without
     assert.equal(result.attributes.has("data-lang-pending"), false)
     assert.equal(result.timers.length, 0)
   }
+})
+
+test("data-motion is initialized synchronously before first paint for normal and reduced motion", () => {
+  const normal = runBootstrap({ reducedMotion: false })
+  assert.equal(normal.motion, "full")
+
+  const reduced = runBootstrap({ reducedMotion: true })
+  assert.equal(reduced.motion, "reduced")
+
+  const blockedStorageReduced = runBootstrap({ reducedMotion: true, storageBlocked: true })
+  assert.equal(blockedStorageReduced.motion, "reduced")
+
+  const blockedStorageNormal = runBootstrap({ reducedMotion: false, storageBlocked: true })
+  assert.equal(blockedStorageNormal.motion, "full")
 })

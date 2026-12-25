@@ -20,9 +20,10 @@ function getReducedMotionPreference() {
   return window.matchMedia(REDUCED_MOTION_QUERY).matches
 }
 
-// Start without motion on the server and during hydration; never animate before
-// the browser's accessibility preference is known.
-function getServerPreference() { return true }
+// Match the default normal-motion client snapshot during hydration; CSS
+// @media (prefers-reduced-motion: reduce) and THEME_INIT_SCRIPT already
+// disable motion before first paint when reduced motion is requested.
+function getServerPreference() { return false }
 
 export function AnimationProvider({ children }: { children: ReactNode }) {
   const prefersReducedMotion = useSyncExternalStore(subscribeToMotionPreference, getReducedMotionPreference, getServerPreference)
@@ -32,7 +33,10 @@ export function AnimationProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({ enabled, toggleAnimations }), [enabled, toggleAnimations])
 
   useEffect(() => {
-    document.documentElement.dataset.motion = enabled ? "full" : "reduced"
+    const nextMotion = enabled ? "full" : "reduced"
+    if (document.documentElement.dataset.motion !== nextMotion) {
+      document.documentElement.dataset.motion = nextMotion
+    }
   }, [enabled])
 
   return (
