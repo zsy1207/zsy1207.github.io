@@ -116,7 +116,7 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
         : "复制代码失败"
 
   return (
-    <div className="my-5 max-w-full overflow-hidden rounded-xl border border-rule-strong bg-card/85 shadow-surface dark:bg-card/95">
+    <div className="my-5 max-w-full overflow-hidden rounded-xl border border-rule-strong bg-code-surface shadow-surface">
       <div className="flex items-center justify-between gap-3 border-b border-rule bg-secondary/80 px-4 py-2 text-xs text-muted-foreground dark:bg-secondary/55">
         <span className="min-w-0 select-none truncate font-mono tracking-normal">{label}</span>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -160,8 +160,10 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
               setIsWrapped((prev) => !prev)
             }}
             className={cn(
-              "focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors duration-150 hover:text-foreground",
-              isWrapped ? "bg-background text-foreground" : "text-muted-foreground",
+              "focus-ring inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors duration-150 hover:bg-accent/70 hover:text-foreground",
+              isWrapped
+                ? "border-rule bg-background text-foreground shadow-control-subtle"
+                : "border-transparent text-muted-foreground",
             )}
           >
             <WrapText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -178,7 +180,7 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
             onClick={handleCopy}
             aria-label={ready ? copyActionLabel : undefined}
             aria-labelledby={ready ? undefined : copyLabelId}
-            className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground"
+            className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-accent/70 hover:text-foreground"
           >
             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
             <span><Bilingual en="Copy" zh="复制" /></span>
@@ -209,11 +211,11 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
         aria-labelledby={labelId}
         data-scroll-fade={isWrapped ? "none" : scrollFade}
         data-wrapped={isWrapped ? "true" : "false"}
-        className="focus-ring focus-ring-inset max-w-full overflow-x-auto px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground"
+        className="focus-ring focus-ring-inset max-w-full overflow-x-auto rounded-b-[11px] px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground"
         style={
           isWrapped
-            ? { borderBottomLeftRadius: 11, borderBottomRightRadius: 11, overscrollBehaviorX: "contain", whiteSpace: "pre-wrap", overflowWrap: "break-word" }
-            : { borderBottomLeftRadius: 11, borderBottomRightRadius: 11, overscrollBehaviorX: "contain", whiteSpace: "pre", overflowWrap: "normal" }
+            ? { overscrollBehaviorX: "contain", whiteSpace: "pre-wrap", overflowWrap: "break-word" }
+            : { overscrollBehaviorX: "contain", whiteSpace: "pre", overflowWrap: "normal" }
         }
       >
         <code className={cn("font-mono", language && `language-${language}`)}>{children}</code>

@@ -47,6 +47,17 @@ function hslToRgb([h, sPct, lPct]: [number, number, number]): Rgb {
   return [(r + m) * 255, (g + m) * 255, (b + m) * 255]
 }
 
+function hexToRgb(raw: string): Rgb {
+  const match = raw.trim().match(/^#([0-9a-f]{6})$/i)
+  assert.ok(match, `Expected 6-digit hex color "#rrggbb", got: ${raw}`)
+  const hex = match[1]
+  return [
+    parseInt(hex.slice(0, 2), 16),
+    parseInt(hex.slice(2, 4), 16),
+    parseInt(hex.slice(4, 6), 16),
+  ]
+}
+
 function extractBlockTokens(css: string, selectorPattern: RegExp): Record<string, string> {
   const blockMatch = css.match(selectorPattern)
   assert.ok(blockMatch, `Could not find CSS block matching ${selectorPattern}`)
@@ -146,6 +157,7 @@ test("app/globals.css defines semantic ink and hairline tokens with >= 4.5:1 bod
     "--rule-subtle",
     "--rule",
     "--rule-strong",
+    "--code-surface",
   ] as const
 
   for (const [theme, tokens] of [
@@ -159,8 +171,10 @@ test("app/globals.css defines semantic ink and hairline tokens with >= 4.5:1 bod
     }
 
     const bodyRgb = hslToRgb(parseHslToken(tokens["--body-foreground"]))
+    const fgRgb = hslToRgb(parseHslToken(tokens["--foreground"]))
     const bgRgb = hslToRgb(parseHslToken(tokens["--background"]))
     const cardRgb = hslToRgb(parseHslToken(tokens["--card"]))
+    const codeSurfaceRgb = hslToRgb(parseHslToken(tokens["--code-surface"]))
 
     for (const [surfaceName, surfaceRgb] of [
       ["--background", bgRgb],
@@ -172,6 +186,12 @@ test("app/globals.css defines semantic ink and hairline tokens with >= 4.5:1 bod
         `${theme} --body-foreground on ${surfaceName} has ${ratio.toFixed(2)}:1 contrast, expected >= 4.5:1`
       )
     }
+
+    const codeFgRatio = contrastRatio(fgRgb, codeSurfaceRgb)
+    assert.ok(
+      codeFgRatio >= 4.5,
+      `${theme} --foreground on --code-surface has ${codeFgRatio.toFixed(2)}:1 contrast, expected >= 4.5:1`
+    )
   }
 
   for (const token of requiredTokens) {
@@ -183,7 +203,42 @@ test("app/globals.css defines semantic ink and hairline tokens with >= 4.5:1 bod
   }
 })
 
-test("tailwind.config.js exposes body-foreground and rule semantic tokens under theme.extend.colors", () => {
+test("light --foreground and all six light .tok-* syntax colors achieve >= 4.5:1 contrast on --code-surface", () => {
+  const cssPath = path.resolve(__dirname, "..", "app", "globals.css")
+  const css = fs.readFileSync(cssPath, "utf8")
+
+  const lightTokens = extractBlockTokens(css, /:root\s*\{([^}]*--background:[^}]*)\}/)
+  assert.ok(lightTokens["--code-surface"], "Missing --code-surface in light theme")
+  const codeSurfaceRgb = hslToRgb(parseHslToken(lightTokens["--code-surface"]))
+  const fgRgb = hslToRgb(parseHslToken(lightTokens["--foreground"]))
+
+  const fgRatio = contrastRatio(fgRgb, codeSurfaceRgb)
+  assert.ok(
+    fgRatio >= 4.5,
+    `light --foreground on --code-surface has ${fgRatio.toFixed(2)}:1 contrast, expected >= 4.5:1`
+  )
+
+  const syntaxClasses = [
+    "tok-comment",
+    "tok-keyword",
+    "tok-flag",
+    "tok-string",
+    "tok-variable",
+    "tok-number",
+  ] as const
+
+  for (const cls of syntaxClasses) {
+    const match = css.match(new RegExp(`^\\.${cls}\\s*\\{[^}]*color\\s*:\\s*(#[0-9a-fA-F]{6})`, "m"))
+    assert.ok(match, `Missing light-mode .${cls} color rule in app/globals.css`)
+    const ratio = contrastRatio(hexToRgb(match[1]), codeSurfaceRgb)
+    assert.ok(
+      ratio >= 4.5,
+      `light .${cls} (${match[1]}) on --code-surface has ${ratio.toFixed(2)}:1 contrast, expected >= 4.5:1`
+    )
+  }
+})
+
+test("tailwind.config.js exposes body-foreground, code-surface, and rule semantic tokens under theme.extend.colors", () => {
   const configPath = path.resolve(__dirname, "..", "tailwind.config.js")
   const config = require(configPath) as {
     theme?: {
@@ -195,6 +250,7 @@ test("tailwind.config.js exposes body-foreground and rule semantic tokens under 
   const colors = config.theme?.extend?.colors
   assert.ok(colors, "Expected theme.extend.colors in tailwind.config.js")
   assert.equal(colors["body-foreground"], "hsl(var(--body-foreground))")
+  assert.equal(colors["code-surface"], "hsl(var(--code-surface))")
   assert.deepEqual(colors.rule, {
     DEFAULT: "hsl(var(--rule))",
     subtle: "hsl(var(--rule-subtle))",
