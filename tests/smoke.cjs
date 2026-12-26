@@ -3623,6 +3623,10 @@ async function main() {
     const postHydrationEnBlogState = await enBlogPage.evaluate(() => {
       const copyBtn = window.__preHydrationCopyButton
       const contentBoundary = document.querySelector('article > div[lang]')
+      const figcaption = document.querySelector('article figure figcaption')
+      const figcaptionSpans = figcaption ? Array.from(figcaption.querySelectorAll(':scope > span')) : []
+      const sourceCaptionSpan = figcaptionSpans.find((el) => (el.textContent || '').includes('English diagram')) || null
+      const zoomCueSpan = figcaptionSpans.find((el) => /Click to zoom|点击放大/.test(el.textContent || '')) || null
       return {
         focusPreserved: document.activeElement === copyBtn && Boolean(copyBtn?.isConnected),
         copyBtnDisabled: copyBtn ? copyBtn.getAttribute('aria-disabled') : 'missing',
@@ -3630,6 +3634,10 @@ async function main() {
         tocCount: document.querySelectorAll('article nav').length,
         contentBoundaryLang: contentBoundary ? contentBoundary.getAttribute('lang') : null,
         remainingEnSpans: document.querySelectorAll('.lang-en').length,
+        figcaptionAttrLang: figcaption ? figcaption.getAttribute('lang') : 'missing',
+        sourceCaptionAttrLang: sourceCaptionSpan ? sourceCaptionSpan.getAttribute('lang') : 'missing',
+        sourceCaptionEffectiveLang: sourceCaptionSpan ? sourceCaptionSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+        zoomCueAttrLang: zoomCueSpan ? zoomCueSpan.getAttribute('lang') : 'missing',
       }
     })
     assert.equal(postHydrationEnBlogState.focusPreserved, true, `English-only blog hydration must preserve focus on the code copy button: ${JSON.stringify(postHydrationEnBlogState)}`)
@@ -3638,12 +3646,30 @@ async function main() {
     assert.equal(postHydrationEnBlogState.tocCount, 0, 'TOC must remain absent after hydration')
     assert.equal(postHydrationEnBlogState.contentBoundaryLang, 'en', `English Markdown body must keep lang='en' after hydration in zh mode`)
     assert.equal(postHydrationEnBlogState.remainingEnSpans, 0, `Inactive .lang-en spans must be removed after hydration`)
+    assert.equal(postHydrationEnBlogState.figcaptionAttrLang, null, `figcaption must not carry UI lang='zh-CN' on English-source image: ${JSON.stringify(postHydrationEnBlogState)}`)
+    assert.equal(postHydrationEnBlogState.sourceCaptionAttrLang, null, `source caption span must omit lang attribute: ${JSON.stringify(postHydrationEnBlogState)}`)
+    assert.equal(postHydrationEnBlogState.sourceCaptionEffectiveLang, 'en', `English source caption must inherit lang='en' in zh UI mode: ${JSON.stringify(postHydrationEnBlogState)}`)
+    assert.equal(postHydrationEnBlogState.zoomCueAttrLang, 'zh-CN', `zoom-cue span must carry UI lang='zh-CN' in zh UI mode: ${JSON.stringify(postHydrationEnBlogState)}`)
     assert.deepEqual(enBlogHydrationWarnings, [], `English-only blog delayed hydration must not produce hydration warnings: ${JSON.stringify(enBlogHydrationWarnings)}`)
     await enBlogLangControls.en.click()
     await expect(enBlogPage.locator('html')).toHaveAttribute('lang', 'en')
     await expect(enBlogPage.locator('article aside[role="note"], article nav')).toHaveCount(0)
     await expect(enBlogPage.locator('article > div')).toHaveCount(1)
     assert.equal(await enBlogPage.locator('article > div').getAttribute('lang'), null, 'English body may inherit matching root language')
+    const enModeCaptionLangState = await enBlogPage.evaluate(() => {
+      const figcaption = document.querySelector('article figure figcaption')
+      const figcaptionSpans = figcaption ? Array.from(figcaption.querySelectorAll(':scope > span')) : []
+      const sourceCaptionSpan = figcaptionSpans.find((el) => (el.textContent || '').includes('English diagram')) || null
+      const zoomCueSpan = figcaptionSpans.find((el) => /Click to zoom|点击放大/.test(el.textContent || '')) || null
+      return {
+        figcaptionAttrLang: figcaption ? figcaption.getAttribute('lang') : 'missing',
+        sourceCaptionEffectiveLang: sourceCaptionSpan ? sourceCaptionSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+        zoomCueAttrLang: zoomCueSpan ? zoomCueSpan.getAttribute('lang') : 'missing',
+      }
+    })
+    assert.equal(enModeCaptionLangState.figcaptionAttrLang, null, `figcaption must remain without lang in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
+    assert.equal(enModeCaptionLangState.sourceCaptionEffectiveLang, 'en', `English source caption must resolve lang='en' in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
+    assert.equal(enModeCaptionLangState.zoomCueAttrLang, 'en', `zoom-cue span must carry UI lang='en' in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
     pass('English-only blog preserves explicit lang="en" body, Chinese CodeBlock/Lightbox labels, and keyboard focus across blocked-JS and delayed hydration, without notice or TOC')
     await enBlogContext.close()
 
@@ -4714,6 +4740,22 @@ async function main() {
       )
       await expect(figcaption).toContainText(expectedZoomCue)
       await expect(figcaption.locator('svg[aria-hidden="true"]')).toHaveCount(1)
+      const figcaptionLangState = await figcaption.evaluate((el) => {
+        const spans = Array.from(el.querySelectorAll(':scope > span'))
+        const sourceSpan = spans.find((s) => (s.textContent || '').includes('Codex APP 远程连接HPC指南全文总结')) || null
+        const cueSpan = spans.find((s) => /Click to zoom|点击放大/.test(s.textContent || '')) || null
+        return {
+          uiLang: document.documentElement.lang,
+          figcaptionAttrLang: el.getAttribute('lang'),
+          sourceAttrLang: sourceSpan ? sourceSpan.getAttribute('lang') : 'missing',
+          sourceEffectiveLang: sourceSpan ? sourceSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+          cueAttrLang: cueSpan ? cueSpan.getAttribute('lang') : 'missing',
+        }
+      })
+      assert.equal(figcaptionLangState.figcaptionAttrLang, null, `${scenarioName}: figcaption must not set lang={uiLanguage}: ${JSON.stringify(figcaptionLangState)}`)
+      assert.equal(figcaptionLangState.sourceAttrLang, null, `${scenarioName}: source image caption span must omit lang attribute: ${JSON.stringify(figcaptionLangState)}`)
+      assert.equal(figcaptionLangState.sourceEffectiveLang, 'zh-CN', `${scenarioName}: Chinese source image caption must inherit lang='zh-CN' even when UI is ${figcaptionLangState.uiLang}: ${JSON.stringify(figcaptionLangState)}`)
+      assert.equal(figcaptionLangState.cueAttrLang, figcaptionLangState.uiLang, `${scenarioName}: localized zoom-cue span must carry active UI lang: ${JSON.stringify(figcaptionLangState)}`)
 
       await lightboxTrigger.scrollIntoViewIfNeeded()
       await lightboxTrigger.focus()

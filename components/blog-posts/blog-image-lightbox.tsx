@@ -49,6 +49,7 @@ export function BlogImageLightbox({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
   const restoreFocusRef = useRef(false)
+  const pendingCloseEventsRef = useRef(0)
 
   function restoreTriggerFocus() {
     if (!restoreFocusRef.current) return
@@ -75,6 +76,7 @@ export function BlogImageLightbox({
       document.documentElement.style.overflow = prevHtmlOverflow
       document.body.style.overflow = prevBodyOverflow
       if (dialog.open && typeof dialog.close === "function") {
+        pendingCloseEventsRef.current += 1
         dialog.close()
       }
       if (!dialog.open) {
@@ -103,6 +105,7 @@ export function BlogImageLightbox({
   function closeLightbox() {
     const dialog = dialogRef.current
     if (dialog?.open && typeof dialog.close === "function") {
+      pendingCloseEventsRef.current += 1
       dialog.close()
     }
     setIsOpen(false)
@@ -113,6 +116,10 @@ export function BlogImageLightbox({
   }
 
   function handleDialogClose() {
+    if (pendingCloseEventsRef.current > 0) {
+      pendingCloseEventsRef.current -= 1
+      return
+    }
     setIsOpen(false)
     setIsZoomed(false)
     if (!dialogRef.current?.open) {
@@ -193,7 +200,6 @@ export function BlogImageLightbox({
         </button>
       </div>
       <figcaption
-        lang={ready ? langTag : undefined}
         className={cn(
           "flex items-center gap-3 border-t border-rule bg-secondary px-4 py-2 text-xs text-muted-foreground",
           captionText ? "justify-between" : "justify-center print:hidden",
@@ -204,7 +210,10 @@ export function BlogImageLightbox({
             {captionText}
           </span>
         )}
-        <span className="inline-flex shrink-0 items-center gap-1 print:hidden">
+        <span
+          lang={ready ? langTag : undefined}
+          className="inline-flex shrink-0 items-center gap-1 print:hidden"
+        >
           <svg
             viewBox="0 0 24 24"
             fill="none"
