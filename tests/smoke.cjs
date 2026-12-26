@@ -6644,6 +6644,7 @@ async function main() {
         }, theme)
         await visualPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'load' })
         await visualPage.waitForSelector('article figure img')
+        await visualPage.waitForSelector('article figure figcaption > span[lang="en"]')
 
         const postMetrics = await visualPage.evaluate(() => {
           const middots = Array.from(document.querySelectorAll('article > p span[aria-hidden="true"]'))
@@ -6683,7 +6684,7 @@ async function main() {
             triggerRect: triggerRect ? { left: triggerRect.left, right: triggerRect.right, top: triggerRect.top, bottom: triggerRect.bottom } : null,
             imgRect: imgRect ? { left: imgRect.left, right: imgRect.right, top: imgRect.top, bottom: imgRect.bottom } : null,
             zoomCueRect: zoomCueRect ? { left: zoomCueRect.left, right: zoomCueRect.right, top: zoomCueRect.top, bottom: zoomCueRect.bottom } : null,
-            zoomCueText: zoomCue?.textContent?.trim() ?? '',
+            zoomCueText: zoomCue?.innerText?.trim() ?? '',
             zoomCueHasIcon: Boolean(zoomCue?.querySelector('svg[aria-hidden="true"]')),
             figcaptionLang: figcaption?.getAttribute('lang') ?? null,
             sourceCaptionLang: sourceCaption?.getAttribute('lang') ?? null,
