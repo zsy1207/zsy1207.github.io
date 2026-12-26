@@ -1,7 +1,4 @@
-"use client"
-
 import { ArrowLeft } from "lucide-react"
-import Link from "next/link"
 import { Bilingual } from "@/components/bilingual"
 import { buttonVariants } from "@/components/ui/button"
 
@@ -23,9 +20,8 @@ export function NotFoundPage() {
           zh="你访问的页面不存在，或已被移动。"
         />
       </p>
-      <Link
+      <a
         href="/"
-        prefetch={false}
         className={buttonVariants({ size: "compactWide", className: "group mt-8 gap-2" })}
       >
         <ArrowLeft
@@ -33,7 +29,7 @@ export function NotFoundPage() {
           aria-hidden="true"
         />
         <Bilingual en="Back to home" zh="返回首页" />
-      </Link>
+      </a>
     </div>
   )
 }

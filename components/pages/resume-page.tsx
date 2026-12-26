@@ -1,5 +1,3 @@
-"use client"
-
 import { Download } from "lucide-react"
 import { Bilingual } from "@/components/bilingual"
 import { buttonVariants } from "@/components/ui/button"

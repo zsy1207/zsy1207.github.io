@@ -1,5 +1,3 @@
-"use client"
-
 import { Bilingual } from "@/components/bilingual"
 import { PageHeader } from "@/components/page-header"
 import { NEWS_ITEMS } from "@/content/academic"
