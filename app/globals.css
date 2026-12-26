@@ -165,6 +165,10 @@
   }
   /* One horizontal measure for the header and every page. */
   .site-container { @apply mx-auto w-full max-w-4xl px-5 sm:px-6 lg:px-8; }
+  .site-header {
+    container-type: inline-size;
+    container-name: site-header;
+  }
   .section-label { @apply text-sm font-medium text-muted-foreground; }
   .interactive-link {
     text-decoration-line: underline;
@@ -249,6 +253,32 @@
 @keyframes page-enter {
   from { opacity: 0.7; }
   to { opacity: 1; }
+}
+
+@container site-header (min-width: 64rem) {
+  .site-header-bar {
+    display: grid;
+    min-height: 4rem;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    column-gap: 1rem;
+    row-gap: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .site-header-brand {
+    white-space: nowrap;
+  }
+  .site-header-nav {
+    display: flex;
+  }
+  .site-header-controls {
+    margin-left: 0;
+    flex-wrap: nowrap;
+  }
+  .site-header-menu-toggle,
+  .mobile-navigation {
+    display: none;
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -342,5 +372,37 @@ html[data-motion="reduced"] *::after {
     transition: none !important;
     box-shadow: none !important;
     text-shadow: none !important;
+  }
+
+  .dark .tok-comment { color: #5a687c; }
+  .dark .tok-keyword { color: #1f53c1; }
+  .dark .tok-flag { color: #147b72; }
+  .dark .tok-string { color: #9c5211; }
+  .dark .tok-variable { color: #6e30b5; }
+  .dark .tok-number { color: #b4225f; }
+
+  [data-scroll-fade] {
+    --sf-m: none !important;
+  }
+
+  pre[data-wrapped] {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere !important;
+    overflow-x: visible !important;
+  }
+
+  img {
+    filter: none !important;
+  }
+
+  figure {
+    break-inside: avoid;
+  }
+
+  article h1,
+  article h2,
+  article h3,
+  article h4 {
+    break-after: avoid;
   }
 }
