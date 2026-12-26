@@ -3262,6 +3262,7 @@ async function main() {
       await expect(delayedLang.zh).toHaveAttribute('aria-pressed', 'true')
       await expect(delayedPage.getByRole('button', { name: '深色主题', exact: true })).toHaveAttribute('aria-pressed', 'true')
       await expect(delayedPage.locator('.lang-switch-thumb')).toHaveCSS('transition-property', 'transform')
+      await expect.poll(() => delayedPage.evaluate(() => document.querySelectorAll('.lang-en').length)).toBe(0)
       const restoredState = await delayedPage.evaluate(() => {
         const thumb = document.querySelector('.lang-switch-thumb')
         const focusedNode = window.__preHydrationFocusedNode
@@ -3477,6 +3478,7 @@ async function main() {
     await enBlogPage.addScriptTag({ content: englishBlogFixture.clientScript })
     const enBlogLangControls = languageControls(enBlogPage)
     await expect(enBlogLangControls.zh).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => enBlogPage.evaluate(() => document.querySelectorAll('.lang-en').length)).toBe(0)
     const postHydrationEnBlogState = await enBlogPage.evaluate(() => {
       const copyBtn = window.__preHydrationCopyButton
       const contentBoundary = document.querySelector('article > div[lang]')
@@ -3503,6 +3505,101 @@ async function main() {
     assert.equal(await enBlogPage.locator('article > div').getAttribute('lang'), null, 'English body may inherit matching root language')
     pass('English-only blog preserves explicit lang="en" body, Chinese CodeBlock/Lightbox labels, and keyboard focus across blocked-JS and delayed hydration, without notice or TOC')
     await enBlogContext.close()
+
+    // Regression check: Bilingual pruning runs in a deferred transition after
+    // interactive readiness, keeps active span attributes stable, and prunes
+    // immediately if the user switches language before idle pruning runs.
+    {
+      const installIdleQueue = () => {
+        let nextId = 1
+        window.__deferredIdleQueue = new Map()
+        window.requestIdleCallback = (cb) => {
+          const id = nextId++
+          window.__deferredIdleQueue.set(id, cb)
+          return id
+        }
+        window.cancelIdleCallback = (id) => {
+          window.__deferredIdleQueue.delete(id)
+        }
+        window.__flushIdleQueue = () => {
+          const callbacks = Array.from(window.__deferredIdleQueue.values())
+          window.__deferredIdleQueue.clear()
+          for (const cb of callbacks) {
+            cb({ didTimeout: false, timeRemaining: () => 50 })
+          }
+        }
+      }
+
+      // 1) Deferred pruning stays queued while interactive controls are already ready.
+      const deferContext = await browser.newContext({ colorScheme: 'light' })
+      await deferContext.addInitScript(() => localStorage.setItem('language', 'zh'))
+      await deferContext.addInitScript(installIdleQueue)
+      const deferPage = await newPage(deferContext)
+      collectBrowserErrors(deferPage, errors)
+      await deferPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      const deferLang = languageControls(deferPage)
+      await expect(deferLang.zh).toHaveAttribute('aria-pressed', 'true')
+      await expect(deferLang.zh).not.toHaveAttribute('aria-disabled', 'true')
+      const prePruneState = await deferPage.evaluate(() => {
+        const copyBtn = document.querySelector('article button[aria-label*="复制"]')
+        if (copyBtn instanceof HTMLElement) {
+          copyBtn.focus()
+          window.__focusedBeforePrune = copyBtn
+        }
+        return {
+          queuedCount: window.__deferredIdleQueue.size,
+          inactiveEnCount: document.querySelectorAll('.lang-en').length,
+          activeZhCount: document.querySelectorAll('.lang-zh').length,
+          copyBtnDisabled: copyBtn ? copyBtn.getAttribute('aria-disabled') : 'missing',
+        }
+      })
+      assert.ok(prePruneState.queuedCount > 0, `deferred pruning callback must be queued after readiness commit: ${JSON.stringify(prePruneState)}`)
+      assert.ok(prePruneState.inactiveEnCount > 0, `inactive .lang-en spans must remain until deferred pruning runs: ${JSON.stringify(prePruneState)}`)
+      assert.equal(prePruneState.copyBtnDisabled, null, 'interactive controls must enable before deferred pruning runs')
+
+      await deferPage.evaluate(() => window.__flushIdleQueue())
+      await expect.poll(() => deferPage.evaluate(() => document.querySelectorAll('.lang-en').length)).toBe(0)
+      const postPruneState = await deferPage.evaluate(() => {
+        const zhSpans = Array.from(document.querySelectorAll('.lang-zh'))
+        const focused = window.__focusedBeforePrune
+        return {
+          activeZhCount: zhSpans.length,
+          allZhHaveLangAttr: zhSpans.length > 0 && zhSpans.every((el) => el.getAttribute('lang') === 'zh-CN'),
+          focusPreserved: focused ? document.activeElement === focused && focused.isConnected : false,
+        }
+      })
+      assert.ok(postPruneState.activeZhCount > 0, 'active .lang-zh spans must remain mounted after deferred pruning')
+      assert.equal(postPruneState.allZhHaveLangAttr, true, 'active .lang-zh spans must keep stable lang="zh-CN" after deferred pruning')
+      assert.equal(postPruneState.focusPreserved, true, 'deferred pruning must preserve keyboard focus on the active node')
+      await deferContext.close()
+
+      // 2) Switching language before deferred pruning finishes immediately prunes stale spans.
+      const earlySwitchContext = await browser.newContext({ colorScheme: 'light' })
+      await earlySwitchContext.addInitScript(() => localStorage.setItem('language', 'zh'))
+      await earlySwitchContext.addInitScript(installIdleQueue)
+      const earlySwitchPage = await newPage(earlySwitchContext)
+      collectBrowserErrors(earlySwitchPage, errors)
+      await earlySwitchPage.goto(`${baseURL}/projects`, { waitUntil: 'networkidle' })
+      const earlyLang = languageControls(earlySwitchPage)
+      await expect(earlyLang.zh).toHaveAttribute('aria-pressed', 'true')
+      const beforeSwitchEnCount = await earlySwitchPage.evaluate(() => document.querySelectorAll('.lang-en').length)
+      assert.ok(beforeSwitchEnCount > 0, 'expected unpruned .lang-en spans while idle callback is pending')
+      await earlyLang.en.click()
+      await expect(earlySwitchPage.locator('html')).toHaveAttribute('lang', 'en')
+      await expect(earlyLang.en).toHaveAttribute('aria-pressed', 'true')
+      await expect.poll(() => earlySwitchPage.evaluate(() => document.querySelectorAll('.lang-zh').length)).toBe(0)
+      const afterSwitchState = await earlySwitchPage.evaluate(() => {
+        const enSpans = Array.from(document.querySelectorAll('.lang-en'))
+        return {
+          activeEnCount: enSpans.length,
+          allEnHaveLangAttr: enSpans.length > 0 && enSpans.every((el) => el.getAttribute('lang') === 'en'),
+        }
+      })
+      assert.ok(afterSwitchState.activeEnCount > 0, 'switching to English before idle pruning must render active .lang-en spans')
+      assert.equal(afterSwitchState.allEnHaveLangAttr, true, 'active .lang-en spans must keep stable lang="en"')
+      await earlySwitchContext.close()
+    }
+    pass('Bilingual pruning runs in a deferred transition without blocking readiness, keeps active span attributes stable, and prunes immediately on early language switch')
 
     // Cold and slow-hydration regression for reduced-motion users: data-motion
     // must initialize to "reduced" pre-paint and never temporarily become "full"

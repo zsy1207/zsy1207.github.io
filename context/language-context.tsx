@@ -1,6 +1,15 @@
 "use client"
 
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react"
+import {
+  createContext,
+  startTransition,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react"
 import { usePathname } from "next/navigation"
 import { resolveDocumentTitle } from "@/lib/document-title"
 import { usePreference } from "@/lib/use-preference"
@@ -12,10 +21,24 @@ const LANGUAGES: readonly Language[] = ["en", "zh"]
 interface LanguageContextType { language: Language; setLanguage: (language: Language) => void }
 const LanguageContext = createContext<LanguageContextType | null>(null)
 const LanguageReadyContext = createContext<boolean | null>(null)
+const LanguagePrunedContext = createContext<boolean | null>(null)
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const { value: language, update: setLanguage, ready } = usePreference("language", "en", LANGUAGES)
+  const { value: language, update: updateLanguage, ready } = usePreference("language", "en", LANGUAGES)
+  const [pruned, setPruned] = useState(false)
   const pathname = usePathname()
+
+  const setLanguage = useCallback((next: Language) => {
+    if (typeof document !== "undefined") {
+      const nextLang = toBcp47LanguageTag(next)
+      if (document.documentElement.lang !== nextLang) {
+        document.documentElement.lang = nextLang
+      }
+    }
+    setPruned(true)
+    updateLanguage(next)
+  }, [updateLanguage])
+
   const value = useMemo(() => ({ language, setLanguage }), [language, setLanguage])
   // Browsers pick CJK glyphs and hyphenation from the document language, and
   // screen readers announce the page title using that active language.
@@ -30,9 +53,29 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       document.title = nextTitle
     }
   }, [language, pathname, ready])
+
+  // Defer unmounting inactive bilingual spans until after the initial hydrated
+  // paint so interactive controls enable without blocking the main thread.
+  useEffect(() => {
+    if (!ready || pruned) return
+    const schedulePrune = () => {
+      startTransition(() => {
+        setPruned(true)
+      })
+    }
+    if (typeof window.requestIdleCallback === "function") {
+      const idleId = window.requestIdleCallback(schedulePrune)
+      return () => window.cancelIdleCallback(idleId)
+    }
+    const timerId = window.setTimeout(schedulePrune, 0)
+    return () => window.clearTimeout(timerId)
+  }, [ready, pruned])
+
   return (
     <LanguageContext.Provider value={value}>
-      <LanguageReadyContext.Provider value={ready}>{children}</LanguageReadyContext.Provider>
+      <LanguageReadyContext.Provider value={ready}>
+        <LanguagePrunedContext.Provider value={pruned}>{children}</LanguagePrunedContext.Provider>
+      </LanguageReadyContext.Provider>
     </LanguageContext.Provider>
   )
 }
@@ -47,4 +90,10 @@ export function useLanguageReady() {
   const ready = useContext(LanguageReadyContext)
   if (ready === null) throw new Error("useLanguageReady requires LanguageProvider")
   return ready
+}
+
+export function useLanguagePruned() {
+  const pruned = useContext(LanguagePrunedContext)
+  if (pruned === null) throw new Error("useLanguagePruned requires LanguageProvider")
+  return pruned
 }
