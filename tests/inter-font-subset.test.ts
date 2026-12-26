@@ -12,6 +12,8 @@ const {
   sha256File,
 } = require("../scripts/cjk-font-utils.cjs")
 const {
+  INTER_LICENSE_PUBLIC_REL,
+  INTER_LICENSE_SOURCE_REL,
   INTER_MANIFEST_REL,
   INTER_MAX_WEIGHT,
   INTER_MIN_WEIGHT,
@@ -25,6 +27,8 @@ const {
 const ROOT_DIR = process.cwd()
 const SUBSET_WOFF2_PATH = path.join(ROOT_DIR, INTER_SUBSET_REL)
 const SOURCE_WOFF2_PATH = path.join(ROOT_DIR, INTER_SOURCE_REL)
+const SOURCE_LICENSE_PATH = path.join(ROOT_DIR, INTER_LICENSE_SOURCE_REL)
+const PUBLIC_LICENSE_PATH = path.join(ROOT_DIR, INTER_LICENSE_PUBLIC_REL)
 const MANIFEST_PATH = path.join(ROOT_DIR, INTER_MANIFEST_REL)
 const REQUIREMENTS_PATH = path.join(ROOT_DIR, "scripts", "font-subset-requirements.txt")
 const LAYOUT_PATH = path.join(ROOT_DIR, "app", "layout.tsx")
@@ -60,9 +64,22 @@ test("app/fonts/inter-latin-subset-wght-normal.woff2 is <= 25 KiB, wght 400..700
     `Latin/punctuation characters missing from ${INTER_SUBSET_REL} (run "npm run font:subset:inter"): ${missing.join(", ")}`,
   )
 
-  // Negative control: uncovered Latin character in source Inter should be absent from the subset.
-  assert.equal(sourceCmap.has(0x00e9), true, "upstream Inter should contain U+00E9 (é)")
-  assert.equal(subsetCmap.has(0x00e9), false, "negative control: unused U+00E9 (é) should not be in the Inter subset")
+  // Negative control: dynamically select a codepoint present in upstream Inter
+  // but unused by the site, so legitimate future content (e.g. "é") does not break the test.
+  const usedCodepoints = new Set<number>(codepoints)
+  const unusedSourceCodepoint = (Array.from(sourceCmap) as number[])
+    .sort((a, b) => a - b)
+    .find((cp) => !usedCodepoints.has(cp))
+  assert.notEqual(
+    unusedSourceCodepoint,
+    undefined,
+    "expected upstream Inter cmap to contain at least one codepoint unused by the site",
+  )
+  assert.equal(
+    subsetCmap.has(unusedSourceCodepoint),
+    false,
+    `negative control: unused upstream codepoint U+${formatHex(unusedSourceCodepoint)} (${String.fromCodePoint(unusedSourceCodepoint!)}) should not be in the Inter subset`,
+  )
 })
 
 test("extractNonAsciiInterCodepointsFromText detects literal characters, JS escapes, and HTML numeric entities", () => {
@@ -78,12 +95,32 @@ test("extractNonAsciiInterCodepointsFromText detects literal characters, JS esca
   assert.equal(cps.has(0x00e8), false, "should ignore double-escaped \\\\u00E8")
 })
 
-test("app/fonts/inter-latin-manifest.json pins source hash, output hash, and Python tool versions", () => {
+test("upstream Inter OFL 1.1 license notice is retained verbatim in public/fonts/OFL-Inter.txt for static export", () => {
+  assert.ok(fs.existsSync(PUBLIC_LICENSE_PATH), `missing exported Inter OFL notice at ${INTER_LICENSE_PUBLIC_REL}`)
+  assert.ok(fs.existsSync(SOURCE_LICENSE_PATH), `missing upstream Inter LICENSE at ${INTER_LICENSE_SOURCE_REL}`)
+
+  const oflText = fs.readFileSync(PUBLIC_LICENSE_PATH, "utf8")
+  assert.match(
+    oflText,
+    /^Copyright 2016 The Inter Project Authors \(https:\/\/github\.com\/rsms\/inter\)/,
+    "OFL-Inter.txt must retain the upstream Inter Project Authors copyright header",
+  )
+  assert.match(oflText, /SIL OPEN FONT LICENSE Version 1\.1/, "OFL-Inter.txt must contain the full SIL OFL 1.1 text")
+  assert.equal(
+    sha256File(PUBLIC_LICENSE_PATH),
+    sha256File(SOURCE_LICENSE_PATH),
+    "public/fonts/OFL-Inter.txt must match node_modules/@fontsource-variable/inter/LICENSE verbatim",
+  )
+})
+
+test("app/fonts/inter-latin-manifest.json pins source hash, license hash, output hash, and Python tool versions", () => {
   assert.ok(fs.existsSync(MANIFEST_PATH), `missing ${INTER_MANIFEST_REL}; run "npm run font:subset:inter"`)
   const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"))
 
   assert.equal(manifest.source.package, "@fontsource-variable/inter")
   assert.equal(sha256File(SOURCE_WOFF2_PATH), manifest.source.sha256, "source Inter WOFF2 SHA-256 matches manifest")
+  assert.equal(sha256File(SOURCE_LICENSE_PATH), manifest.source.licenseSha256, "source Inter LICENSE SHA-256 matches manifest")
+  assert.equal(sha256File(PUBLIC_LICENSE_PATH), manifest.outputs.license.sha256, "public Inter OFL notice SHA-256 matches manifest")
   assert.equal(sha256File(SUBSET_WOFF2_PATH), manifest.outputs.subsetWoff2.sha256, "subset Inter WOFF2 SHA-256 matches manifest")
 
   const reqText = fs.readFileSync(REQUIREMENTS_PATH, "utf8")

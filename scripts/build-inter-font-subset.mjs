@@ -15,6 +15,8 @@ const {
   toUnicodeRanges,
 } = require('./cjk-font-utils.cjs')
 const {
+  INTER_LICENSE_PUBLIC_REL,
+  INTER_LICENSE_SOURCE_REL,
   INTER_MANIFEST_REL,
   INTER_MAX_WEIGHT,
   INTER_MIN_WEIGHT,
@@ -33,6 +35,8 @@ const PINNED_BROTLI_VERSION = '1.2.1'
 
 const SOURCE_WOFF2_PATH = path.join(ROOT_DIR, INTER_SOURCE_REL)
 const SOURCE_PACKAGE_JSON_PATH = path.join(ROOT_DIR, INTER_PACKAGE_JSON_REL)
+const SOURCE_LICENSE_PATH = path.join(ROOT_DIR, INTER_LICENSE_SOURCE_REL)
+const OUTPUT_LICENSE_PATH = path.join(ROOT_DIR, INTER_LICENSE_PUBLIC_REL)
 const OUTPUT_SUBSET_FONT_PATH = path.join(ROOT_DIR, INTER_SUBSET_REL)
 const OUTPUT_MANIFEST_PATH = path.join(ROOT_DIR, INTER_MANIFEST_REL)
 
@@ -104,9 +108,17 @@ function main() {
   if (!fs.existsSync(SOURCE_WOFF2_PATH)) {
     throw new Error(`Missing source Inter WOFF2 at ${SOURCE_WOFF2_PATH}; run "npm ci" first.`)
   }
+  if (!fs.existsSync(SOURCE_LICENSE_PATH)) {
+    throw new Error(`Missing upstream Inter LICENSE at ${SOURCE_LICENSE_PATH}; run "npm ci" first.`)
+  }
   const pkg = JSON.parse(fs.readFileSync(SOURCE_PACKAGE_JSON_PATH, 'utf8'))
   const sourceBytes = fs.statSync(SOURCE_WOFF2_PATH).size
   const sourceSha256 = sha256File(SOURCE_WOFF2_PATH)
+  const sourceLicenseSha256 = sha256File(SOURCE_LICENSE_PATH)
+
+  fs.mkdirSync(path.dirname(OUTPUT_LICENSE_PATH), { recursive: true })
+  fs.copyFileSync(SOURCE_LICENSE_PATH, OUTPUT_LICENSE_PATH)
+  const outputLicenseSha256 = sha256File(OUTPUT_LICENSE_PATH)
 
   const { files, codepoints, nonAsciiCodepoints } = collectSiteInterCodepoints(ROOT_DIR, SOURCE_WOFF2_PATH)
   const ranges = toUnicodeRanges(codepoints)
@@ -149,6 +161,8 @@ function main() {
       bytes: sourceBytes,
       sha256: sourceSha256,
       license: pkg.license ?? 'OFL-1.1',
+      licenseFile: INTER_LICENSE_SOURCE_REL.replaceAll(path.sep, '/'),
+      licenseSha256: sourceLicenseSha256,
     },
     tools: {
       fonttools: PINNED_FONTTOOLS_VERSION,
@@ -168,6 +182,10 @@ function main() {
         cmapCodepoints: subsetCmap.size,
         weightAxis: subsetWeightAxis,
       },
+      license: {
+        path: INTER_LICENSE_PUBLIC_REL.replaceAll(path.sep, '/'),
+        sha256: outputLicenseSha256,
+      },
     },
   }
 
@@ -176,6 +194,7 @@ function main() {
   const savedBytes = sourceBytes - subsetBytes
   console.log(`Scanned ${files.length} files -> ${codepoints.length} Inter codepoints (${nonAsciiCodepoints.length} non-ASCII: ${manifest.subset.nonAsciiCodepoints.join(', ')})`)
   console.log(`Wrote ${manifest.outputs.subsetWoff2.path} (${subsetBytes} B vs ${sourceBytes} B source, -${savedBytes} B, ${subsetCmap.size} cmap codepoints, wght ${subsetWeightAxis.minWeight}..${subsetWeightAxis.maxWeight}, SHA-256 ${subsetSha256.slice(0, 12)}...)`)
+  console.log(`Wrote ${manifest.outputs.license.path} (SHA-256 ${outputLicenseSha256.slice(0, 12)}...)`)
   console.log(`Wrote ${INTER_MANIFEST_REL.replaceAll(path.sep, '/')}`)
 }
 

@@ -5,7 +5,9 @@
     "file": "node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
     "bytes": 48256,
     "sha256": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62",
-    "license": "OFL-1.1"
+    "license": "OFL-1.1",
+    "licenseFile": "node_modules/@fontsource-variable/inter/LICENSE",
+    "licenseSha256": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345"
   },
   "tools": {
     "fonttools": "4.69.1",
@@ -37,6 +39,10 @@
         "defaultWeight": 400,
         "maxWeight": 700
       }
+    },
+    "license": {
+      "path": "public/fonts/OFL-Inter.txt",
+      "sha256": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345"
     }
   }
 }

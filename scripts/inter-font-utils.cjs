@@ -19,6 +19,13 @@ const INTER_PACKAGE_JSON_REL = path.join(
   'inter',
   'package.json',
 )
+const INTER_LICENSE_SOURCE_REL = path.join(
+  'node_modules',
+  '@fontsource-variable',
+  'inter',
+  'LICENSE',
+)
+const INTER_LICENSE_PUBLIC_REL = path.join('public', 'fonts', 'OFL-Inter.txt')
 const INTER_SUBSET_REL = path.join('app', 'fonts', 'inter-latin-subset-wght-normal.woff2')
 const INTER_MANIFEST_REL = path.join('app', 'fonts', 'inter-latin-manifest.json')
 const INTER_MIN_WEIGHT = 400
@@ -131,6 +138,8 @@ function collectSiteInterCodepoints(rootDir, sourceWoff2Path = path.join(rootDir
 }
 
 module.exports = {
+  INTER_LICENSE_PUBLIC_REL,
+  INTER_LICENSE_SOURCE_REL,
   INTER_MANIFEST_REL,
   INTER_MAX_WEIGHT,
   INTER_MIN_WEIGHT,

@@ -286,6 +286,31 @@ function assertExportedOflNotice(rootDir) {
     'exported OFL notice SHA-256 must match pinned upstream hash',
   )
   console.log('PASS exported site includes verified upstream Adobe 2014-2021 SIL OFL 1.1 notice at out/fonts/OFL-Noto-Sans-SC.txt')
+
+  const exportedInterOflPath = path.join(rootDir, 'out', 'fonts', 'OFL-Inter.txt')
+  const interManifestPath = path.join(rootDir, INTER_MANIFEST_REL)
+  assert.ok(
+    fs.existsSync(exportedInterOflPath),
+    `expected exported Inter SIL OFL notice at ${exportedInterOflPath}`,
+  )
+  const interOflText = fs.readFileSync(exportedInterOflPath, 'utf8')
+  assert.match(
+    interOflText,
+    /^Copyright 2016 The Inter Project Authors \(https:\/\/github\.com\/rsms\/inter\)/,
+    'exported Inter OFL notice must retain the upstream Inter Project Authors copyright notice',
+  )
+  assert.match(
+    interOflText,
+    /SIL OPEN FONT LICENSE Version 1\.1/,
+    'exported Inter OFL notice must include the complete SIL OFL 1.1 license text',
+  )
+  const interManifest = JSON.parse(fs.readFileSync(interManifestPath, 'utf8'))
+  assert.equal(
+    sha256File(exportedInterOflPath),
+    interManifest.source?.licenseSha256,
+    'exported Inter OFL notice SHA-256 must match pinned upstream Inter LICENSE hash',
+  )
+  console.log('PASS exported site includes verified upstream Inter SIL OFL 1.1 notice at out/fonts/OFL-Inter.txt')
 }
 
 const { resolveSiteUrl } = require('../lib/site-url.cjs')
