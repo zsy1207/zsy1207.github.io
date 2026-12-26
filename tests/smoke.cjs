@@ -1058,6 +1058,17 @@ async function assertRouteCjkFontUsage(browser, errors) {
     )
     assert.match(oflText, /SIL OPEN FONT LICENSE Version 1\.1/, '/fonts/OFL-Noto-Sans-SC.txt: expected SIL OFL 1.1 text')
     pass('exported site serves upstream Adobe 2014-2021 SIL OFL 1.1 notice at /fonts/OFL-Noto-Sans-SC.txt')
+
+    const interOflResponse = await budgetPage.request.get(`${baseURL}/fonts/OFL-Inter.txt`)
+    assert.equal(interOflResponse.status(), 200, '/fonts/OFL-Inter.txt: response status')
+    const interOflText = await interOflResponse.text()
+    assert.match(
+      interOflText,
+      /^Copyright 2016 The Inter Project Authors \(https:\/\/github\.com\/rsms\/inter\)/,
+      '/fonts/OFL-Inter.txt: expected upstream Inter Project Authors copyright notice',
+    )
+    assert.match(interOflText, /SIL OPEN FONT LICENSE Version 1\.1/, '/fonts/OFL-Inter.txt: expected SIL OFL 1.1 text')
+    pass('exported site serves upstream Inter SIL OFL 1.1 notice at /fonts/OFL-Inter.txt')
   } finally {
     await budgetContext.close()
   }
