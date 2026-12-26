@@ -3960,39 +3960,38 @@ async function main() {
     collectBrowserErrors(codeCopyPage, errors)
     await codeCopyPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     const codeBlock = codeCopyPage.locator('main div:has(> pre)').first()
-    const codeCopyButton = codeBlock.locator('button[aria-label^="Copy "]')
+    const codeCopyButton = codeBlock.locator('button[data-copy-status]')
     const statusRegion = codeBlock.locator('[role="status"]')
-    const copyFeedback = codeBlock.locator('[data-copy-feedback]')
     await expect(statusRegion).toHaveCount(1)
     await expect(statusRegion).toHaveAttribute('aria-live', 'polite')
     await expect(statusRegion).toHaveAttribute('aria-atomic', 'true')
     await expect(statusRegion).toHaveText('')
-    await expect(copyFeedback).toHaveCount(0)
+    await expect(codeBlock.locator('[data-copy-feedback]')).toHaveCount(0)
+    await expect(codeCopyButton).toHaveAttribute('data-copy-status', 'idle')
     const copyActionLabel = await codeCopyButton.getAttribute('aria-label')
     assert.ok(copyActionLabel, 'code block copy button has an aria-label')
     await assertCopyButtonLabelInName(codeCopyButton, 'Copy', 'en idle')
     await codeCopyButton.click()
     await expect(statusRegion).toHaveText('Code copied to clipboard')
     await expect(codeCopyButton).toBeFocused()
-    await expect(codeCopyButton).toHaveAttribute('aria-label', copyActionLabel)
-    await assertCopyButtonLabelInName(codeCopyButton, 'Copy', 'en copied')
-    await expect(copyFeedback).toHaveAttribute('aria-hidden', 'true')
-    await expect(copyFeedback).toHaveAttribute('data-copy-feedback', 'copied')
-    await expect(copyFeedback).toHaveText('Copied')
+    await expect(codeCopyButton).toHaveAttribute('data-copy-status', 'copied')
+    await expect(codeBlock.locator('[data-copy-feedback]')).toHaveCount(0)
+    await assertCopyButtonLabelInName(codeCopyButton, 'Copied', 'en copied')
     assert.equal(
       await codeCopyPage.evaluate(() => window.__copiedTexts[window.__copiedTexts.length - 1]),
       'ssh-keygen -t ed25519 -C "my-pc"',
       'single-line code block copies exact normalized text',
     )
     await expect(statusRegion).toHaveText('')
-    await expect(copyFeedback).toHaveCount(0)
+    await expect(codeCopyButton).toHaveAttribute('data-copy-status', 'idle')
+    await expect(codeCopyButton).toHaveAttribute('aria-label', copyActionLabel)
     await assertCopyButtonLabelInName(codeCopyButton, 'Copy', 'en reset')
 
     const multiLineCodeBlock = codeCopyPage.locator('main div:has(> pre)').nth(1)
-    const multiLineCopyButton = multiLineCodeBlock.locator('button[aria-label^="Copy "]')
-    const multiLineFeedback = multiLineCodeBlock.locator('[data-copy-feedback]')
+    const multiLineCopyButton = multiLineCodeBlock.locator('button[data-copy-status]')
     await multiLineCopyButton.click()
-    await expect(multiLineFeedback).toHaveText('Copied')
+    await expect(multiLineCopyButton).toHaveAttribute('data-copy-status', 'copied')
+    await expect(multiLineCopyButton).toHaveText('Copied')
     assert.equal(
       await codeCopyPage.evaluate(() => window.__copiedTexts[window.__copiedTexts.length - 1]),
       [
@@ -4002,31 +4001,31 @@ async function main() {
       ].join('\n'),
       'multi-line code block copies exact normalized text including newlines',
     )
-    await expect(multiLineFeedback).toHaveCount(0)
+    await expect(multiLineCopyButton).toHaveAttribute('data-copy-status', 'idle')
+    await expect(multiLineCopyButton).toHaveText('Copy')
 
     await languageControls(codeCopyPage).zh.click()
-    const zhCodeCopyButton = codeBlock.locator('button[aria-label^="复制 "]')
+    const zhCodeCopyButton = codeBlock.locator('button[data-copy-status]')
     const zhCopyActionLabel = await zhCodeCopyButton.getAttribute('aria-label')
     assert.ok(zhCopyActionLabel, 'Chinese code block copy button has an aria-label')
     await assertCopyButtonLabelInName(zhCodeCopyButton, '复制', 'zh idle')
     await zhCodeCopyButton.click()
     await expect(statusRegion).toHaveText('代码已复制到剪贴板')
     await expect(zhCodeCopyButton).toBeFocused()
-    await expect(zhCodeCopyButton).toHaveAttribute('aria-label', zhCopyActionLabel)
-    await assertCopyButtonLabelInName(zhCodeCopyButton, '复制', 'zh copied')
-    await expect(copyFeedback).toHaveAttribute('aria-hidden', 'true')
-    await expect(copyFeedback).toHaveAttribute('data-copy-feedback', 'copied')
-    await expect(copyFeedback).toHaveText('已复制')
+    await expect(zhCodeCopyButton).toHaveAttribute('data-copy-status', 'copied')
+    await expect(codeBlock.locator('[data-copy-feedback]')).toHaveCount(0)
+    await assertCopyButtonLabelInName(zhCodeCopyButton, '已复制', 'zh copied')
     await expect(statusRegion).toHaveText('')
-    await expect(copyFeedback).toHaveCount(0)
+    await expect(zhCodeCopyButton).toHaveAttribute('data-copy-status', 'idle')
+    await expect(zhCodeCopyButton).toHaveAttribute('aria-label', zhCopyActionLabel)
     await assertCopyButtonLabelInName(zhCodeCopyButton, '复制', 'zh reset')
 
     await languageControls(codeCopyPage).en.click()
     await codeCopyPage.setViewportSize({ width: 390, height: 844 })
     await codeCopyButton.click()
-    await expect(copyFeedback).toHaveText('Copied')
+    await expect(codeCopyButton).toHaveText('Copied')
     await assertNoNewMobileOverflow(codeCopyPage, '/blogs/codex-remote-guide (copy feedback visible)')
-    pass('code block copy copies exact normalized text including newlines, announces status, keeps focus/label/aria-label stable in EN and ZH, renders adjacent feedback, and avoids mobile overflow')
+    pass('code block copy copies exact normalized text including newlines, announces status, swaps feedback in place in EN and ZH, preserves Label-in-Name and focus, and avoids mobile overflow')
     await codeCopyContext.close()
 
     for (const colorScheme of ['light', 'dark']) {
@@ -4045,22 +4044,20 @@ async function main() {
       await codeCopyFailPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
       await expect(codeCopyFailPage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
       const failCodeBlock = codeCopyFailPage.locator('main div:has(> pre)').first()
-      const failCopyButton = failCodeBlock.locator('button[aria-label^="Copy "]')
+      const failCopyButton = failCodeBlock.locator('button[data-copy-status]')
       const failStatusRegion = failCodeBlock.locator('[role="status"]')
-      const failFeedback = failCodeBlock.locator('[data-copy-feedback="error"]')
       await expect(failStatusRegion).toHaveAttribute('lang', 'en')
       const failActionLabel = await failCopyButton.getAttribute('aria-label')
       assert.ok(failActionLabel, `${colorScheme}: failing code block copy button has an aria-label`)
       await failCopyButton.click()
       await expect(failStatusRegion).toHaveText('Failed to copy code to clipboard')
       await expect(failCopyButton).toBeFocused()
-      await expect(failCopyButton).toHaveAttribute('aria-label', failActionLabel)
-      await assertCopyButtonLabelInName(failCopyButton, 'Copy', `${colorScheme} en error`)
-      await expect(failFeedback).toHaveAttribute('aria-hidden', 'true')
-      await expect(failFeedback).toHaveText('Copy failed')
-      await expect(failFeedback).toHaveClass(/text-destructive-ink/)
-      await failFeedback.evaluate((el) => Promise.allSettled(el.getAnimations().map((animation) => animation.finished)))
-      const colorSample = await failFeedback.locator('span').evaluate((el) => {
+      await expect(failCopyButton).toHaveAttribute('data-copy-status', 'error')
+      await expect(failCodeBlock.locator('[data-copy-feedback]')).toHaveCount(0)
+      await assertCopyButtonLabelInName(failCopyButton, 'Failed', `${colorScheme} en error`)
+      await expect(failCopyButton).toHaveClass(/text-destructive-ink/)
+      await failCopyButton.evaluate((el) => Promise.allSettled(el.getAnimations().map((animation) => animation.finished)))
+      const colorSample = await failCopyButton.locator('span').first().evaluate((el) => {
         const bgColors = []
         for (let cur = el; cur; cur = cur.parentElement) {
           bgColors.push(getComputedStyle(cur).backgroundColor)
@@ -4074,28 +4071,28 @@ async function main() {
       const contrastInfo = computeCompositedContrast(colorSample.fgColor, colorSample.bgColors)
       assert.ok(
         contrastInfo.ratio >= 4.5,
-        `${colorScheme}: Copy failed text contrast ${contrastInfo.ratio}:1 must be >= 4.5:1 (${JSON.stringify(contrastInfo)})`,
+        `${colorScheme}: Failed text contrast ${contrastInfo.ratio}:1 must be >= 4.5:1 (${JSON.stringify(contrastInfo)})`,
       )
       await expect(failStatusRegion).toHaveText('')
-      await expect(failFeedback).toHaveCount(0)
+      await expect(failCopyButton).toHaveAttribute('data-copy-status', 'idle')
+      await expect(failCopyButton).toHaveAttribute('aria-label', failActionLabel)
       await assertCopyButtonLabelInName(failCopyButton, 'Copy', `${colorScheme} en error reset`)
 
       await languageControls(codeCopyFailPage).zh.click()
-      const zhFailCopyButton = failCodeBlock.locator('button[aria-label^="复制 "]')
+      const zhFailCopyButton = failCodeBlock.locator('button[data-copy-status]')
       const zhFailActionLabel = await zhFailCopyButton.getAttribute('aria-label')
       assert.ok(zhFailActionLabel, `${colorScheme}: failing Chinese code block copy button has an aria-label`)
       await zhFailCopyButton.click()
       await expect(failStatusRegion).toHaveText('复制代码失败')
       await expect(zhFailCopyButton).toBeFocused()
-      await expect(zhFailCopyButton).toHaveAttribute('aria-label', zhFailActionLabel)
-      await assertCopyButtonLabelInName(zhFailCopyButton, '复制', `${colorScheme} zh error`)
-      await expect(failFeedback).toHaveAttribute('aria-hidden', 'true')
-      await expect(failFeedback).toHaveText('复制失败')
+      await expect(zhFailCopyButton).toHaveAttribute('data-copy-status', 'error')
+      await assertCopyButtonLabelInName(zhFailCopyButton, '失败', `${colorScheme} zh error`)
       await expect(failStatusRegion).toHaveText('')
-      await expect(failFeedback).toHaveCount(0)
+      await expect(zhFailCopyButton).toHaveAttribute('data-copy-status', 'idle')
+      await expect(zhFailCopyButton).toHaveAttribute('aria-label', zhFailActionLabel)
       await codeCopyFailContext.close()
     }
-    pass('code block copy failure announces error status, keeps button label stable in EN and ZH, meets 4.5:1 contrast in light and dark modes, and preserves focus')
+    pass('code block copy failure announces error status, renders in-place error feedback in EN and ZH, meets 4.5:1 contrast in light and dark modes, and preserves focus')
 
     const codeCopyRaceContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
     await codeCopyRaceContext.addInitScript(() => {
@@ -4119,9 +4116,8 @@ async function main() {
     collectBrowserErrors(codeCopyRacePage, errors)
     await codeCopyRacePage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     const raceCodeBlock = codeCopyRacePage.locator('main div:has(> pre)').first()
-    const raceCopyButton = raceCodeBlock.locator('button[aria-label^="Copy "]')
+    const raceCopyButton = raceCodeBlock.locator('button[data-copy-status]')
     const raceStatusRegion = raceCodeBlock.locator('[role="status"]')
-    const raceFeedback = raceCodeBlock.locator('[data-copy-feedback]')
 
     // Second click succeeds first, then older first click fails: latest success must not be overwritten.
     await raceCopyButton.click()
@@ -4132,23 +4128,23 @@ async function main() {
       window.__copyAttempts[1].resolve()
     })
     await expect(raceStatusRegion).toHaveText('Code copied to clipboard')
-    await expect(raceFeedback).toHaveText('Copied')
-    await expect(raceCopyButton).toHaveText('Copy')
+    await expect(raceCopyButton).toHaveAttribute('data-copy-status', 'copied')
+    await expect(raceCopyButton).toHaveText('Copied')
 
     await codeCopyRacePage.evaluate(() => {
       window.__copyAttempts[0].reject(new DOMException('Stale clipboard failure', 'NotAllowedError'))
     })
     await codeCopyRacePage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
     await expect(raceStatusRegion).toHaveText('Code copied to clipboard')
-    await expect(raceFeedback).toHaveText('Copied')
-    await expect(raceCopyButton).toHaveText('Copy')
+    await expect(raceCopyButton).toHaveAttribute('data-copy-status', 'copied')
+    await expect(raceCopyButton).toHaveText('Copied')
     assert.equal(
       await codeCopyRacePage.evaluate(() => window.__execCommandCalls),
       0,
       'stale rejected copy attempt does not fall back to document.execCommand',
     )
     await expect(raceStatusRegion).toHaveText('')
-    await expect(raceFeedback).toHaveCount(0)
+    await expect(raceCopyButton).toHaveAttribute('data-copy-status', 'idle')
     await expect(raceCopyButton).toHaveText('Copy')
 
     // Reverse order: second click fails first, then older first click succeeds: latest failure must not be overwritten.
@@ -4160,22 +4156,267 @@ async function main() {
       window.__copyAttempts[3].reject(new DOMException('Latest clipboard failure', 'NotAllowedError'))
     })
     await expect(raceStatusRegion).toHaveText('Failed to copy code to clipboard')
-    await expect(raceFeedback).toHaveText('Copy failed')
-    await expect(raceCopyButton).toHaveText('Copy')
+    await expect(raceCopyButton).toHaveAttribute('data-copy-status', 'error')
+    await expect(raceCopyButton).toHaveText('Failed')
 
     await codeCopyRacePage.evaluate(() => {
       window.__copyAttempts[2].resolve()
     })
     await codeCopyRacePage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
     await expect(raceStatusRegion).toHaveText('Failed to copy code to clipboard')
-    await expect(raceFeedback).toHaveText('Copy failed')
-    await expect(raceCopyButton).toHaveText('Copy')
+    await expect(raceCopyButton).toHaveAttribute('data-copy-status', 'error')
+    await expect(raceCopyButton).toHaveText('Failed')
     await expect(raceStatusRegion).toHaveText('')
-    await expect(raceFeedback).toHaveCount(0)
+    await expect(raceCopyButton).toHaveAttribute('data-copy-status', 'idle')
     await expect(raceCopyButton).toHaveText('Copy')
 
     pass('code block copy ignores stale out-of-order completions for live status, visible feedback, and reset timer')
     await codeCopyRaceContext.close()
+
+    // Coarse-pointer (44px) touch targets and 320px toolbar stability checks
+    {
+      const touchContext = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      })
+      await touchContext.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: () => Promise.resolve() },
+        })
+      })
+      const touchPage = await newPage(touchContext)
+      collectBrowserErrors(touchPage, errors)
+
+      for (const route of ['/projects', '/resume']) {
+        await touchPage.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
+        const linkHeights = await touchPage.locator('footer ul a').evaluateAll((els) =>
+          els.map((el) => ({ text: el.textContent?.trim(), height: el.getBoundingClientRect().height })),
+        )
+        assert.ok(linkHeights.length >= 5, `${route}: expected footer social links`)
+        for (const item of linkHeights) {
+          assert.ok(
+            item.height >= 44,
+            `${route} coarse-pointer footer link "${item.text}" height ${item.height}px must be >= 44px`,
+          )
+        }
+      }
+
+      await touchPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      const firstBlock = touchPage.locator('main div:has(> pre)').first()
+      const toolbarMetrics = await firstBlock.locator('button').evaluateAll((els) =>
+        els.map((el) => {
+          const rect = el.getBoundingClientRect()
+          return { text: el.textContent?.trim(), width: rect.width, height: rect.height }
+        }),
+      )
+      assert.equal(toolbarMetrics.length, 2, 'CodeBlock has Wrap and Copy buttons')
+      for (const btn of toolbarMetrics) {
+        assert.ok(btn.height >= 44 && btn.width >= 44, `coarse-pointer CodeBlock button "${btn.text}" must be >= 44x44px (${JSON.stringify(btn)})`)
+      }
+
+      const lightboxTrigger = touchPage.locator('article figure button').first()
+      await lightboxTrigger.scrollIntoViewIfNeeded()
+      await lightboxTrigger.click()
+      const openDialog = touchPage.locator('article figure dialog[open]').first()
+      await expect(openDialog).toBeVisible()
+      const lightboxButtons = await openDialog.locator('button').evaluateAll((els) =>
+        els.map((el) => {
+          const rect = el.getBoundingClientRect()
+          return { text: el.textContent?.trim(), width: rect.width, height: rect.height }
+        }),
+      )
+      assert.equal(lightboxButtons.length, 2, 'BlogImageLightbox has Zoom and Close buttons')
+      for (const btn of lightboxButtons) {
+        assert.ok(btn.height >= 44 && btn.width >= 44, `coarse-pointer Lightbox button "${btn.text}" must be >= 44x44px (${JSON.stringify(btn)})`)
+      }
+      await touchPage.keyboard.press('Escape')
+      await expect(openDialog).toHaveCount(0)
+
+      // 320px narrow mobile toolbar stability in EN and ZH
+      await touchPage.setViewportSize({ width: 320, height: 568 })
+      for (const lang of ['en', 'zh']) {
+        if (lang === 'zh') {
+          await languageControls(touchPage).zh.click()
+        } else {
+          await languageControls(touchPage).en.click()
+        }
+        const block = touchPage.locator('main div:has(> pre)').first()
+        const langSpan = block.locator('> div > span').first()
+        const wrapBtn = block.locator('button[aria-pressed]')
+        const copyBtn = block.locator('button[data-copy-status]')
+        await expect(copyBtn).toHaveAttribute('data-copy-status', 'idle')
+
+        const beforeCopy = await block.evaluate((el) => {
+          const span = el.querySelector(':scope > div > span')
+          const wrap = el.querySelector('button[aria-pressed]')
+          const copy = el.querySelector('button[data-copy-status]')
+          return {
+            labelWidth: span.getBoundingClientRect().width,
+            labelScrollWidth: span.scrollWidth,
+            wrapX: wrap.getBoundingClientRect().x,
+            copyX: copy.getBoundingClientRect().x,
+          }
+        })
+
+        await copyBtn.click()
+        await expect(copyBtn).toHaveAttribute('data-copy-status', 'copied')
+        const afterCopy = await block.evaluate((el) => {
+          const span = el.querySelector(':scope > div > span')
+          const wrap = el.querySelector('button[aria-pressed]')
+          return {
+            labelWidth: span.getBoundingClientRect().width,
+            wrapX: wrap.getBoundingClientRect().x,
+          }
+        })
+        assert.ok(
+          Math.abs(afterCopy.labelWidth - beforeCopy.labelWidth) < 0.5,
+          `320px ${lang}: powershell label width must not shrink on Copy (before=${beforeCopy.labelWidth}, after=${afterCopy.labelWidth})`,
+        )
+        assert.ok(
+          afterCopy.labelWidth + 1 >= beforeCopy.labelScrollWidth,
+          `320px ${lang}: powershell label must not truncate on Copy (width=${afterCopy.labelWidth}, scrollWidth=${beforeCopy.labelScrollWidth})`,
+        )
+        assert.ok(
+          Math.abs(afterCopy.wrapX - beforeCopy.wrapX) < 0.5,
+          `320px ${lang}: Wrap button must stay stationary on Copy (before=${beforeCopy.wrapX}, after=${afterCopy.wrapX})`,
+        )
+
+        // Toggle Wrap and verify it stays stationary
+        await wrapBtn.click()
+        await expect(wrapBtn).toHaveAttribute('aria-pressed', 'true')
+        const afterWrap = await wrapBtn.evaluate((el) => el.getBoundingClientRect().x)
+        assert.ok(
+          Math.abs(afterWrap - beforeCopy.wrapX) < 0.5,
+          `320px ${lang}: Wrap button must stay stationary on Wrap toggle (before=${beforeCopy.wrapX}, after=${afterWrap})`,
+        )
+        await wrapBtn.click()
+        await expect(wrapBtn).toHaveAttribute('aria-pressed', 'false')
+        await expect(copyBtn).toHaveAttribute('data-copy-status', 'idle')
+      }
+      await touchContext.close()
+
+      // 320px narrow-touch copy-failure layout stability in EN and ZH
+      const touchFailContext = await browser.newContext({
+        viewport: { width: 320, height: 568 },
+        hasTouch: true,
+        isMobile: true,
+      })
+      await touchFailContext.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: () => Promise.reject(new DOMException('Clipboard access denied', 'NotAllowedError')),
+          },
+        })
+        document.execCommand = () => false
+      })
+      const touchFailPage = await newPage(touchFailContext)
+      collectBrowserErrors(touchFailPage, errors)
+      await touchFailPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      for (const lang of ['en', 'zh']) {
+        if (lang === 'zh') {
+          await languageControls(touchFailPage).zh.click()
+        } else {
+          await languageControls(touchFailPage).en.click()
+        }
+        const block = touchFailPage.locator('main div:has(> pre)').first()
+        const copyBtn = block.locator('button[data-copy-status]')
+        const statusRegion = block.locator('[role="status"]')
+        await expect(copyBtn).toHaveAttribute('data-copy-status', 'idle')
+
+        const beforeError = await block.evaluate((el) => {
+          const span = el.querySelector(':scope > div > span')
+          const wrap = el.querySelector('button[aria-pressed]')
+          const copy = el.querySelector('button[data-copy-status]')
+          const copyRect = copy.getBoundingClientRect()
+          return {
+            labelWidth: span.getBoundingClientRect().width,
+            labelScrollWidth: span.scrollWidth,
+            wrapX: wrap.getBoundingClientRect().x,
+            copyWidth: copyRect.width,
+            copyHeight: copyRect.height,
+          }
+        })
+
+        await copyBtn.click()
+        await expect(copyBtn).toHaveAttribute('data-copy-status', 'error')
+        await assertCopyButtonLabelInName(copyBtn, lang === 'en' ? 'Failed' : '失败', `320px ${lang} error`)
+        await expect(statusRegion).toHaveText(
+          lang === 'en' ? 'Failed to copy code to clipboard' : '复制代码失败',
+        )
+
+        const afterError = await block.evaluate((el) => {
+          const span = el.querySelector(':scope > div > span')
+          const wrap = el.querySelector('button[aria-pressed]')
+          const copy = el.querySelector('button[data-copy-status]')
+          const copyRect = copy.getBoundingClientRect()
+          return {
+            labelWidth: span.getBoundingClientRect().width,
+            wrapX: wrap.getBoundingClientRect().x,
+            copyWidth: copyRect.width,
+            copyHeight: copyRect.height,
+          }
+        })
+
+        assert.ok(
+          Math.abs(afterError.copyWidth - beforeError.copyWidth) < 0.5,
+          `320px ${lang}: Copy button width must stay stable on Copy failure (before=${beforeError.copyWidth}, after=${afterError.copyWidth})`,
+        )
+        assert.ok(
+          afterError.copyHeight >= 44 && afterError.copyWidth >= 44,
+          `320px ${lang}: Copy button must stay >= 44x44px on Copy failure (${JSON.stringify(afterError)})`,
+        )
+        assert.ok(
+          Math.abs(afterError.labelWidth - beforeError.labelWidth) < 0.5,
+          `320px ${lang}: powershell label width must not shrink on Copy failure (before=${beforeError.labelWidth}, after=${afterError.labelWidth})`,
+        )
+        assert.ok(
+          afterError.labelWidth + 1 >= beforeError.labelScrollWidth,
+          `320px ${lang}: powershell label must not truncate on Copy failure (width=${afterError.labelWidth}, scrollWidth=${beforeError.labelScrollWidth})`,
+        )
+        assert.ok(
+          Math.abs(afterError.wrapX - beforeError.wrapX) < 0.5,
+          `320px ${lang}: Wrap button must stay stationary on Copy failure (before=${beforeError.wrapX}, after=${afterError.wrapX})`,
+        )
+        await expect(copyBtn).toHaveAttribute('data-copy-status', 'idle')
+      }
+      await touchFailContext.close()
+
+      // Desktop 1280x800 fine-pointer compact target verification
+      const desktopContext = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        hasTouch: false,
+      })
+      const desktopPage = await newPage(desktopContext)
+      collectBrowserErrors(desktopPage, errors)
+      await desktopPage.goto(`${baseURL}/projects`, { waitUntil: 'networkidle' })
+      const desktopFooterHeights = await desktopPage.locator('footer ul a').evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().height),
+      )
+      for (const h of desktopFooterHeights) {
+        assert.ok(Math.abs(h - 36) < 1, `desktop pointer:fine footer link height ${h}px must be 36px`)
+      }
+      await desktopPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      const desktopCodeBtnHeights = await desktopPage.locator('main div:has(> pre)').first().locator('button').evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().height),
+      )
+      for (const h of desktopCodeBtnHeights) {
+        assert.ok(h >= 24 && h <= 36, `desktop pointer:fine CodeBlock button height ${h}px must stay compact (24-36px)`)
+      }
+      await desktopPage.locator('article figure button').first().click()
+      const desktopDialog = desktopPage.locator('article figure dialog[open]').first()
+      await expect(desktopDialog).toBeVisible()
+      const desktopLightboxHeights = await desktopDialog.locator('button').evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().height),
+      )
+      for (const h of desktopLightboxHeights) {
+        assert.ok(h >= 24 && h <= 36, `desktop pointer:fine Lightbox button height ${h}px must stay compact (24-36px)`)
+      }
+      await desktopContext.close()
+      pass('coarse-pointer targets measure >= 44px on Footer, CodeBlock, and Lightbox, 320px toolbar stays stable in EN and ZH, and desktop pointer:fine controls remain compact')
+    }
 
     async function assertKeyboardFocusOutline(targetPage, locator, label) {
       await targetPage.keyboard.press('Tab')
@@ -4754,7 +4995,7 @@ async function main() {
       await expect(mdPre).toHaveAttribute('data-wrapped', 'false')
       await copyButton.focus()
       await blogCuePage.keyboard.press('Enter')
-      await expect(mdCard.locator('[data-copy-feedback="copied"]')).toBeVisible()
+      await expect(copyButton).toHaveAttribute('data-copy-status', 'copied')
 
       // Infographic lightbox opens via keyboard, toggles zoom via keyboard, closes on Escape, restores focus, and dims in dark mode
       await expect(
