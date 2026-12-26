@@ -1595,18 +1595,46 @@ test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote ID
   }
 })
 
-test("BlogPostBody applies dark-mode brightness and contrast filter utilities to Markdown images", () => {
+test("BlogPostBody applies dark-mode brightness and contrast filter utilities and rounded inset framing to Markdown images", () => {
   const html = renderBody("![Remote workflow diagram](/blog/blog1.webp)")
+  const buttonMatch = html.match(/<button\b([^>]*)>[\s\S]*?<img\b([^>]*)>[\s\S]*?<\/button>/)
+  assert.ok(buttonMatch, `expected lightbox trigger button wrapping img element: ${html}`)
+
+  const buttonClassMatch = buttonMatch[1].match(/\bclass="([^"]+)"/)
+  assert.ok(buttonClassMatch, `expected class attribute on lightbox trigger button: ${buttonMatch[1]}`)
+  const buttonClasses = buttonClassMatch[1].split(/\s+/)
+  assert.ok(buttonClasses.includes("p-2"), `expected p-2 inset padding on lightbox trigger button: ${buttonClassMatch[1]}`)
+
   const imgMatch = html.match(/<img\b([^>]*)>/)
   assert.ok(imgMatch, `expected img element: ${html}`)
 
   const classMatch = imgMatch[1].match(/\bclass="([^"]+)"/)
   assert.ok(classMatch, `expected class attribute on img element: ${imgMatch[1]}`)
   const classes = classMatch[1].split(/\s+/)
+  assert.ok(classes.includes("rounded-lg"), `expected rounded-lg class on inline img: ${classMatch[1]}`)
   assert.ok(classes.includes("dark:brightness-[0.9]"), `expected dark:brightness-[0.9] class: ${classMatch[1]}`)
   assert.ok(classes.includes("dark:contrast-[1.03]"), `expected dark:contrast-[1.03] class: ${classMatch[1]}`)
+  assert.doesNotMatch(imgMatch[1], /\bstyle="[^"]*padding\s*:/i, `inline img must not carry inline padding: ${imgMatch[1]}`)
   assert.match(imgMatch[1], /\bsrc="\/blog\/blog1\.webp"/)
   assert.match(imgMatch[1], /\balt="Remote workflow diagram"/)
+})
+
+test("BlogPostRoute renders metadata middots with text-muted-foreground/50 instead of text-border", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(
+      LanguageProvider,
+      null,
+      React.createElement(BlogPostRoute, { params: { slug: codexRemoteHpcGuidePost.slug } }),
+    ),
+  )
+
+  const middots = Array.from(html.matchAll(/<span\b([^>]*)>·<\/span>/g))
+  assert.equal(middots.length, codexRemoteHpcGuidePost.tags.length, `expected one middot per tag: ${html}`)
+  for (const match of middots) {
+    assert.match(match[1], /\baria-hidden="true"/)
+    assert.match(match[1], /\bclass="[^"]*\btext-muted-foreground\/50\b[^"]*"/)
+    assert.doesNotMatch(match[1], /\btext-border\b/)
+  }
 })
 
 test("rehypeBlogHeadings reserves pre-existing GFM footnote IDs so rendered anchors and heading extraction stay unique", () => {

@@ -119,7 +119,7 @@ export function BlogImageLightbox({
           onClick={openLightbox}
           aria-label={ready ? triggerAriaLabel : undefined}
           aria-labelledby={ready ? undefined : triggerLabelId}
-          className="focus-ring focus-ring-inset group relative block w-full"
+          className="focus-ring focus-ring-inset group relative block w-full p-2"
           style={{ textAlign: "left" }}
         >
           <span
@@ -154,8 +154,7 @@ export function BlogImageLightbox({
             loading={resolvedLoading === "lazy" ? "lazy" : undefined}
             decoding="async"
             alt={alt}
-            className="block h-auto w-full object-cover dark:brightness-[0.9] dark:contrast-[1.03]"
-            style={{ padding: 8 }}
+            className="block h-auto w-full rounded-lg object-cover dark:brightness-[0.9] dark:contrast-[1.03]"
           />
         </button>
       </div>

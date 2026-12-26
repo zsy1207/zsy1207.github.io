@@ -49,7 +49,7 @@ export function BlogPostPage({
           </time>
           {tags.map((tagId) => (
             <span key={tagId} className="inline-flex items-center gap-2">
-              <span aria-hidden="true" className="text-border">·</span>
+              <span aria-hidden="true" className="text-muted-foreground/50">·</span>
               <span>
                 <Bilingual en={BLOG_TAGS[tagId]?.name.en ?? tagId} zh={BLOG_TAGS[tagId]?.name.zh ?? tagId} />
               </span>

@@ -41,7 +41,7 @@ export function ListEntry({
     </>
   )
   const className =
-    "focus-ring group block -mx-3 rounded-xl px-3 py-6 transition-colors duration-200 hover:bg-secondary/50 sm:py-7"
+    "focus-ring group block -mx-3 rounded-lg px-3 py-6 transition-colors duration-150 [@media(hover:hover)]:hover:bg-secondary/50 sm:py-7"
 
   return (
     <li className="border-b border-rule">
