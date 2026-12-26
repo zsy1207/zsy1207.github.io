@@ -128,25 +128,33 @@ function assertClientChunksExcludeRadixAndCva(rootDir, jsFiles) {
   console.log(`PASS built client JS chunks exclude @radix-ui/react-slot, @radix-ui/react-avatar, and class-variance-authority (${jsFiles.length} chunks scanned)`)
 }
 
-function assertNoClientNotFoundChunk(rootDir) {
-  const outDir = path.join(rootDir, 'out')
-  const htmlFiles = listFilesByExtension(outDir, '.html')
-  assert.ok(htmlFiles.length > 0, 'expected exported HTML files under out/')
+function assertNotFoundChunkIsMinimal(rootDir, jsFiles) {
+  const notFoundChunks = jsFiles.filter((file) => /\/app\/not-found-[^/]+\.js$/i.test(file.replaceAll('\\', '/')))
+  const forbiddenNotFoundSnippets = [
+    'The page you are looking for does not exist or has moved.',
+    'Back to all posts',
+    '返回所有文章',
+    'Back to home',
+    '返回首页',
+    'buttonVariants',
+    'ArrowLeft',
+    'm12 19-7-7 7-7',
+  ]
 
-  const htmlLeaks = []
-  for (const file of htmlFiles) {
-    const html = fs.readFileSync(file, 'utf8')
-    const matches = html.match(/app\/not-found-[^"'\s]+\.js/gi)
-    if (matches && matches.length > 0) {
-      htmlLeaks.push({ file: path.relative(rootDir, file), matches: Array.from(new Set(matches)) })
+  const leaks = []
+  for (const file of notFoundChunks) {
+    const content = fs.readFileSync(file, 'utf8')
+    const matched = forbiddenNotFoundSnippets.filter((snippet) => content.includes(snippet))
+    if (matched.length > 0) {
+      leaks.push({ file: path.relative(rootDir, file), matched })
     }
   }
   assert.deepEqual(
-    htmlLeaks,
+    leaks,
     [],
-    `exported HTML files must not reference an app/not-found-*.js script: ${JSON.stringify(htmlLeaks)}`,
+    `app/not-found-*.js must only contain the minimal NotFoundActions client leaf, not NotFoundPage copy, icons, or buttonVariants: ${JSON.stringify(leaks)}`,
   )
-  console.log(`PASS zero exported HTML files (${htmlFiles.length} scanned) reference app/not-found-*.js`)
+  console.log(`PASS app/not-found-*.js (${notFoundChunks.length} chunk(s)) excludes NotFoundPage copy, icons, and buttonVariants`)
 }
 
 function assertClientChunksExcludeStaticPageContent(rootDir, jsFiles) {
@@ -157,6 +165,7 @@ function assertClientChunksExcludeStaticPageContent(rootDir, jsFiles) {
     'wang2026sequential',
     'xiao2026seasonal',
     'The page you are looking for does not exist or has moved.',
+    'Back to all posts',
     'A dry linear baroclinic model for atmospheric research',
     'A browser viewer for live forecast models',
     'Teleconnection Between Northwest Pacific Convection',
@@ -543,7 +552,7 @@ try {
   assertClientChunksExcludeArticleMarkdown(rootDir, jsFiles)
   assertClientChunksExcludeTailwindMerge(rootDir, jsFiles)
   assertClientChunksExcludeRadixAndCva(rootDir, jsFiles)
-  assertNoClientNotFoundChunk(rootDir)
+  assertNotFoundChunkIsMinimal(rootDir, jsFiles)
   assertClientChunksExcludeStaticPageContent(rootDir, jsFiles)
   const builtFonts = assertCssAndNotoFontBudget(rootDir)
   assertCjkSubsetAndFallbackCmap(rootDir, builtFonts)

@@ -1,6 +1,9 @@
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, Home } from "lucide-react"
 import { Bilingual } from "@/components/bilingual"
+import { NotFoundActions, isBlogNotFoundPath } from "@/components/not-found-actions"
 import { buttonVariants } from "@/components/ui/button"
+
+export { isBlogNotFoundPath }
 
 export function NotFoundPage() {
   return (
@@ -20,16 +23,44 @@ export function NotFoundPage() {
           zh="你访问的页面不存在，或已被移动。"
         />
       </p>
-      <a
-        href="/"
-        className={buttonVariants({ size: "compactWide", className: "group mt-8 gap-2" })}
-      >
-        <ArrowLeft
-          className="h-4 w-4 transition-transform duration-150 motion-safe:group-hover:-translate-x-0.5"
-          aria-hidden="true"
-        />
-        <Bilingual en="Back to home" zh="返回首页" />
-      </a>
+      <NotFoundActions
+        blogLink={
+          <a
+            href="/blogs"
+            className={buttonVariants({ size: "compactWide", className: "group gap-2" })}
+          >
+            <ArrowLeft
+              className="h-4 w-4 transition-transform duration-150 motion-reduce:transition-none motion-safe:group-hover:-translate-x-0.5"
+              aria-hidden="true"
+            />
+            <Bilingual en="Back to all posts" zh="返回所有文章" />
+          </a>
+        }
+        homeLink={
+          <a
+            href="/"
+            className={buttonVariants({ size: "compactWide", className: "group gap-2" })}
+          >
+            <ArrowLeft
+              className="h-4 w-4 transition-transform duration-150 motion-reduce:transition-none motion-safe:group-hover:-translate-x-0.5"
+              aria-hidden="true"
+            />
+            <Bilingual en="Back to home" zh="返回首页" />
+          </a>
+        }
+        blogHomeLink={
+          <a
+            href="/"
+            className={buttonVariants({ size: "compactWide", className: "group gap-2" })}
+          >
+            <Home
+              className="h-4 w-4 transition-transform duration-150 motion-reduce:transition-none motion-safe:group-hover:-translate-x-0.5"
+              aria-hidden="true"
+            />
+            <Bilingual en="Back to home" zh="返回首页" />
+          </a>
+        }
+      />
     </div>
   )
 }
