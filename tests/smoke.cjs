@@ -5552,6 +5552,169 @@ async function main() {
     }
     pass('saved language and theme preserve proportional pre-hydration switch geometry and immediate Chinese visibility with client bundles blocked at 100% and 200% text-only zoom')
 
+    // Mobile homepage fold checks: 390x844 and 375x812 in EN and ZH must fit with 0px vertical overflow,
+    // 100% visible footer text, single-line EN heading, and >=44px social link touch targets on coarse pointers.
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 375, height: 812 },
+    ]) {
+      for (const pointer of [
+        { name: 'coarse', hasTouch: true, isMobile: true },
+        { name: 'fine', hasTouch: false, isMobile: false },
+      ]) {
+        const foldContext = await browser.newContext({
+          viewport,
+          hasTouch: pointer.hasTouch,
+          isMobile: pointer.isMobile,
+        })
+        const foldPage = await newPage(foldContext)
+        collectBrowserErrors(foldPage, errors)
+        await foldPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+        const foldLang = languageControls(foldPage)
+
+        for (const language of ['en', 'zh']) {
+          await foldLang[language].click()
+          await expect(foldPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+          await foldPage.evaluate(() => document.fonts.ready)
+
+          const label = `mobile-fold/${viewport.width}x${viewport.height}/${pointer.name}/${language}`
+          const metrics = await foldPage.evaluate(() => {
+            const h1 = document.querySelector('main h1')
+            const h1Style = h1 ? getComputedStyle(h1) : null
+            const h1Rect = h1 ? h1.getBoundingClientRect() : null
+            const footer = document.querySelector('footer')
+            const footerRect = footer ? footer.getBoundingClientRect() : null
+            const footerParagraphs = Array.from(document.querySelectorAll('footer p')).map((p) => {
+              const r = p.getBoundingClientRect()
+              return {
+                text: (p.textContent || '').trim(),
+                top: r.top,
+                bottom: r.bottom,
+                left: r.left,
+                right: r.right,
+                width: r.width,
+                height: r.height,
+              }
+            })
+            const socialLinks = Array.from(document.querySelectorAll('main ul a')).map((a) => {
+              const r = a.getBoundingClientRect()
+              return {
+                href: a.getAttribute('href'),
+                width: r.width,
+                height: r.height,
+              }
+            })
+
+            return {
+              innerWidth: window.innerWidth,
+              innerHeight: window.innerHeight,
+              scrollWidth: document.documentElement.scrollWidth,
+              scrollHeight: document.documentElement.scrollHeight,
+              h1Height: h1Rect ? h1Rect.height : 0,
+              h1LineHeight: h1Style ? parseFloat(h1Style.lineHeight) : 0,
+              footerRect: footerRect
+                ? { top: footerRect.top, bottom: footerRect.bottom, height: footerRect.height }
+                : null,
+              footerParagraphs,
+              socialLinks,
+            }
+          })
+
+          assert.ok(
+            metrics.scrollHeight <= metrics.innerHeight,
+            `${label}: vertical overflow (${metrics.scrollHeight} > ${metrics.innerHeight})`,
+          )
+          assert.ok(
+            metrics.scrollWidth <= metrics.innerWidth + 1,
+            `${label}: horizontal overflow (${metrics.scrollWidth} > ${metrics.innerWidth})`,
+          )
+          assert.ok(
+            metrics.footerRect && metrics.footerRect.top >= 0 && metrics.footerRect.bottom <= metrics.innerHeight + 0.5,
+            `${label}: footer clipped below fold ${JSON.stringify(metrics.footerRect)} (viewport=${metrics.innerHeight})`,
+          )
+          assert.equal(metrics.footerParagraphs.length, 2, `${label}: expected 2 footer text paragraphs`)
+          for (const paragraph of metrics.footerParagraphs) {
+            assert.ok(
+              paragraph.text.length > 0 &&
+                paragraph.width > 0 &&
+                paragraph.height > 0 &&
+                paragraph.top >= 0 &&
+                paragraph.bottom <= metrics.innerHeight + 0.5 &&
+                paragraph.left >= 0 &&
+                paragraph.right <= metrics.innerWidth + 1,
+              `${label}: footer text not 100% visible ${JSON.stringify(paragraph)}`,
+            )
+          }
+          if (language === 'en') {
+            assert.ok(
+              metrics.h1LineHeight > 0 && metrics.h1Height <= metrics.h1LineHeight * 1.5,
+              `${label}: EN h1 wrapped onto multiple lines (height=${metrics.h1Height}, lineHeight=${metrics.h1LineHeight})`,
+            )
+          }
+          assert.equal(metrics.socialLinks.length, 5, `${label}: expected 5 social links`)
+          if (pointer.hasTouch) {
+            for (const link of metrics.socialLinks) {
+              assert.ok(
+                link.height >= 44,
+                `${label}: coarse-pointer social link below 44px tall ${JSON.stringify(link)}`,
+              )
+            }
+          }
+        }
+
+        await foldContext.close()
+      }
+    }
+
+    // Desktop 1280x800 homepage layout stays unchanged (sm:/md: padding, avatar, and heading sizes preserved)
+    const desktopFoldContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    const desktopFoldPage = await newPage(desktopFoldContext)
+    collectBrowserErrors(desktopFoldPage, errors)
+    await desktopFoldPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    await desktopFoldPage.evaluate(() => document.fonts.ready)
+    const desktopMetrics = await desktopFoldPage.evaluate(() => {
+      const main = document.querySelector('main')
+      const mainStyle = getComputedStyle(main)
+      const footerInner = document.querySelector('footer > div')
+      const footerStyle = getComputedStyle(footerInner)
+      const h1 = document.querySelector('main h1')
+      const h1Style = getComputedStyle(h1)
+      const avatarImg = document.querySelector('main img')
+      const avatarRect = avatarImg.getBoundingClientRect()
+      return {
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight,
+        scrollWidth: document.documentElement.scrollWidth,
+        scrollHeight: document.documentElement.scrollHeight,
+        mainPaddingTop: parseFloat(mainStyle.paddingTop),
+        mainPaddingBottom: parseFloat(mainStyle.paddingBottom),
+        footerPaddingTop: parseFloat(footerStyle.paddingTop),
+        footerPaddingBottom: parseFloat(footerStyle.paddingBottom),
+        h1FontSize: parseFloat(h1Style.fontSize),
+        avatarWidth: avatarRect.width,
+        avatarHeight: avatarRect.height,
+      }
+    })
+    assert.ok(
+      desktopMetrics.scrollHeight <= desktopMetrics.innerHeight,
+      `desktop 1280x800: unexpected vertical overflow ${JSON.stringify(desktopMetrics)}`,
+    )
+    assert.ok(
+      desktopMetrics.scrollWidth <= desktopMetrics.innerWidth + 1,
+      `desktop 1280x800: unexpected horizontal overflow ${JSON.stringify(desktopMetrics)}`,
+    )
+    assert.equal(desktopMetrics.mainPaddingTop, 48, `desktop 1280x800: main sm:py-12 top padding expected 48px, got ${desktopMetrics.mainPaddingTop}`)
+    assert.equal(desktopMetrics.mainPaddingBottom, 48, `desktop 1280x800: main sm:py-12 bottom padding expected 48px, got ${desktopMetrics.mainPaddingBottom}`)
+    assert.equal(desktopMetrics.footerPaddingTop, 28, `desktop 1280x800: footer sm:py-7 top padding expected 28px, got ${desktopMetrics.footerPaddingTop}`)
+    assert.equal(desktopMetrics.footerPaddingBottom, 28, `desktop 1280x800: footer sm:py-7 bottom padding expected 28px, got ${desktopMetrics.footerPaddingBottom}`)
+    assert.equal(desktopMetrics.h1FontSize, 48, `desktop 1280x800: h1 sm:text-[3rem] expected 48px, got ${desktopMetrics.h1FontSize}`)
+    assert.ok(
+      Math.abs(desktopMetrics.avatarWidth - 208) <= 1 && Math.abs(desktopMetrics.avatarHeight - 208) <= 1,
+      `desktop 1280x800: avatar md:h-52 md:w-52 expected 208x208, got ${desktopMetrics.avatarWidth}x${desktopMetrics.avatarHeight}`,
+    )
+    await desktopFoldContext.close()
+    pass('mobile homepage fits above the fold at 390x844 and 375x812 in EN and ZH with 100% visible footer, 44px coarse social targets, and unchanged 1280x800 desktop layout')
+
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')
     console.log(`${passed.length} browser checks passed against ${baseURL}`)
