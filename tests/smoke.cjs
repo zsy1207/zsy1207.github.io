@@ -2882,6 +2882,149 @@ async function main() {
       )
     }
     pass('1024px/1440px lg desktop header keeps top nav centered and visible, menu hidden, unclipped brands, zero collisions across normal/WCAG spacing, and clears anchor targets')
+
+    for (const viewport of [
+      { width: 1024, height: 768 },
+      { width: 1280, height: 800 },
+      { width: 1440, height: 900 },
+    ]) {
+      await desktopBreakpointPage.setViewportSize(viewport)
+      await desktopBreakpointPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+      await desktopBreakpointPage.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+      for (const language of ['en', 'zh']) {
+        await desktopBreakpointLang[language].click()
+        await expect(desktopBreakpointPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+        await desktopBreakpointPage.evaluate(() => document.fonts.ready)
+
+        const label = `${viewport.width}x${viewport.height} ${language} (200% text resize)`
+        const navLabel = language === 'en' ? 'Main navigation' : '主导航'
+        const navLocator = desktopBreakpointPage.locator(`header nav[aria-label="${navLabel}"]`)
+        const menuBtnLocator = desktopBreakpointPage.locator('button[aria-controls="mobile-navigation"]')
+        await expect(navLocator).toBeHidden()
+        await expect(menuBtnLocator).toBeVisible()
+
+        const metrics = await desktopBreakpointPage.evaluate(() => {
+          const header = document.querySelector('header')
+          const brandLink = document.querySelector('header > div > a')
+          const brandSpan = brandLink.querySelectorAll('span')[1]
+          const controls = Array.from(
+            document.querySelectorAll('header > div > a, header > div > div > button, header > div > div > [role="group"] button'),
+          ).map((el) => {
+            const r = el.getBoundingClientRect()
+            return {
+              name: el.getAttribute('aria-label') || el.innerText.trim(),
+              left: r.left,
+              right: r.right,
+              top: r.top,
+              bottom: r.bottom,
+              width: r.width,
+              height: r.height,
+            }
+          })
+          return {
+            docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+            innerWidth: window.innerWidth,
+            headerHeight: header.getBoundingClientRect().height,
+            scrollPaddingTop: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
+            brandScrollWidth: brandSpan.scrollWidth,
+            brandClientWidth: brandSpan.clientWidth,
+            brandScrollHeight: brandSpan.scrollHeight,
+            brandClientHeight: brandSpan.clientHeight,
+            controls,
+          }
+        })
+
+        assert.ok(metrics.docOverflow <= 1, `${label}: horizontal overflow ${JSON.stringify(metrics)}`)
+        assert.ok(
+          metrics.brandScrollWidth <= metrics.brandClientWidth + 1 && metrics.brandScrollHeight <= metrics.brandClientHeight + 1,
+          `${label}: brand label clipped ${JSON.stringify(metrics)}`,
+        )
+        assert.ok(
+          metrics.scrollPaddingTop >= metrics.headerHeight,
+          `${label}: scroll-padding-top should clear sticky header ${JSON.stringify(metrics)}`,
+        )
+        for (const control of metrics.controls) {
+          assert.ok(
+            control.width >= 44 && control.height >= 44 && control.left >= -1 && control.right <= metrics.innerWidth + 1,
+            `${label} ${control.name}: control out of bounds or below 44px ${JSON.stringify(control)}`,
+          )
+        }
+        for (let i = 0; i < metrics.controls.length; i += 1) {
+          for (let j = i + 1; j < metrics.controls.length; j += 1) {
+            const a = metrics.controls[i]
+            const b = metrics.controls[j]
+            const overlapsX = a.left < b.right - 1 && a.right > b.left + 1
+            const overlapsY = a.top < b.bottom - 1 && a.bottom > b.top + 1
+            assert.ok(
+              !(overlapsX && overlapsY),
+              `${label}: header controls overlap (${a.name} vs ${b.name}): ${JSON.stringify({ a, b })}`,
+            )
+          }
+        }
+
+        await menuBtnLocator.click()
+        await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
+        await expect.poll(() => desktopBreakpointPage.evaluate(() => document.getElementById('mobile-navigation').getBoundingClientRect().height)).toBeGreaterThan(0)
+        const drawerMetrics = await desktopBreakpointPage.evaluate(() => {
+          const headerBar = document.querySelector('header > div')
+          const drawer = document.getElementById('mobile-navigation')
+          const links = Array.from(drawer.querySelectorAll('a')).map((a) => {
+            const r = a.getBoundingClientRect()
+            return { text: a.innerText.trim(), top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }
+          })
+          return {
+            headerBarBottom: headerBar.getBoundingClientRect().bottom,
+            drawerTop: drawer.getBoundingClientRect().top,
+            drawerHeight: drawer.getBoundingClientRect().height,
+            linkCount: links.length,
+            links,
+          }
+        })
+        assert.ok(
+          drawerMetrics.drawerTop >= drawerMetrics.headerBarBottom - 1 && drawerMetrics.drawerHeight > 0 && drawerMetrics.linkCount === 5,
+          `${label}: #mobile-navigation drawer should open cleanly below header bar ${JSON.stringify(drawerMetrics)}`,
+        )
+        await desktopBreakpointPage.keyboard.press('Escape')
+        await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
+      }
+
+      await desktopBreakpointPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+      await desktopBreakpointPage.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+      const zoomScrollCheck = await desktopBreakpointPage.evaluate(() => {
+        const header = document.querySelector('header')
+        const main = document.getElementById('main-content')
+        const scrollPaddingTop = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+        window.scrollTo(0, 600)
+        main.scrollIntoView()
+        return {
+          headerHeight: header.getBoundingClientRect().height,
+          headerBottom: header.getBoundingClientRect().bottom,
+          mainTop: main.getBoundingClientRect().top,
+          scrollPaddingTop,
+        }
+      })
+      assert.ok(
+        zoomScrollCheck.scrollPaddingTop >= zoomScrollCheck.headerHeight,
+        `${viewport.width}x${viewport.height} (200% text resize) scroll-padding-top should clear sticky header: ${JSON.stringify(zoomScrollCheck)}`,
+      )
+      assert.ok(
+        zoomScrollCheck.mainTop >= zoomScrollCheck.headerBottom - 1,
+        `${viewport.width}x${viewport.height} (200% text resize) #main-content should stay below sticky header bottom edge: ${JSON.stringify(zoomScrollCheck)}`,
+      )
+    }
+
+    await desktopBreakpointPage.setViewportSize({ width: 1280, height: 800 })
+    await desktopBreakpointPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    const zoomStyleHandle = await desktopBreakpointPage.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    const resizeMenuBtn = desktopBreakpointPage.locator('button[aria-controls="mobile-navigation"]')
+    await expect(resizeMenuBtn).toBeVisible()
+    await resizeMenuBtn.click()
+    await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
+    await zoomStyleHandle.evaluate((el) => el.remove())
+    await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
+    await expect(resizeMenuBtn).toBeHidden()
+    await expect(desktopBreakpointPage.locator('header > div > nav')).toBeVisible()
+    pass('1024x768, 1280x800, and 1440x900 viewports at 200% text resize fall back to mobile drawer without overlap or overflow and close on return to 100%')
     await desktopBreakpointContext.close()
 
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })
@@ -4602,10 +4745,23 @@ async function main() {
       const dialog = blogCuePage.locator('article figure dialog[open]').first()
       await expect(dialog).toBeVisible()
       const dialogZoomBtn = dialog.locator('button[aria-pressed]')
+      const dialogCloseBtn = dialog.locator('button:not([aria-pressed])')
+      const dialogViewport = dialog.locator('> div > div').nth(1)
       await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
+      await expect(dialogViewport).not.toHaveAttribute('tabindex', '0')
+      await expect(dialogViewport).not.toHaveAttribute('role', 'region')
       await dialogZoomBtn.focus()
       await blogCuePage.keyboard.press('Enter')
       await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'true')
+      await expect(dialogViewport).toHaveAttribute('tabindex', '0')
+      await expect(dialogViewport).toHaveAttribute('role', 'region')
+      const zoomedAriaLabel = await dialogViewport.getAttribute('aria-label')
+      assert.ok(
+        zoomedAriaLabel && /^(Scrollable zoomed image|可滚动的放大图片)/.test(zoomedAriaLabel),
+        `${scenarioName}: zoomed lightbox viewport must have a localized aria-label, got ${JSON.stringify(zoomedAriaLabel)}`,
+      )
+      await expect(dialogViewport).toHaveClass(/\bfocus-ring\b/)
+      await expect(dialogViewport).toHaveClass(/\bfocus-ring-inset\b/)
       if (colorScheme === 'dark' && forcedColors === 'none') {
         const expandedImgShadow = await dialog.locator('img').evaluate((el) => getComputedStyle(el).boxShadow)
         const shadowColors = expandedImgShadow.match(/rgba?\([^)]+\)/g) || []
@@ -4619,9 +4775,91 @@ async function main() {
           assert.ok(lum < 0.1, `${scenarioName}: expanded lightbox image shadow ${color} has luminance ${lum.toFixed(3)} >= 0.1`)
         }
       }
+      // Tab from Zoom button -> Close button -> zoomed viewport and pan via keyboard arrows
+      await blogCuePage.keyboard.press('Tab')
+      await expect(dialogCloseBtn).toBeFocused()
+      await blogCuePage.keyboard.press('Tab')
+      await expect(dialogViewport).toBeFocused()
+      if (forcedColors === 'none') {
+        const viewportFocusStyle = await dialogViewport.evaluate((el) => {
+          const style = getComputedStyle(el)
+          return { outlineStyle: style.outlineStyle, outlineOffset: style.outlineOffset }
+        })
+        assert.notEqual(
+          viewportFocusStyle.outlineStyle,
+          'none',
+          `${scenarioName}: zoomed lightbox viewport must show a visible focus ring`,
+        )
+        assert.equal(
+          viewportFocusStyle.outlineOffset,
+          '-2px',
+          `${scenarioName}: zoomed lightbox viewport focus ring should be inset (-2px)`,
+        )
+      }
+      await blogCuePage.keyboard.press('ArrowDown')
+      await blogCuePage.keyboard.press('ArrowRight')
+      await expect.poll(async () => dialogViewport.evaluate((el) => el.scrollTop > 0 || el.scrollLeft > 0)).toBe(true)
+
+      // Toggling zoom off resets scroll position and removes region/tabindex attributes
+      await dialogZoomBtn.focus()
+      await blogCuePage.keyboard.press('Enter')
+      await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
+      await expect(dialogViewport).not.toHaveAttribute('tabindex', '0')
+      await expect(dialogViewport).not.toHaveAttribute('role', 'region')
+      const resetScroll = await dialogViewport.evaluate((el) => ({ scrollTop: el.scrollTop, scrollLeft: el.scrollLeft }))
+      assert.deepEqual(resetScroll, { scrollTop: 0, scrollLeft: 0 }, `${scenarioName}: toggling zoom off resets viewport scroll`)
+
+      // Spy on trigger.focus() to verify dialog.open is already false when focus restoration runs
+      await blogCuePage.evaluate(() => {
+        const trigger = document.querySelector('article figure button')
+        const dlg = document.querySelector('article figure dialog')
+        if (!trigger || !dlg) return
+        const origFocus = trigger.focus.bind(trigger)
+        window.__lightboxFocusCalls = []
+        trigger.focus = function (options) {
+          const dialogOpenDuringCall = dlg.open
+          origFocus(options)
+          window.__lightboxFocusCalls.push({
+            dialogOpenDuringCall,
+            afterActiveIsTrigger: document.activeElement === trigger,
+          })
+        }
+      })
       await blogCuePage.keyboard.press('Escape')
       await expect(dialog).toHaveCount(0)
       await expect(lightboxTrigger).toBeFocused()
+      const escapeFocusCalls = await blogCuePage.evaluate(() => window.__lightboxFocusCalls)
+      assert.ok(escapeFocusCalls && escapeFocusCalls.length >= 1, `${scenarioName}: expected trigger.focus() call on Escape close`)
+      assert.equal(
+        escapeFocusCalls[escapeFocusCalls.length - 1].dialogOpenDuringCall,
+        false,
+        `${scenarioName}: dialog.open must be false before trigger.focus() runs on Escape`,
+      )
+      assert.equal(
+        escapeFocusCalls[escapeFocusCalls.length - 1].afterActiveIsTrigger,
+        true,
+        `${scenarioName}: trigger.focus() must succeed immediately on Escape`,
+      )
+
+      // Reopen lightbox and verify Close button dismissal also closes dialog before restoring focus
+      await blogCuePage.keyboard.press('Enter')
+      await expect(dialog).toBeVisible()
+      await dialogCloseBtn.focus()
+      await blogCuePage.keyboard.press('Enter')
+      await expect(dialog).toHaveCount(0)
+      await expect(lightboxTrigger).toBeFocused()
+      const closeBtnFocusCalls = await blogCuePage.evaluate(() => window.__lightboxFocusCalls)
+      assert.ok(closeBtnFocusCalls && closeBtnFocusCalls.length >= 2, `${scenarioName}: expected trigger.focus() call on Close button dismissal`)
+      assert.equal(
+        closeBtnFocusCalls[closeBtnFocusCalls.length - 1].dialogOpenDuringCall,
+        false,
+        `${scenarioName}: dialog.open must be false before trigger.focus() runs on Close button`,
+      )
+      assert.equal(
+        closeBtnFocusCalls[closeBtnFocusCalls.length - 1].afterActiveIsTrigger,
+        true,
+        `${scenarioName}: trigger.focus() must succeed immediately on Close button`,
+      )
 
       // The TOC and icon controls are intentionally absent; original heading
       // IDs remain valid incoming fragment targets with the same scroll margin.
@@ -5131,9 +5369,175 @@ async function main() {
       assert.ok(newsItems.length >= 1, `print /news (${theme}): expected timeline items`)
       assert.ok(newsItems.every((v) => v === 'avoid'), `print /news (${theme}): timeline items must use break-inside: avoid`)
 
+      await printPage.setViewportSize({ width: 816, height: 1056 })
+      await printPage.emulateMedia({ media: 'screen' })
+      await printPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      if (theme === 'dark') {
+        await expect(printPage.locator('html')).toHaveClass(/\bdark\b/)
+      } else {
+        await expect(printPage.locator('html')).not.toHaveClass(/\bdark\b/)
+      }
+
+      await printPage.emulateMedia({ media: 'print' })
+      const blogPrintMetrics = await printPage.evaluate(() => {
+        const bodyStyle = getComputedStyle(document.body)
+        const tokenClasses = ['tok-comment', 'tok-keyword', 'tok-flag', 'tok-string', 'tok-variable', 'tok-number']
+        const tokens = Object.fromEntries(
+          tokenClasses.map((cls) => {
+            const els = Array.from(document.querySelectorAll(`article .${cls}`))
+            return [cls, els.map((el) => getComputedStyle(el).color)]
+          }),
+        )
+        const codeBlocks = Array.from(document.querySelectorAll('article pre[data-wrapped]')).map((pre) => {
+          const style = getComputedStyle(pre)
+          return {
+            scrollWidth: pre.scrollWidth,
+            clientWidth: pre.clientWidth,
+            whiteSpace: style.whiteSpace,
+            overflowX: style.overflowX,
+            maskImage: style.maskImage,
+          }
+        })
+        const scrollFadeMasks = Array.from(document.querySelectorAll('[data-scroll-fade]')).map(
+          (el) => getComputedStyle(el).maskImage,
+        )
+        const wrapButtons = Array.from(document.querySelectorAll('article button')).filter((btn) =>
+          /Wrap|Unwrap|换行/.test(btn.textContent || ''),
+        )
+        const copyButtons = Array.from(document.querySelectorAll('article button')).filter((btn) =>
+          /Copy|复制/.test(btn.textContent || ''),
+        )
+        const codeActionGroups = Array.from(document.querySelectorAll('article button'))
+          .filter((btn) => /Wrap|Unwrap|换行/.test(btn.textContent || ''))
+          .map((btn) => btn.parentElement)
+          .filter(Boolean)
+        const zoomPills = Array.from(document.querySelectorAll('article figure button > span[aria-hidden="true"]'))
+        const zoomCaptions = Array.from(document.querySelectorAll('article figure figcaption'))
+        const dialogs = Array.from(document.querySelectorAll('article figure dialog'))
+        const backLinks = Array.from(document.querySelectorAll('main a[href="/blogs"]'))
+        const images = Array.from(document.querySelectorAll('article img')).map((img) => ({
+          src: img.getAttribute('src'),
+          filter: getComputedStyle(img).filter,
+        }))
+        const figures = Array.from(document.querySelectorAll('article figure')).map(
+          (fig) => getComputedStyle(fig).breakInside,
+        )
+        const headings = Array.from(document.querySelectorAll('article h1, article h2, article h3, article h4'))
+          .filter((el) => !el.classList.contains('sr-only'))
+          .map((el) => ({
+            tag: el.tagName,
+            text: el.textContent?.trim(),
+            breakAfter: getComputedStyle(el).breakAfter,
+          }))
+        const htmlLang = document.documentElement.getAttribute('lang')
+        const hiddenLangSpans = Array.from(
+          document.querySelectorAll(htmlLang === 'zh-CN' ? 'article .lang-en' : 'article .lang-zh'),
+        ).map((el) => getComputedStyle(el).display)
+
+        return {
+          bodyBg: bodyStyle.backgroundColor,
+          bodyColor: bodyStyle.color,
+          bodyBgImage: bodyStyle.backgroundImage,
+          tokens,
+          codeBlocks,
+          scrollFadeMasks,
+          wrapButtonDisplays: wrapButtons.map((el) => getComputedStyle(el).display),
+          copyButtonDisplays: copyButtons.map((el) => getComputedStyle(el).display),
+          codeActionGroupDisplays: codeActionGroups.map((el) => getComputedStyle(el).display),
+          zoomPillDisplays: zoomPills.map((el) => getComputedStyle(el).display),
+          zoomCaptionDisplays: zoomCaptions.map((el) => getComputedStyle(el).display),
+          dialogDisplays: dialogs.map((el) => getComputedStyle(el).display),
+          backLinkDisplays: backLinks.map((el) => getComputedStyle(el).display),
+          backLinkParentDisplays: backLinks.map((el) => (el.parentElement ? getComputedStyle(el.parentElement).display : null)),
+          images,
+          figures,
+          headings,
+          hiddenLangSpans,
+        }
+      })
+
+      assert.equal(blogPrintMetrics.bodyBg, 'rgb(255, 255, 255)', `print /blogs/codex-remote-guide (${theme}): white background`)
+      assert.equal(blogPrintMetrics.bodyBgImage, 'none', `print /blogs/codex-remote-guide (${theme}): no background gradient`)
+      assert.ok(
+        contrastRatio(parseRgba(blogPrintMetrics.bodyColor), parseRgba(blogPrintMetrics.bodyBg)) >= 10,
+        `print /blogs/codex-remote-guide (${theme}): dark ink on white`,
+      )
+      for (const [cls, colors] of Object.entries(blogPrintMetrics.tokens)) {
+        assert.ok(colors.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected at least one .${cls} token`)
+        for (const color of colors) {
+          const ratio = contrastRatio(parseRgba(color), [255, 255, 255])
+          assert.ok(
+            ratio >= 4.5,
+            `print /blogs/codex-remote-guide (${theme}): .${cls} (${color}) must contrast >= 4.5:1 against #ffffff, got ${ratio.toFixed(2)}:1`,
+          )
+        }
+      }
+      assert.ok(blogPrintMetrics.codeBlocks.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected code blocks`)
+      for (const [idx, block] of blogPrintMetrics.codeBlocks.entries()) {
+        assert.ok(
+          block.scrollWidth <= block.clientWidth,
+          `print /blogs/codex-remote-guide (${theme}): pre[${idx}] overflows horizontally (${block.scrollWidth} > ${block.clientWidth})`,
+        )
+        assert.equal(block.whiteSpace, 'pre-wrap', `print /blogs/codex-remote-guide (${theme}): pre[${idx}] white-space must be pre-wrap`)
+        assert.equal(block.overflowX, 'visible', `print /blogs/codex-remote-guide (${theme}): pre[${idx}] overflow-x must be visible`)
+        assert.equal(block.maskImage, 'none', `print /blogs/codex-remote-guide (${theme}): pre[${idx}] mask-image must be none`)
+      }
+      assert.ok(
+        blogPrintMetrics.scrollFadeMasks.every((m) => m === 'none'),
+        `print /blogs/codex-remote-guide (${theme}): all [data-scroll-fade] elements must have mask-image: none`,
+      )
+      assert.ok(blogPrintMetrics.wrapButtonDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected Wrap buttons`)
+      assert.ok(blogPrintMetrics.wrapButtonDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Wrap buttons hidden`)
+      assert.ok(blogPrintMetrics.copyButtonDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected Copy buttons`)
+      assert.ok(blogPrintMetrics.copyButtonDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Copy buttons hidden`)
+      assert.ok(blogPrintMetrics.codeActionGroupDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): code action groups hidden`)
+      assert.ok(blogPrintMetrics.zoomPillDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected Zoom pills`)
+      assert.ok(blogPrintMetrics.zoomPillDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Zoom pills hidden`)
+      assert.ok(blogPrintMetrics.zoomCaptionDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected Zoom captions`)
+      assert.ok(blogPrintMetrics.zoomCaptionDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Zoom captions hidden`)
+      assert.ok(blogPrintMetrics.dialogDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected lightbox dialogs`)
+      assert.ok(blogPrintMetrics.dialogDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): lightbox dialogs hidden`)
+      assert.equal(blogPrintMetrics.backLinkDisplays.length, 2, `print /blogs/codex-remote-guide (${theme}): expected 2 Back to all posts links`)
+      assert.ok(blogPrintMetrics.backLinkDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Back to all posts links hidden`)
+      assert.equal(blogPrintMetrics.backLinkParentDisplays[1], 'none', `print /blogs/codex-remote-guide (${theme}): bottom Back to all posts wrapper hidden`)
+      assert.ok(blogPrintMetrics.images.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected article images`)
+      for (const img of blogPrintMetrics.images) {
+        assert.equal(img.filter, 'none', `print /blogs/codex-remote-guide (${theme}): image ${img.src} must compute to filter: none, got ${img.filter}`)
+      }
+      assert.ok(blogPrintMetrics.figures.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected figures`)
+      assert.ok(blogPrintMetrics.figures.every((v) => v === 'avoid'), `print /blogs/codex-remote-guide (${theme}): figures must use break-inside: avoid`)
+      assert.ok(blogPrintMetrics.headings.length >= 4, `print /blogs/codex-remote-guide (${theme}): expected article headings`)
+      for (const heading of blogPrintMetrics.headings) {
+        assert.equal(heading.breakAfter, 'avoid', `print /blogs/codex-remote-guide (${theme}): heading ${heading.tag} "${heading.text}" must use break-after: avoid`)
+      }
+      assert.ok(
+        blogPrintMetrics.hiddenLangSpans.every((d) => d === 'none'),
+        `print /blogs/codex-remote-guide (${theme}): inactive language spans must remain display: none in print`,
+      )
+
+      await printPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+      const homePrintMetrics = await printPage.evaluate(() => {
+        const bodyStyle = getComputedStyle(document.body)
+        const images = Array.from(document.querySelectorAll('main img')).map((img) => ({
+          src: img.getAttribute('src'),
+          filter: getComputedStyle(img).filter,
+        }))
+        return {
+          bodyBg: bodyStyle.backgroundColor,
+          bodyBgImage: bodyStyle.backgroundImage,
+          images,
+        }
+      })
+      assert.equal(homePrintMetrics.bodyBg, 'rgb(255, 255, 255)', `print / (${theme}): white background`)
+      assert.equal(homePrintMetrics.bodyBgImage, 'none', `print / (${theme}): no background gradient`)
+      assert.ok(homePrintMetrics.images.length >= 1, `print / (${theme}): expected home portrait image`)
+      for (const img of homePrintMetrics.images) {
+        assert.equal(img.filter, 'none', `print / (${theme}): image ${img.src} must compute to filter: none, got ${img.filter}`)
+      }
+
       await printContext.close()
     }
-    pass('print media stylesheet renders white ink-on-paper surfaces, hides chrome, shows localized resume identity header, and enforces break guards in light and dark modes')
+    pass('print media stylesheet renders white ink-on-paper surfaces, hides chrome, shows localized resume identity header, enforces break guards, and formats blog posts and home media cleanly in light and dark modes')
 
     for (const colorScheme of ['light', 'dark']) {
       const blogImageContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
@@ -5586,6 +5990,169 @@ async function main() {
       }
     }
     pass('saved language and theme preserve proportional pre-hydration switch geometry and immediate Chinese visibility with client bundles blocked at 100% and 200% text-only zoom')
+
+    // Mobile homepage fold checks: 390x844 and 375x812 in EN and ZH must fit with 0px vertical overflow,
+    // 100% visible footer text, single-line EN heading, and >=44px social link touch targets on coarse pointers.
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 375, height: 812 },
+    ]) {
+      for (const pointer of [
+        { name: 'coarse', hasTouch: true, isMobile: true },
+        { name: 'fine', hasTouch: false, isMobile: false },
+      ]) {
+        const foldContext = await browser.newContext({
+          viewport,
+          hasTouch: pointer.hasTouch,
+          isMobile: pointer.isMobile,
+        })
+        const foldPage = await newPage(foldContext)
+        collectBrowserErrors(foldPage, errors)
+        await foldPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+        const foldLang = languageControls(foldPage)
+
+        for (const language of ['en', 'zh']) {
+          await foldLang[language].click()
+          await expect(foldPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+          await foldPage.evaluate(() => document.fonts.ready)
+
+          const label = `mobile-fold/${viewport.width}x${viewport.height}/${pointer.name}/${language}`
+          const metrics = await foldPage.evaluate(() => {
+            const h1 = document.querySelector('main h1')
+            const h1Style = h1 ? getComputedStyle(h1) : null
+            const h1Rect = h1 ? h1.getBoundingClientRect() : null
+            const footer = document.querySelector('footer')
+            const footerRect = footer ? footer.getBoundingClientRect() : null
+            const footerParagraphs = Array.from(document.querySelectorAll('footer p')).map((p) => {
+              const r = p.getBoundingClientRect()
+              return {
+                text: (p.textContent || '').trim(),
+                top: r.top,
+                bottom: r.bottom,
+                left: r.left,
+                right: r.right,
+                width: r.width,
+                height: r.height,
+              }
+            })
+            const socialLinks = Array.from(document.querySelectorAll('main ul a')).map((a) => {
+              const r = a.getBoundingClientRect()
+              return {
+                href: a.getAttribute('href'),
+                width: r.width,
+                height: r.height,
+              }
+            })
+
+            return {
+              innerWidth: window.innerWidth,
+              innerHeight: window.innerHeight,
+              scrollWidth: document.documentElement.scrollWidth,
+              scrollHeight: document.documentElement.scrollHeight,
+              h1Height: h1Rect ? h1Rect.height : 0,
+              h1LineHeight: h1Style ? parseFloat(h1Style.lineHeight) : 0,
+              footerRect: footerRect
+                ? { top: footerRect.top, bottom: footerRect.bottom, height: footerRect.height }
+                : null,
+              footerParagraphs,
+              socialLinks,
+            }
+          })
+
+          assert.ok(
+            metrics.scrollHeight <= metrics.innerHeight,
+            `${label}: vertical overflow (${metrics.scrollHeight} > ${metrics.innerHeight})`,
+          )
+          assert.ok(
+            metrics.scrollWidth <= metrics.innerWidth + 1,
+            `${label}: horizontal overflow (${metrics.scrollWidth} > ${metrics.innerWidth})`,
+          )
+          assert.ok(
+            metrics.footerRect && metrics.footerRect.top >= 0 && metrics.footerRect.bottom <= metrics.innerHeight + 0.5,
+            `${label}: footer clipped below fold ${JSON.stringify(metrics.footerRect)} (viewport=${metrics.innerHeight})`,
+          )
+          assert.equal(metrics.footerParagraphs.length, 2, `${label}: expected 2 footer text paragraphs`)
+          for (const paragraph of metrics.footerParagraphs) {
+            assert.ok(
+              paragraph.text.length > 0 &&
+                paragraph.width > 0 &&
+                paragraph.height > 0 &&
+                paragraph.top >= 0 &&
+                paragraph.bottom <= metrics.innerHeight + 0.5 &&
+                paragraph.left >= 0 &&
+                paragraph.right <= metrics.innerWidth + 1,
+              `${label}: footer text not 100% visible ${JSON.stringify(paragraph)}`,
+            )
+          }
+          if (language === 'en') {
+            assert.ok(
+              metrics.h1LineHeight > 0 && metrics.h1Height <= metrics.h1LineHeight * 1.5,
+              `${label}: EN h1 wrapped onto multiple lines (height=${metrics.h1Height}, lineHeight=${metrics.h1LineHeight})`,
+            )
+          }
+          assert.equal(metrics.socialLinks.length, 5, `${label}: expected 5 social links`)
+          if (pointer.hasTouch) {
+            for (const link of metrics.socialLinks) {
+              assert.ok(
+                link.height >= 44,
+                `${label}: coarse-pointer social link below 44px tall ${JSON.stringify(link)}`,
+              )
+            }
+          }
+        }
+
+        await foldContext.close()
+      }
+    }
+
+    // Desktop 1280x800 homepage layout stays unchanged (sm:/md: padding, avatar, and heading sizes preserved)
+    const desktopFoldContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    const desktopFoldPage = await newPage(desktopFoldContext)
+    collectBrowserErrors(desktopFoldPage, errors)
+    await desktopFoldPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    await desktopFoldPage.evaluate(() => document.fonts.ready)
+    const desktopMetrics = await desktopFoldPage.evaluate(() => {
+      const main = document.querySelector('main')
+      const mainStyle = getComputedStyle(main)
+      const footerInner = document.querySelector('footer > div')
+      const footerStyle = getComputedStyle(footerInner)
+      const h1 = document.querySelector('main h1')
+      const h1Style = getComputedStyle(h1)
+      const avatarImg = document.querySelector('main img')
+      const avatarRect = avatarImg.getBoundingClientRect()
+      return {
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight,
+        scrollWidth: document.documentElement.scrollWidth,
+        scrollHeight: document.documentElement.scrollHeight,
+        mainPaddingTop: parseFloat(mainStyle.paddingTop),
+        mainPaddingBottom: parseFloat(mainStyle.paddingBottom),
+        footerPaddingTop: parseFloat(footerStyle.paddingTop),
+        footerPaddingBottom: parseFloat(footerStyle.paddingBottom),
+        h1FontSize: parseFloat(h1Style.fontSize),
+        avatarWidth: avatarRect.width,
+        avatarHeight: avatarRect.height,
+      }
+    })
+    assert.ok(
+      desktopMetrics.scrollHeight <= desktopMetrics.innerHeight,
+      `desktop 1280x800: unexpected vertical overflow ${JSON.stringify(desktopMetrics)}`,
+    )
+    assert.ok(
+      desktopMetrics.scrollWidth <= desktopMetrics.innerWidth + 1,
+      `desktop 1280x800: unexpected horizontal overflow ${JSON.stringify(desktopMetrics)}`,
+    )
+    assert.equal(desktopMetrics.mainPaddingTop, 48, `desktop 1280x800: main sm:py-12 top padding expected 48px, got ${desktopMetrics.mainPaddingTop}`)
+    assert.equal(desktopMetrics.mainPaddingBottom, 48, `desktop 1280x800: main sm:py-12 bottom padding expected 48px, got ${desktopMetrics.mainPaddingBottom}`)
+    assert.equal(desktopMetrics.footerPaddingTop, 28, `desktop 1280x800: footer sm:py-7 top padding expected 28px, got ${desktopMetrics.footerPaddingTop}`)
+    assert.equal(desktopMetrics.footerPaddingBottom, 28, `desktop 1280x800: footer sm:py-7 bottom padding expected 28px, got ${desktopMetrics.footerPaddingBottom}`)
+    assert.equal(desktopMetrics.h1FontSize, 48, `desktop 1280x800: h1 sm:text-[3rem] expected 48px, got ${desktopMetrics.h1FontSize}`)
+    assert.ok(
+      Math.abs(desktopMetrics.avatarWidth - 208) <= 1 && Math.abs(desktopMetrics.avatarHeight - 208) <= 1,
+      `desktop 1280x800: avatar md:h-52 md:w-52 expected 208x208, got ${desktopMetrics.avatarWidth}x${desktopMetrics.avatarHeight}`,
+    )
+    await desktopFoldContext.close()
+    pass('mobile homepage fits above the fold at 390x844 and 375x812 in EN and ZH with 100% visible footer, 44px coarse social targets, and unchanged 1280x800 desktop layout')
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')

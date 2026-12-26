@@ -12,7 +12,7 @@ export function HomeAvatar() {
 
   return (
     <Avatar
-      sizeClassName="h-36 w-36 sm:h-44 sm:w-44 md:h-52 md:w-52"
+      sizeClassName="h-28 w-28 sm:h-44 sm:w-44 md:h-52 md:w-52"
       className="ring-1 ring-rule-strong ring-offset-4 ring-offset-background shadow-avatar"
     >
       {!ready && (
