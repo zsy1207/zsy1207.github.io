@@ -125,7 +125,7 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
         : "复制代码失败"
 
   return (
-    <div className="my-5 max-w-full overflow-hidden rounded-xl border border-rule-strong bg-card/85 shadow-surface dark:bg-card/95">
+    <div className="my-5 max-w-full overflow-hidden rounded-xl border border-rule-strong bg-code-surface shadow-surface">
       <div className="flex items-center justify-between gap-2 border-b border-rule bg-secondary/80 px-3 py-2 text-xs text-muted-foreground dark:bg-secondary/55 sm:gap-3 sm:px-4 [@media(pointer:coarse)]:py-1">
         <span className="min-w-0 select-none truncate font-mono tracking-normal">{label}</span>
         <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 print:hidden">
@@ -151,8 +151,10 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
               setIsWrapped((prev) => !prev)
             }}
             className={cn(
-              "focus-ring inline-flex min-w-[5.25rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium transition-colors duration-150 hover:text-foreground [@media(pointer:coarse)]:min-h-11 print:hidden",
-              isWrapped ? "bg-background text-foreground" : "text-muted-foreground",
+              "focus-ring inline-flex min-w-[5.5rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium transition-colors duration-150 hover:bg-accent/70 hover:text-foreground [@media(pointer:coarse)]:min-h-11 print:hidden",
+              isWrapped
+                ? "border-rule bg-background text-foreground shadow-control-subtle"
+                : "border-transparent text-muted-foreground",
             )}
           >
             <WrapText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -171,12 +173,12 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
             aria-label={ready ? copyActionLabel : undefined}
             aria-labelledby={ready ? undefined : copyLabelId}
             className={cn(
-              "focus-ring inline-flex min-w-[5rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-11 print:hidden",
+              "focus-ring inline-flex min-w-[5rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2 py-1 text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-11 print:hidden",
               copyStatus === "copied"
                 ? "bg-background text-accent-ink ring-1 ring-inset ring-accent-ink/30"
                 : copyStatus === "error"
                   ? "bg-background text-destructive-ink ring-1 ring-inset ring-destructive-ink/30"
-                  : "text-muted-foreground hover:text-foreground",
+                  : "text-muted-foreground hover:bg-accent/70 hover:text-foreground",
             )}
           >
             {copyStatus === "copied" ? (
@@ -222,11 +224,11 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
         aria-labelledby={labelId}
         data-scroll-fade={isWrapped ? "none" : scrollFade}
         data-wrapped={isWrapped ? "true" : "false"}
-        className="focus-ring focus-ring-inset max-w-full overflow-x-auto px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground"
+        className="focus-ring focus-ring-inset max-w-full overflow-x-auto rounded-b-[11px] px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground"
         style={
           isWrapped
-            ? { borderBottomLeftRadius: 11, borderBottomRightRadius: 11, overscrollBehaviorX: "contain", whiteSpace: "pre-wrap", overflowWrap: "break-word" }
-            : { borderBottomLeftRadius: 11, borderBottomRightRadius: 11, overscrollBehaviorX: "contain", whiteSpace: "pre", overflowWrap: "normal" }
+            ? { overscrollBehaviorX: "contain", whiteSpace: "pre-wrap", overflowWrap: "break-word" }
+            : { overscrollBehaviorX: "contain", whiteSpace: "pre", overflowWrap: "normal" }
         }
       >
         <code className={cn("font-mono", language && `language-${language}`)}>{children}</code>

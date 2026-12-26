@@ -37,6 +37,7 @@ module.exports = {
         input: "hsl(var(--input))",
         "control-border": "hsl(var(--control-border))",
         "control-surface": "hsl(var(--control-surface))",
+        "code-surface": "hsl(var(--code-surface))",
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
