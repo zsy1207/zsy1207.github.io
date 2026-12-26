@@ -6097,6 +6097,7 @@ async function main() {
               innerHeight: window.innerHeight,
               scrollWidth: document.documentElement.scrollWidth,
               scrollHeight: document.documentElement.scrollHeight,
+              h1FontSize: h1Style ? parseFloat(h1Style.fontSize) : 0,
               h1Height: h1Rect ? h1Rect.height : 0,
               h1LineHeight: h1Style ? parseFloat(h1Style.lineHeight) : 0,
               footerRect: footerRect
@@ -6114,6 +6115,16 @@ async function main() {
           assert.ok(
             metrics.scrollWidth <= metrics.innerWidth + 1,
             `${label}: horizontal overflow (${metrics.scrollWidth} > ${metrics.innerWidth})`,
+          )
+          assert.equal(
+            metrics.h1FontSize,
+            24,
+            `${label}: mobile homepage h1 text-2xl expected 24px, got ${metrics.h1FontSize}`,
+          )
+          const expectedHomeLeading = metrics.h1FontSize * (language === 'en' ? 1.12 : 1.28)
+          assert.ok(
+            Math.abs(metrics.h1LineHeight - expectedHomeLeading) < 0.1,
+            `${label}: homepage h1 should use --leading-display (${expectedHomeLeading}px), got ${metrics.h1LineHeight}px`,
           )
           assert.ok(
             metrics.footerRect && metrics.footerRect.top >= 0 && metrics.footerRect.bottom <= metrics.innerHeight + 0.5,
@@ -6178,6 +6189,7 @@ async function main() {
         footerPaddingTop: parseFloat(footerStyle.paddingTop),
         footerPaddingBottom: parseFloat(footerStyle.paddingBottom),
         h1FontSize: parseFloat(h1Style.fontSize),
+        h1LineHeight: parseFloat(h1Style.lineHeight),
         avatarWidth: avatarRect.width,
         avatarHeight: avatarRect.height,
       }
@@ -6195,6 +6207,17 @@ async function main() {
     assert.equal(desktopMetrics.footerPaddingTop, 28, `desktop 1280x800: footer sm:py-7 top padding expected 28px, got ${desktopMetrics.footerPaddingTop}`)
     assert.equal(desktopMetrics.footerPaddingBottom, 28, `desktop 1280x800: footer sm:py-7 bottom padding expected 28px, got ${desktopMetrics.footerPaddingBottom}`)
     assert.equal(desktopMetrics.h1FontSize, 48, `desktop 1280x800: h1 sm:text-[3rem] expected 48px, got ${desktopMetrics.h1FontSize}`)
+    assert.ok(
+      Math.abs(desktopMetrics.h1LineHeight - desktopMetrics.h1FontSize * 1.12) < 0.1,
+      `desktop 1280x800 EN: h1 should use --leading-display 1.12 (${desktopMetrics.h1FontSize * 1.12}px), got ${desktopMetrics.h1LineHeight}px`,
+    )
+    await languageControls(desktopFoldPage).zh.click()
+    await expect(desktopFoldPage.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    const desktopZhHomeH1 = await desktopFoldPage.locator('main h1').evaluate(readTypographyMetrics)
+    assert.ok(
+      Math.abs(desktopZhHomeH1.lineHeight - desktopZhHomeH1.fontSize * 1.28) < 0.1,
+      `desktop 1280x800 ZH: h1 should use --leading-display 1.28 (${desktopZhHomeH1.fontSize * 1.28}px), got ${desktopZhHomeH1.lineHeight}px`,
+    )
     assert.ok(
       Math.abs(desktopMetrics.avatarWidth - 208) <= 1 && Math.abs(desktopMetrics.avatarHeight - 208) <= 1,
       `desktop 1280x800: avatar md:h-52 md:w-52 expected 208x208, got ${desktopMetrics.avatarWidth}x${desktopMetrics.avatarHeight}`,
