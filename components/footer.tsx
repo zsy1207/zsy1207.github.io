@@ -9,7 +9,7 @@ export function Footer() {
 
   return (
     <footer className="border-t border-rule print:hidden">
-      <div className="site-container flex flex-wrap items-center justify-between gap-x-8 gap-y-2 py-7 text-sm text-muted-foreground">
+      <div className="site-container flex flex-wrap items-center justify-between gap-x-8 gap-y-2 py-5 text-sm text-muted-foreground sm:py-7">
         <p suppressHydrationWarning>
           © {new Date().getFullYear()} <Bilingual en="Shiyang (Zephyr) Zhou" zh="周世扬" />
         </p>
@@ -28,7 +28,7 @@ export function Footer() {
                     href={link.href}
                     target={isExternal ? "_blank" : undefined}
                     rel={isExternal ? "noopener noreferrer" : undefined}
-                    className="focus-ring rounded-sm underline decoration-transparent underline-offset-4 transition-[color,text-decoration-color] duration-150 hover:text-accent-ink hover:decoration-accent-ink/60"
+                    className="focus-ring inline-flex min-h-9 items-center rounded-sm underline decoration-transparent underline-offset-4 transition-[color,text-decoration-color] duration-150 hover:text-accent-ink hover:decoration-accent-ink/60 [@media(pointer:coarse)]:min-h-11"
                   >
                     <Bilingual en={getSocialLinkLabel(link, "en")} zh={getSocialLinkLabel(link, "zh")} />
                   </a>

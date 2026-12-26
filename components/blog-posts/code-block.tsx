@@ -96,9 +96,18 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
 
   const label = language?.trim() || "code"
   const langTag = toBcp47LanguageTag(uiLanguage)
-  const copiedLabel = uiLanguage === "en" ? "Copied" : "已复制"
-  const copyErrorLabel = uiLanguage === "en" ? "Copy failed" : "复制失败"
-  const copyActionLabel = uiLanguage === "en" ? `Copy ${label} code` : `复制 ${label} 代码`
+  const copyActionLabel =
+    copyStatus === "copied"
+      ? uiLanguage === "en"
+        ? `Copied ${label} code`
+        : `已复制 ${label} 代码`
+      : copyStatus === "error"
+        ? uiLanguage === "en"
+          ? `Failed to copy ${label} code`
+          : `失败：复制 ${label} 代码`
+        : uiLanguage === "en"
+          ? `Copy ${label} code`
+          : `复制 ${label} 代码`
   const wrapVisibleText = uiLanguage === "en" ? "Wrap" : "换行"
   const wrapAccessibleDetail = uiLanguage === "en" ? `${label} code lines` : `${label} 代码`
   const wrapAccessibleSeparator = uiLanguage === "en" ? " " : "："
@@ -115,28 +124,10 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
         : "复制代码失败"
 
   return (
-    <div className="my-5 max-w-full overflow-hidden rounded-xl border border-rule-strong bg-card/85 shadow-surface dark:bg-card/95">
-      <div className="flex items-center justify-between gap-3 border-b border-rule bg-secondary/80 px-4 py-2 text-xs text-muted-foreground dark:bg-secondary/55">
+    <div className="my-5 max-w-full overflow-hidden rounded-xl border border-rule-strong bg-code-surface shadow-surface">
+      <div className="flex items-center justify-between gap-2 border-b border-rule bg-secondary/80 px-3 py-2 text-xs text-muted-foreground dark:bg-secondary/55 sm:gap-3 sm:px-4 [@media(pointer:coarse)]:py-1">
         <span className="min-w-0 select-none truncate font-mono tracking-normal">{label}</span>
-        <div className="flex shrink-0 items-center gap-1.5 print:hidden">
-          {copyStatus !== "idle" && (
-            <span
-              aria-hidden="true"
-              lang={langTag}
-              data-copy-feedback={copyStatus}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 text-xs font-medium",
-                copyStatus === "error" ? "text-destructive-ink" : "text-muted-foreground",
-              )}
-            >
-              {copyStatus === "copied" ? (
-                <Check className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
-              ) : (
-                <AlertCircle className="h-3.5 w-3.5 text-destructive-ink" aria-hidden="true" />
-              )}
-              <span>{copyStatus === "copied" ? copiedLabel : copyErrorLabel}</span>
-            </span>
-          )}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 print:hidden">
           {!ready && (
             <>
               <span id={wrapLabelId} className="sr-only">
@@ -155,27 +146,49 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
             visibleText={ready ? wrapVisibleText : undefined}
             accessibleDetail={ready ? wrapAccessibleDetail : undefined}
             accessibleDetailSeparator={wrapAccessibleSeparator}
-            icon={<WrapText className="h-3.5 w-3.5" aria-hidden="true" />}
+            icon={<WrapText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
             label={<Bilingual en="Wrap" zh="换行" />}
             onClick={() => {
               if (!ready) return
               setIsWrapped((prev) => !prev)
             }}
-            className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded border px-2 py-1 text-xs font-medium transition-colors duration-150 print:hidden"
+            className="focus-ring inline-flex min-w-[5.5rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-11 print:hidden"
             pressedClassName="border-control-border bg-background text-foreground shadow-control-subtle forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]"
-            unpressedClassName="border-transparent text-muted-foreground hover:text-foreground"
+            unpressedClassName="border-transparent text-muted-foreground hover:bg-accent/70 hover:text-foreground"
           />
           <button
             type="button"
             lang={ready ? langTag : undefined}
             aria-disabled={!ready || undefined}
+            data-copy-status={copyStatus}
             onClick={handleCopy}
             aria-label={ready ? copyActionLabel : undefined}
             aria-labelledby={ready ? undefined : copyLabelId}
-            className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground print:hidden"
+            className={cn(
+              "focus-ring inline-flex min-w-[5rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2 py-1 text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-11 print:hidden",
+              copyStatus === "copied"
+                ? "bg-background text-accent-ink ring-1 ring-inset ring-accent-ink/30"
+                : copyStatus === "error"
+                  ? "bg-background text-destructive-ink ring-1 ring-inset ring-destructive-ink/30"
+                  : "text-muted-foreground hover:bg-accent/70 hover:text-foreground",
+            )}
           >
-            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-            <span><Bilingual en="Copy" zh="复制" /></span>
+            {copyStatus === "copied" ? (
+              <Check className="h-3.5 w-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
+            ) : copyStatus === "error" ? (
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-destructive-ink" aria-hidden="true" />
+            ) : (
+              <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {copyStatus === "copied" ? (
+                <Bilingual en="Copied" zh="已复制" />
+              ) : copyStatus === "error" ? (
+                <Bilingual en="Failed" zh="失败" />
+              ) : (
+                <Bilingual en="Copy" zh="复制" />
+              )}
+            </span>
           </button>
         </div>
       </div>
@@ -203,11 +216,11 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
         aria-labelledby={labelId}
         data-scroll-fade={isWrapped ? "none" : scrollFade}
         data-wrapped={isWrapped ? "true" : "false"}
-        className="focus-ring focus-ring-inset max-w-full overflow-x-auto px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground"
+        className="focus-ring focus-ring-inset max-w-full overflow-x-auto rounded-b-[11px] px-4 py-3.5 text-[13.5px] leading-[1.65] text-foreground"
         style={
           isWrapped
-            ? { borderBottomLeftRadius: 11, borderBottomRightRadius: 11, overscrollBehaviorX: "contain", whiteSpace: "pre-wrap", overflowWrap: "break-word" }
-            : { borderBottomLeftRadius: 11, borderBottomRightRadius: 11, overscrollBehaviorX: "contain", whiteSpace: "pre", overflowWrap: "normal" }
+            ? { overscrollBehaviorX: "contain", whiteSpace: "pre-wrap", overflowWrap: "break-word" }
+            : { overscrollBehaviorX: "contain", whiteSpace: "pre", overflowWrap: "normal" }
         }
       >
         <code className={cn("font-mono", language && `language-${language}`)}>{children}</code>

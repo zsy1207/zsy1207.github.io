@@ -130,3 +130,64 @@ test("BlogsPage keeps EmptyList free of live-region attributes when there are no
   assert.doesNotMatch(emptyListMatch[1], /\brole="status"/)
   assert.doesNotMatch(emptyListMatch[1], /\baria-live=/)
 })
+
+test("BlogsPage renders flush language mismatch badges and hover-gated ListEntry rows", () => {
+  const multiPosts = [
+    {
+      id: "codex-remote-guide",
+      slug: "codex-remote-guide",
+      date: "2026-04-17",
+      tags: ["experience"],
+      contentLanguage: "zh" as const,
+      title: { en: "Codex Remote Guide", zh: "Codex 远程指南" },
+      excerpt: { en: "A practical HPC workflow.", zh: "高性能计算的实践工作流。" },
+    },
+    {
+      id: "climate-notes",
+      slug: "climate-notes",
+      date: "2026-01-02",
+      tags: ["expression"],
+      contentLanguage: "en" as const,
+      title: { en: "Climate Notes", zh: "气候笔记" },
+      excerpt: { en: "Interpreting ocean temperature changes.", zh: "理解海洋温度变化。" },
+    },
+  ]
+
+  const html = renderToStaticMarkup(
+    React.createElement(
+      LanguageProvider,
+      null,
+      React.createElement(BlogsPage, { posts: multiPosts }),
+    ),
+  )
+
+  for (const label of ["Chinese only", "仅英文"]) {
+    const badgeMatch = html.match(new RegExp(`<span\\b([^>]*)>${label}</span>`))
+    assert.ok(badgeMatch, `expected language badge "${label}": ${html}`)
+    const classMatch = badgeMatch[1].match(/\bclass="([^"]+)"/)
+    assert.ok(classMatch, `expected class attribute on "${label}" badge: ${badgeMatch[1]}`)
+    const classes = classMatch[1].split(/\s+/)
+    assert.ok(!classes.includes("ml-1"), `badge "${label}" must not include ml-1: ${classMatch[1]}`)
+    assert.ok(classes.includes("py-1"), `badge "${label}" must include py-1: ${classMatch[1]}`)
+    assert.ok(classes.includes("leading-tight"), `badge "${label}" must include leading-tight: ${classMatch[1]}`)
+    assert.ok(!classes.includes("py-0.5"), `badge "${label}" must not include py-0.5: ${classMatch[1]}`)
+    assert.ok(!classes.includes("leading-none"), `badge "${label}" must not include leading-none: ${classMatch[1]}`)
+  }
+
+  const entryLinks = Array.from(html.matchAll(/<a\b([^>]*href="\/blogs\/[^"]+"[^>]*)>/g))
+  assert.equal(entryLinks.length, 2, `expected 2 ListEntry links: ${html}`)
+  for (const match of entryLinks) {
+    const classMatch = match[1].match(/\bclass="([^"]+)"/)
+    assert.ok(classMatch, `expected class attribute on ListEntry link: ${match[1]}`)
+    const classes = classMatch[1].split(/\s+/)
+    assert.ok(classes.includes("rounded-lg"), `ListEntry link must use rounded-lg: ${classMatch[1]}`)
+    assert.ok(classes.includes("duration-150"), `ListEntry link must use duration-150: ${classMatch[1]}`)
+    assert.ok(
+      classes.includes("[@media(hover:hover)]:hover:bg-secondary/50"),
+      `ListEntry link must gate hover background with [@media(hover:hover)]: ${classMatch[1]}`,
+    )
+    assert.ok(!classes.includes("rounded-xl"), `ListEntry link must not use rounded-xl: ${classMatch[1]}`)
+    assert.ok(!classes.includes("duration-200"), `ListEntry link must not use duration-200: ${classMatch[1]}`)
+    assert.ok(!classes.includes("hover:bg-secondary/50"), `ListEntry link must not use ungated hover:bg-secondary/50: ${classMatch[1]}`)
+  }
+})

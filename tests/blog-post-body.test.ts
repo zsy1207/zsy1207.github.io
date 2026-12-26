@@ -1605,18 +1605,46 @@ test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote ID
   }
 })
 
-test("BlogPostBody applies dark-mode brightness and contrast filter utilities to Markdown images", () => {
+test("BlogPostBody applies dark-mode brightness and contrast filter utilities and rounded inset framing to Markdown images", () => {
   const html = renderBody("![Remote workflow diagram](/blog/blog1.webp)")
+  const buttonMatch = html.match(/<button\b([^>]*)>[\s\S]*?<img\b([^>]*)>[\s\S]*?<\/button>/)
+  assert.ok(buttonMatch, `expected lightbox trigger button wrapping img element: ${html}`)
+
+  const buttonClassMatch = buttonMatch[1].match(/\bclass="([^"]+)"/)
+  assert.ok(buttonClassMatch, `expected class attribute on lightbox trigger button: ${buttonMatch[1]}`)
+  const buttonClasses = buttonClassMatch[1].split(/\s+/)
+  assert.ok(buttonClasses.includes("p-2"), `expected p-2 inset padding on lightbox trigger button: ${buttonClassMatch[1]}`)
+
   const imgMatch = html.match(/<img\b([^>]*)>/)
   assert.ok(imgMatch, `expected img element: ${html}`)
 
   const classMatch = imgMatch[1].match(/\bclass="([^"]+)"/)
   assert.ok(classMatch, `expected class attribute on img element: ${imgMatch[1]}`)
   const classes = classMatch[1].split(/\s+/)
+  assert.ok(classes.includes("rounded-lg"), `expected rounded-lg class on inline img: ${classMatch[1]}`)
   assert.ok(classes.includes("dark:brightness-[0.9]"), `expected dark:brightness-[0.9] class: ${classMatch[1]}`)
   assert.ok(classes.includes("dark:contrast-[1.03]"), `expected dark:contrast-[1.03] class: ${classMatch[1]}`)
+  assert.doesNotMatch(imgMatch[1], /\bstyle="[^"]*padding\s*:/i, `inline img must not carry inline padding: ${imgMatch[1]}`)
   assert.match(imgMatch[1], /\bsrc="\/blog\/blog1\.webp"/)
   assert.match(imgMatch[1], /\balt="Remote workflow diagram"/)
+})
+
+test("BlogPostRoute renders metadata middots with text-muted-foreground/50 instead of text-border", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(
+      LanguageProvider,
+      null,
+      React.createElement(BlogPostRoute, { params: { slug: codexRemoteHpcGuidePost.slug } }),
+    ),
+  )
+
+  const middots = Array.from(html.matchAll(/<span\b([^>]*)>·<\/span>/g))
+  assert.equal(middots.length, codexRemoteHpcGuidePost.tags.length, `expected one middot per tag: ${html}`)
+  for (const match of middots) {
+    assert.match(match[1], /\baria-hidden="true"/)
+    assert.match(match[1], /\bclass="[^"]*\btext-muted-foreground\/50\b[^"]*"/)
+    assert.doesNotMatch(match[1], /\btext-border\b/)
+  }
 })
 
 test("rehypeBlogHeadings reserves pre-existing GFM footnote IDs so rendered anchors and heading extraction stay unique", () => {
@@ -1670,4 +1698,62 @@ test("rehypeBlogHeadings reserves pre-existing GFM footnote IDs so rendered anch
   assert.match(html, /<h2\b[^>]*\bid="footnote-label"[^>]*\bclass="sr-only"[^>]*>Footnotes<\/h2>/)
   assert.match(html, /<a\b[^>]*\bhref="#user-content-fn-1"[^>]*\baria-describedby="footnote-label"[^>]*>1<\/a>/)
   assert.match(html, /<li\b[^>]*\bid="user-content-fn-1"[^>]*>/)
+})
+
+test("BlogPostBody uses bilingual display leading, stepped heading scale, tighter nested list spacing, and cloned inline code borders", () => {
+  const markdown = [
+    "# Article Title",
+    "",
+    "## Major Section",
+    "",
+    "### Subsection Heading",
+    "",
+    "#### Minor Heading",
+    "",
+    "##### Mapped Section Heading",
+    "",
+    "Body with **strong prose** and `npm install -g @openai/codex@0.121.0`.",
+    "",
+    "- Parent item",
+    "  - Nested bullet",
+    "  1. Nested ordered",
+  ].join("\n")
+
+  const html = renderBody(markdown)
+
+  const h1 = html.match(/<h1\b([^>]*)>Article Title<\/h1>/)
+  assert.ok(h1, `expected h1 element: ${html}`)
+  assert.match(h1[1], /\bleading-display\b/)
+  assert.match(h1[1], /\bsm:text-\[2\.25rem\]/)
+  assert.doesNotMatch(h1[1], /\bleading-\[/)
+
+  const h2 = html.match(/<h2\b([^>]*)>Major Section<\/h2>/)
+  assert.ok(h2, `expected h2 element: ${html}`)
+  assert.match(h2[1], /\btext-\[1\.375rem\]/)
+
+  const mappedH5 = html.match(/<h2\b([^>]*)>Mapped Section Heading<\/h2>/)
+  assert.ok(mappedH5, `expected h5 mapped to h2 element: ${html}`)
+  assert.match(mappedH5[1], /\btext-\[1\.375rem\]/)
+
+  const h3 = html.match(/<h3\b([^>]*)>Subsection Heading<\/h3>/)
+  assert.ok(h3, `expected h3 element: ${html}`)
+  assert.match(h3[1], /\btext-lg\b/)
+
+  const h4 = html.match(/<h4\b([^>]*)>Minor Heading<\/h4>/)
+  assert.ok(h4, `expected h4 element: ${html}`)
+  assert.match(h4[1], /\btext-base\b/)
+  assert.match(h4[1], /\btext-muted-foreground\b/)
+
+  const strong = html.match(/<strong\b([^>]*)>strong prose<\/strong>/)
+  assert.ok(strong, `expected strong element: ${html}`)
+  assert.match(strong[1], /\btext-foreground\b/)
+
+  const inlineCode = html.match(/<code\b([^>]*)>npm install -g @openai\/codex@0\.121\.0<\/code>/)
+  assert.ok(inlineCode, `expected inline code element: ${html}`)
+  assert.match(inlineCode[1], /\bbox-decoration-clone\b/)
+
+  const parentLi = html.match(/<li\b([^>]*)>Parent item/)
+  assert.ok(parentLi, `expected parent list item: ${html}`)
+  assert.match(parentLi[1], /\[(?:&amp;|&)(?:&gt;|>)ul\]:mt-1\.5/)
+  assert.match(parentLi[1], /\[(?:&amp;|&)(?:&gt;|>)ol\]:mt-1\.5/)
 })

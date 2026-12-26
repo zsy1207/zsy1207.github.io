@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { useLanguage, useLanguageReady, type Language } from "@/context/language-context"
+import { useLanguage, useLanguagePruned, type Language } from "@/context/language-context"
 
 interface BilingualProps {
   en: ReactNode
@@ -11,33 +11,26 @@ interface BilingualProps {
 /**
  * Renders both English and Chinese variants during SSR and initial hydration so
  * synchronous `html:lang(zh-CN)` CSS rules paint the saved language on the
- * first frame with zero layout shift. Once hydrated (`ready === true`), only
- * the active language variant remains mounted so screen readers, keyboard
- * focus, and text queries see a single language.
+ * first frame with zero layout shift. Once deferred pruning runs
+ * (`pruned === true`), only the active language variant remains mounted while
+ * keeping `className` and `lang` stable so screen readers, keyboard focus, and
+ * text queries see a single language without style invalidation on active spans.
  */
 export function Bilingual({ en, zh }: BilingualProps) {
   const { language } = useLanguage()
-  const ready = useLanguageReady()
-  const showEn = !ready || language === "en"
-  const showZh = !ready || language === "zh"
+  const pruned = useLanguagePruned()
+  const showEn = !pruned || language === "en"
+  const showZh = !pruned || language === "zh"
 
   return (
     <>
       {showEn && (
-        <span
-          key="en"
-          className={ready ? undefined : "lang-en"}
-          lang={ready ? undefined : "en"}
-        >
+        <span key="en" className="lang-en" lang="en">
           {en}
         </span>
       )}
       {showZh && (
-        <span
-          key="zh"
-          className={ready ? undefined : "lang-zh"}
-          lang={ready ? undefined : "zh-CN"}
-        >
+        <span key="zh" className="lang-zh" lang="zh-CN">
           {zh}
         </span>
       )}

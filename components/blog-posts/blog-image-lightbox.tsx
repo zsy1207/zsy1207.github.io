@@ -138,7 +138,7 @@ export function BlogImageLightbox({
           onClick={openLightbox}
           aria-label={ready ? triggerAriaLabel : undefined}
           aria-labelledby={ready ? undefined : triggerLabelId}
-          className="focus-ring focus-ring-inset group relative block w-full"
+          className="focus-ring focus-ring-inset group relative block w-full p-2"
           style={{ textAlign: "left" }}
         >
           <span
@@ -173,8 +173,7 @@ export function BlogImageLightbox({
             loading={resolvedLoading === "lazy" ? "lazy" : undefined}
             decoding="async"
             alt={alt}
-            className="block h-auto w-full object-cover dark:brightness-[0.9] dark:contrast-[1.03]"
-            style={{ padding: 8 }}
+            className="block h-auto w-full rounded-lg object-cover dark:brightness-[0.9] dark:contrast-[1.03]"
           />
         </button>
       </div>
@@ -199,7 +198,7 @@ export function BlogImageLightbox({
       >
         {isOpen && (
           <div className="flex h-full w-full flex-col">
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rule bg-background px-4 py-2">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rule bg-background px-4 py-2 [@media(pointer:coarse)]:py-1.5">
               <p className="min-w-0 truncate text-xs font-medium text-muted-foreground">
                 {alt || captionHint}
               </p>
@@ -215,14 +214,14 @@ export function BlogImageLightbox({
                     )
                   }
                   onClick={() => setIsZoomed((prev) => !prev)}
-                  className="focus-ring inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors"
+                  className="focus-ring inline-flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                   pressedClassName="border-primary bg-primary text-primary-foreground shadow-control-subtle forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]"
                   unpressedClassName="border-border bg-secondary text-foreground hover:text-accent-ink"
                 />
                 <button
                   type="button"
                   onClick={closeLightbox}
-                  className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:text-accent-ink"
+                  className="focus-ring inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:text-accent-ink [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{closeLabel}</span>
