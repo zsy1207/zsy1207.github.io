@@ -69,11 +69,11 @@ export function ResumePage() {
                 key={honor.title.en}
                 className={`break-inside-avoid py-2.5 text-base ${ROW}`}
               >
-                <h3 className="leading-normal text-foreground">
+                <h3 className="font-medium leading-normal text-foreground">
                   <Bilingual en={honor.title.en} zh={honor.title.zh} />
                 </h3>
                 {honor.distinction && (
-                  <p className="shrink-0 text-sm font-medium text-muted-foreground sm:text-right">
+                  <p className={ASIDE}>
                     <Bilingual en={honor.distinction.en} zh={honor.distinction.zh} />
                   </p>
                 )}
@@ -87,7 +87,7 @@ export function ResumePage() {
             {SKILLS.map((skill) => (
               <div
                 key={skill.label.en}
-                className="grid break-inside-avoid gap-x-6 gap-y-1 py-2.5 text-base first:pt-0 last:pb-0 sm:grid-cols-[8.5rem_minmax(0,1fr)]"
+                className="grid break-inside-avoid items-baseline gap-x-6 gap-y-1 py-2.5 text-base first:pt-0 last:pb-0 sm:grid-cols-[8.5rem_minmax(0,1fr)]"
               >
                 {/* The copy ends each label with a colon; the column layout makes it redundant. */}
                 <dt className="text-sm font-medium leading-[1.7] text-muted-foreground">

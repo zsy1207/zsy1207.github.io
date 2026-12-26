@@ -149,7 +149,7 @@ export function BlogsPage({
                     {showMismatchBadge && (
                       <span
                         lang={ready ? undefined : toBcp47LanguageTag(mismatchLanguage)}
-                        className={cn(badgeVisibilityClass, "ml-1 inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-normal leading-none text-muted-foreground")}
+                        className={cn(badgeVisibilityClass, "inline-flex items-center rounded-full border border-border bg-secondary px-2 py-1 text-xs font-normal leading-tight text-muted-foreground")}
                       >
                         {languageBadge}
                       </span>

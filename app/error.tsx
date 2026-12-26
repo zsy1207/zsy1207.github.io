@@ -18,7 +18,7 @@ export default function RouteError({ reset }: RouteErrorProps) {
         className="h-12 w-12 text-muted-foreground"
         strokeWidth={1.5}
       />
-      <h1 className="mt-4 text-balance text-[1.875rem] font-semibold leading-[1.12] tracking-display text-foreground sm:text-[2.25rem]">
+      <h1 className="mt-4 text-balance text-[1.875rem] font-semibold leading-display tracking-display text-foreground sm:text-[2.25rem]">
         <Bilingual en="Something went wrong" zh="页面出现了一些问题" />
       </h1>
       <p className="mt-3 max-w-[30rem] text-base prose-leading text-muted-foreground">

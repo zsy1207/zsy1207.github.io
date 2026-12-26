@@ -1058,6 +1058,17 @@ async function assertRouteCjkFontUsage(browser, errors) {
     )
     assert.match(oflText, /SIL OPEN FONT LICENSE Version 1\.1/, '/fonts/OFL-Noto-Sans-SC.txt: expected SIL OFL 1.1 text')
     pass('exported site serves upstream Adobe 2014-2021 SIL OFL 1.1 notice at /fonts/OFL-Noto-Sans-SC.txt')
+
+    const interOflResponse = await budgetPage.request.get(`${baseURL}/fonts/OFL-Inter.txt`)
+    assert.equal(interOflResponse.status(), 200, '/fonts/OFL-Inter.txt: response status')
+    const interOflText = await interOflResponse.text()
+    assert.match(
+      interOflText,
+      /^Copyright 2016 The Inter Project Authors \(https:\/\/github\.com\/rsms\/inter\)/,
+      '/fonts/OFL-Inter.txt: expected upstream Inter Project Authors copyright notice',
+    )
+    assert.match(interOflText, /SIL OPEN FONT LICENSE Version 1\.1/, '/fonts/OFL-Inter.txt: expected SIL OFL 1.1 text')
+    pass('exported site serves upstream Inter SIL OFL 1.1 notice at /fonts/OFL-Inter.txt')
   } finally {
     await budgetContext.close()
   }
@@ -2343,16 +2354,89 @@ async function main() {
         headings: Array.from(root.querySelectorAll('h1, h2:not(.sr-only), h3')).map(read),
         paragraphs: Array.from(root.querySelectorAll('p:not(.sr-only)')).map(read),
         codeElements: Array.from(root.querySelectorAll('pre, code, kbd')).map(read),
+        inlineCodeBreak: Array.from(root.querySelectorAll(':not(pre) > code')).map((el) => ({
+          text: el.textContent ?? '',
+          boxDecorationBreak: getComputedStyle(el).boxDecorationBreak,
+        })),
+        h3SubsectionSize: (() => {
+          const el = Array.from(root.querySelectorAll('h3')).find((h) => h.textContent?.includes('2.1'))
+          return el ? parseFloat(getComputedStyle(el).fontSize) : null
+        })(),
+        strongOpenSshSize: (() => {
+          const el = Array.from(root.querySelectorAll('strong')).find((s) => s.textContent?.includes('OpenSSH Client'))
+          return el ? parseFloat(getComputedStyle(el).fontSize) : null
+        })(),
+        nestedListMargins: Array.from(root.querySelectorAll('li > ul, li > ol')).map((el) =>
+          parseFloat(getComputedStyle(el).marginTop),
+        ),
+        topLevelListMargins: Array.from(root.querySelectorAll(':scope > ul, :scope > ol')).map((el) =>
+          parseFloat(getComputedStyle(el).marginTop),
+        ),
       }
     })
     assert.ok(zhBlogTypography.headings.length > 0, 'Chinese blog post renders headings')
     assert.ok(zhBlogTypography.paragraphs.length > 0, 'Chinese blog post renders paragraphs')
     assert.ok(zhBlogTypography.codeElements.length > 0, 'Chinese blog post renders code elements')
+    assert.ok(zhBlogTypography.inlineCodeBreak.length > 0, 'Chinese blog post renders inline code pills')
     for (const metric of zhBlogTypography.headings) {
       assert.ok(
         isZeroTracking(metric.letterSpacing),
         `Chinese blog ${metric.tag} should have 0px/normal tracking in EN UI, got ${metric.letterSpacing}`,
       )
+      if (metric.tag === 'h1') {
+        assert.ok(
+          Math.abs(metric.fontSize - 30) < 0.1,
+          `Mobile blog h1 should be 30px, got ${metric.fontSize}px`,
+        )
+        const expectedDisplayLeading = metric.fontSize * 1.28
+        assert.ok(
+          Math.abs(metric.lineHeight - expectedDisplayLeading) < 0.1,
+          `Chinese blog h1 should use --leading-display 1.28 (${expectedDisplayLeading}px), got ${metric.lineHeight}px`,
+        )
+      } else if (metric.tag === 'h2') {
+        assert.ok(
+          Math.abs(metric.fontSize - 22) < 0.1,
+          `Blog h2 should be 22px, got ${metric.fontSize}px`,
+        )
+      } else if (metric.tag === 'h3') {
+        assert.ok(
+          Math.abs(metric.fontSize - 18) < 0.1,
+          `Blog h3 should be 18px, got ${metric.fontSize}px`,
+        )
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const desktopBlogH1 = await articleBody.locator('h1').evaluate(readTypographyMetrics)
+    assert.ok(
+      Math.abs(desktopBlogH1.fontSize - 36) < 0.1,
+      `Desktop blog h1 should be 36px, got ${desktopBlogH1.fontSize}px`,
+    )
+    assert.ok(
+      Math.abs(desktopBlogH1.lineHeight - desktopBlogH1.fontSize * 1.28) < 0.1,
+      `Desktop Chinese blog h1 should use --leading-display 1.28 (${desktopBlogH1.fontSize * 1.28}px), got ${desktopBlogH1.lineHeight}px`,
+    )
+    await page.setViewportSize({ width: 390, height: 844 })
+    assert.ok(
+      zhBlogTypography.h3SubsectionSize !== null &&
+        zhBlogTypography.strongOpenSshSize !== null &&
+        zhBlogTypography.h3SubsectionSize > zhBlogTypography.strongOpenSshSize,
+      `Subsection heading 2.1 (${zhBlogTypography.h3SubsectionSize}px) should be larger than bold OpenSSH Client (${zhBlogTypography.strongOpenSshSize}px)`,
+    )
+    for (const pill of zhBlogTypography.inlineCodeBreak) {
+      assert.equal(
+        pill.boxDecorationBreak,
+        'clone',
+        `Inline code "${pill.text}" should use box-decoration-break: clone, got ${pill.boxDecorationBreak}`,
+      )
+    }
+    if (zhBlogTypography.nestedListMargins.length > 0 && zhBlogTypography.topLevelListMargins.length > 0) {
+      const minTopMargin = Math.min(...zhBlogTypography.topLevelListMargins)
+      for (const nestedMargin of zhBlogTypography.nestedListMargins) {
+        assert.ok(
+          nestedMargin < minTopMargin,
+          `Nested list margin-top (${nestedMargin}px) should be tighter than top-level list margin-top (${minTopMargin}px)`,
+        )
+      }
     }
     for (const metric of zhBlogTypography.paragraphs) {
       assert.ok(
@@ -2417,6 +2501,11 @@ async function main() {
 
     await page.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    const zhPubsH1 = await page.locator('main h1').evaluate(readTypographyMetrics)
+    assert.ok(
+      Math.abs(zhPubsH1.lineHeight - zhPubsH1.fontSize * 1.28) < 0.1,
+      `Chinese page header h1 should use --leading-display 1.28 (${zhPubsH1.fontSize * 1.28}px), got ${zhPubsH1.lineHeight}px`,
+    )
     const citations = page.locator('main ol > li p')
     const citationCount = await citations.count()
     assert.ok(citationCount > 0, 'publications page renders citations')
@@ -2436,6 +2525,11 @@ async function main() {
     }
     await languageControls(page).en.click()
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    const enPubsH1 = await page.locator('main h1').evaluate(readTypographyMetrics)
+    assert.ok(
+      Math.abs(enPubsH1.lineHeight - enPubsH1.fontSize * 1.12) < 0.1,
+      `English page header h1 should use --leading-display 1.12 (${enPubsH1.fontSize * 1.12}px), got ${enPubsH1.lineHeight}px`,
+    )
     for (let index = 0; index < citationCount; index += 1) {
       await expect.poll(() => citations.nth(index).getAttribute('lang')).toBe(null)
     }
@@ -3405,6 +3499,7 @@ async function main() {
       await expect(delayedLang.zh).toHaveAttribute('aria-pressed', 'true')
       await expect(delayedPage.getByRole('button', { name: '深色主题', exact: true })).toHaveAttribute('aria-pressed', 'true')
       await expect(delayedPage.locator('.lang-switch-thumb')).toHaveCSS('transition-property', 'transform')
+      await expect.poll(() => delayedPage.evaluate(() => document.querySelectorAll('.lang-en').length)).toBe(0)
       const restoredState = await delayedPage.evaluate(() => {
         const thumb = document.querySelector('.lang-switch-thumb')
         const focusedNode = window.__preHydrationFocusedNode
@@ -3620,9 +3715,14 @@ async function main() {
     await enBlogPage.addScriptTag({ content: englishBlogFixture.clientScript })
     const enBlogLangControls = languageControls(enBlogPage)
     await expect(enBlogLangControls.zh).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => enBlogPage.evaluate(() => document.querySelectorAll('.lang-en').length)).toBe(0)
     const postHydrationEnBlogState = await enBlogPage.evaluate(() => {
       const copyBtn = window.__preHydrationCopyButton
       const contentBoundary = document.querySelector('article > div[lang]')
+      const figcaption = document.querySelector('article figure figcaption')
+      const figcaptionSpans = figcaption ? Array.from(figcaption.querySelectorAll(':scope > span')) : []
+      const sourceCaptionSpan = figcaptionSpans.find((el) => (el.textContent || '').includes('English diagram')) || null
+      const zoomCueSpan = figcaptionSpans.find((el) => /Click to zoom|点击放大/.test(el.textContent || '')) || null
       return {
         focusPreserved: document.activeElement === copyBtn && Boolean(copyBtn?.isConnected),
         copyBtnDisabled: copyBtn ? copyBtn.getAttribute('aria-disabled') : 'missing',
@@ -3630,6 +3730,10 @@ async function main() {
         tocCount: document.querySelectorAll('article nav').length,
         contentBoundaryLang: contentBoundary ? contentBoundary.getAttribute('lang') : null,
         remainingEnSpans: document.querySelectorAll('.lang-en').length,
+        figcaptionAttrLang: figcaption ? figcaption.getAttribute('lang') : 'missing',
+        sourceCaptionAttrLang: sourceCaptionSpan ? sourceCaptionSpan.getAttribute('lang') : 'missing',
+        sourceCaptionEffectiveLang: sourceCaptionSpan ? sourceCaptionSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+        zoomCueAttrLang: zoomCueSpan ? zoomCueSpan.getAttribute('lang') : 'missing',
       }
     })
     assert.equal(postHydrationEnBlogState.focusPreserved, true, `English-only blog hydration must preserve focus on the code copy button: ${JSON.stringify(postHydrationEnBlogState)}`)
@@ -3638,14 +3742,127 @@ async function main() {
     assert.equal(postHydrationEnBlogState.tocCount, 0, 'TOC must remain absent after hydration')
     assert.equal(postHydrationEnBlogState.contentBoundaryLang, 'en', `English Markdown body must keep lang='en' after hydration in zh mode`)
     assert.equal(postHydrationEnBlogState.remainingEnSpans, 0, `Inactive .lang-en spans must be removed after hydration`)
+    assert.equal(postHydrationEnBlogState.figcaptionAttrLang, null, `figcaption must not carry UI lang='zh-CN' on English-source image: ${JSON.stringify(postHydrationEnBlogState)}`)
+    assert.equal(postHydrationEnBlogState.sourceCaptionAttrLang, null, `source caption span must omit lang attribute: ${JSON.stringify(postHydrationEnBlogState)}`)
+    assert.equal(postHydrationEnBlogState.sourceCaptionEffectiveLang, 'en', `English source caption must inherit lang='en' in zh UI mode: ${JSON.stringify(postHydrationEnBlogState)}`)
+    assert.equal(postHydrationEnBlogState.zoomCueAttrLang, 'zh-CN', `zoom-cue span must carry UI lang='zh-CN' in zh UI mode: ${JSON.stringify(postHydrationEnBlogState)}`)
     assert.deepEqual(enBlogHydrationWarnings, [], `English-only blog delayed hydration must not produce hydration warnings: ${JSON.stringify(enBlogHydrationWarnings)}`)
     await enBlogLangControls.en.click()
     await expect(enBlogPage.locator('html')).toHaveAttribute('lang', 'en')
     await expect(enBlogPage.locator('article aside[role="note"], article nav')).toHaveCount(0)
     await expect(enBlogPage.locator('article > div')).toHaveCount(1)
     assert.equal(await enBlogPage.locator('article > div').getAttribute('lang'), null, 'English body may inherit matching root language')
+    const enModeCaptionLangState = await enBlogPage.evaluate(() => {
+      const figcaption = document.querySelector('article figure figcaption')
+      const figcaptionSpans = figcaption ? Array.from(figcaption.querySelectorAll(':scope > span')) : []
+      const sourceCaptionSpan = figcaptionSpans.find((el) => (el.textContent || '').includes('English diagram')) || null
+      const zoomCueSpan = figcaptionSpans.find((el) => /Click to zoom|点击放大/.test(el.textContent || '')) || null
+      return {
+        figcaptionAttrLang: figcaption ? figcaption.getAttribute('lang') : 'missing',
+        sourceCaptionEffectiveLang: sourceCaptionSpan ? sourceCaptionSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+        zoomCueAttrLang: zoomCueSpan ? zoomCueSpan.getAttribute('lang') : 'missing',
+      }
+    })
+    assert.equal(enModeCaptionLangState.figcaptionAttrLang, null, `figcaption must remain without lang in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
+    assert.equal(enModeCaptionLangState.sourceCaptionEffectiveLang, 'en', `English source caption must resolve lang='en' in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
+    assert.equal(enModeCaptionLangState.zoomCueAttrLang, 'en', `zoom-cue span must carry UI lang='en' in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
     pass('English-only blog preserves explicit lang="en" body, Chinese CodeBlock/Lightbox labels, and keyboard focus across blocked-JS and delayed hydration, without notice or TOC')
     await enBlogContext.close()
+
+    // Regression check: Bilingual pruning runs in a deferred transition after
+    // interactive readiness, keeps active span attributes stable, and prunes
+    // immediately if the user switches language before idle pruning runs.
+    {
+      const installIdleQueue = () => {
+        let nextId = 1
+        window.__deferredIdleQueue = new Map()
+        window.requestIdleCallback = (cb) => {
+          const id = nextId++
+          window.__deferredIdleQueue.set(id, cb)
+          return id
+        }
+        window.cancelIdleCallback = (id) => {
+          window.__deferredIdleQueue.delete(id)
+        }
+        window.__flushIdleQueue = () => {
+          const callbacks = Array.from(window.__deferredIdleQueue.values())
+          window.__deferredIdleQueue.clear()
+          for (const cb of callbacks) {
+            cb({ didTimeout: false, timeRemaining: () => 50 })
+          }
+        }
+      }
+
+      // 1) Deferred pruning stays queued while interactive controls are already ready.
+      const deferContext = await browser.newContext({ colorScheme: 'light' })
+      await deferContext.addInitScript(() => localStorage.setItem('language', 'zh'))
+      await deferContext.addInitScript(installIdleQueue)
+      const deferPage = await newPage(deferContext)
+      collectBrowserErrors(deferPage, errors)
+      await deferPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      const deferLang = languageControls(deferPage)
+      await expect(deferLang.zh).toHaveAttribute('aria-pressed', 'true')
+      await expect(deferLang.zh).not.toHaveAttribute('aria-disabled', 'true')
+      const prePruneState = await deferPage.evaluate(() => {
+        const copyBtn = document.querySelector('article button[aria-label*="复制"]')
+        if (copyBtn instanceof HTMLElement) {
+          copyBtn.focus()
+          window.__focusedBeforePrune = copyBtn
+        }
+        return {
+          queuedCount: window.__deferredIdleQueue.size,
+          inactiveEnCount: document.querySelectorAll('.lang-en').length,
+          activeZhCount: document.querySelectorAll('.lang-zh').length,
+          copyBtnDisabled: copyBtn ? copyBtn.getAttribute('aria-disabled') : 'missing',
+        }
+      })
+      assert.ok(prePruneState.queuedCount > 0, `deferred pruning callback must be queued after readiness commit: ${JSON.stringify(prePruneState)}`)
+      assert.ok(prePruneState.inactiveEnCount > 0, `inactive .lang-en spans must remain until deferred pruning runs: ${JSON.stringify(prePruneState)}`)
+      assert.equal(prePruneState.copyBtnDisabled, null, 'interactive controls must enable before deferred pruning runs')
+
+      await deferPage.evaluate(() => window.__flushIdleQueue())
+      await expect.poll(() => deferPage.evaluate(() => document.querySelectorAll('.lang-en').length)).toBe(0)
+      const postPruneState = await deferPage.evaluate(() => {
+        const zhSpans = Array.from(document.querySelectorAll('.lang-zh'))
+        const focused = window.__focusedBeforePrune
+        return {
+          activeZhCount: zhSpans.length,
+          allZhHaveLangAttr: zhSpans.length > 0 && zhSpans.every((el) => el.getAttribute('lang') === 'zh-CN'),
+          focusPreserved: focused ? document.activeElement === focused && focused.isConnected : false,
+        }
+      })
+      assert.ok(postPruneState.activeZhCount > 0, 'active .lang-zh spans must remain mounted after deferred pruning')
+      assert.equal(postPruneState.allZhHaveLangAttr, true, 'active .lang-zh spans must keep stable lang="zh-CN" after deferred pruning')
+      assert.equal(postPruneState.focusPreserved, true, 'deferred pruning must preserve keyboard focus on the active node')
+      await deferContext.close()
+
+      // 2) Switching language before deferred pruning finishes immediately prunes stale spans.
+      const earlySwitchContext = await browser.newContext({ colorScheme: 'light' })
+      await earlySwitchContext.addInitScript(() => localStorage.setItem('language', 'zh'))
+      await earlySwitchContext.addInitScript(installIdleQueue)
+      const earlySwitchPage = await newPage(earlySwitchContext)
+      collectBrowserErrors(earlySwitchPage, errors)
+      await earlySwitchPage.goto(`${baseURL}/projects`, { waitUntil: 'networkidle' })
+      const earlyLang = languageControls(earlySwitchPage)
+      await expect(earlyLang.zh).toHaveAttribute('aria-pressed', 'true')
+      const beforeSwitchEnCount = await earlySwitchPage.evaluate(() => document.querySelectorAll('.lang-en').length)
+      assert.ok(beforeSwitchEnCount > 0, 'expected unpruned .lang-en spans while idle callback is pending')
+      await earlyLang.en.click()
+      await expect(earlySwitchPage.locator('html')).toHaveAttribute('lang', 'en')
+      await expect(earlyLang.en).toHaveAttribute('aria-pressed', 'true')
+      await expect.poll(() => earlySwitchPage.evaluate(() => document.querySelectorAll('.lang-zh').length)).toBe(0)
+      const afterSwitchState = await earlySwitchPage.evaluate(() => {
+        const enSpans = Array.from(document.querySelectorAll('.lang-en'))
+        return {
+          activeEnCount: enSpans.length,
+          allEnHaveLangAttr: enSpans.length > 0 && enSpans.every((el) => el.getAttribute('lang') === 'en'),
+        }
+      })
+      assert.ok(afterSwitchState.activeEnCount > 0, 'switching to English before idle pruning must render active .lang-en spans')
+      assert.equal(afterSwitchState.allEnHaveLangAttr, true, 'active .lang-en spans must keep stable lang="en"')
+      await earlySwitchContext.close()
+    }
+    pass('Bilingual pruning runs in a deferred transition without blocking readiness, keeps active span attributes stable, and prunes immediately on early language switch')
 
     // Cold and slow-hydration regression for reduced-motion users: data-motion
     // must initialize to "reduced" pre-paint and never temporarily become "full"
@@ -3941,6 +4158,75 @@ async function main() {
     const firstLang = languageControls(firstTab)
     const secondLang = languageControls(secondTab)
     const secondTheme = secondTab.getByRole('button', { name: /Dark theme|深色主题/ })
+    // Wait for deferred bilingual pruning to complete on secondTab so cross-tab
+    // locale transitions commit only the newly selected language span.
+    await expect.poll(() => secondTab.evaluate(() => document.querySelectorAll('.lang-zh').length)).toBe(0)
+    await secondTab.bringToFront()
+    await secondTab.evaluate(() => {
+      const main = document.querySelector('main')
+      const inspectVisibleBilingualState = (source) => {
+        if (!main) return
+        const enSpans = Array.from(main.querySelectorAll('.lang-en'))
+        const zhSpans = Array.from(main.querySelectorAll('.lang-zh'))
+        const allSpans = enSpans.concat(zhSpans)
+        if (allSpans.length === 0) return
+        const visibleSpans = allSpans.filter((el) => {
+          const style = window.getComputedStyle(el)
+          return style.display !== 'none' && el.getClientRects().length > 0
+        })
+        const htmlLang = document.documentElement.lang
+        const soleLangMismatch =
+          (enSpans.length > 0 && zhSpans.length === 0 && htmlLang !== 'en') ||
+          (zhSpans.length > 0 && enSpans.length === 0 && htmlLang !== 'zh-CN')
+        const visibleText = main.innerText.trim()
+        if (visibleSpans.length === 0 || visibleText.length === 0 || soleLangMismatch) {
+          window.__crossTabPaintAnomalies.push({
+            source,
+            htmlLang,
+            enCount: enSpans.length,
+            zhCount: zhSpans.length,
+            visibleSpanCount: visibleSpans.length,
+            textLength: visibleText.length,
+          })
+        }
+      }
+      window.__crossTabPaintAnomalies = []
+      window.__crossTabObservedMutations = 0
+      window.__crossTabObservedFrames = 0
+      window.__crossTabObserver = new MutationObserver(() => {
+        window.__crossTabObservedMutations += 1
+        inspectVisibleBilingualState('mutation')
+      })
+      if (main) {
+        window.__crossTabObserver.observe(main, { childList: true, subtree: true })
+      }
+      window.__crossTabObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] })
+      window.__crossTabRafActive = true
+      const tick = () => {
+        if (!window.__crossTabRafActive) return
+        window.__crossTabObservedFrames += 1
+        inspectVisibleBilingualState('raf')
+        window.requestAnimationFrame(tick)
+      }
+      window.requestAnimationFrame(tick)
+    })
+
+    // Trigger real cross-tab localStorage updates from firstTab while secondTab
+    // is in the foreground painting frames, testing both en -> zh and zh -> en.
+    for (let round = 0; round < 3; round += 1) {
+      await firstTab.evaluate(() => localStorage.setItem('language', 'zh'))
+      await expect(secondLang.zh).toHaveAttribute('aria-pressed', 'true')
+      await expect(secondTab.locator('html')).toHaveAttribute('lang', 'zh-CN')
+      await expect.poll(() => secondTab.evaluate(() => document.querySelectorAll('.lang-en').length)).toBe(0)
+      await secondTab.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+
+      await firstTab.evaluate(() => localStorage.setItem('language', 'en'))
+      await expect(secondLang.en).toHaveAttribute('aria-pressed', 'true')
+      await expect(secondTab.locator('html')).toHaveAttribute('lang', 'en')
+      await expect.poll(() => secondTab.evaluate(() => document.querySelectorAll('.lang-zh').length)).toBe(0)
+      await secondTab.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    }
+
     await firstLang.zh.click()
     await expect(secondLang.zh).toHaveAttribute('aria-pressed', 'true')
     await expect(secondLang.en).toHaveAttribute('aria-pressed', 'false')
@@ -3956,7 +4242,23 @@ async function main() {
     await secondTab.waitForFunction(() => !document.documentElement.classList.contains('dark'))
     await expect(secondTheme).toHaveAttribute('aria-label', 'Dark theme')
     await expect(secondTheme).toHaveAttribute('aria-pressed', 'false')
-    pass('preferences synchronize across tabs, including storage clearing')
+    const crossTabPaintReport = await secondTab.evaluate(() => {
+      window.__crossTabRafActive = false
+      window.__crossTabObserver?.disconnect()
+      return {
+        anomalies: window.__crossTabPaintAnomalies,
+        mutations: window.__crossTabObservedMutations,
+        frames: window.__crossTabObservedFrames,
+      }
+    })
+    assert.ok(crossTabPaintReport.mutations > 0, 'cross-tab paint check must observe DOM mutations during locale transitions')
+    assert.ok(crossTabPaintReport.frames > 0, 'cross-tab paint check must observe animation frames during locale transitions')
+    assert.deepEqual(
+      crossTabPaintReport.anomalies,
+      [],
+      `cross-tab locale transitions must keep html.lang synchronized before paint with visible text: ${JSON.stringify(crossTabPaintReport.anomalies)}`,
+    )
+    pass('preferences synchronize across tabs, including storage clearing, with synchronized html.lang and visible text at paint')
     await sharedStorage.close()
 
     await assertNoEagerInternalPrefetch(browser, errors)
@@ -3995,39 +4297,38 @@ async function main() {
     collectBrowserErrors(codeCopyPage, errors)
     await codeCopyPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     const codeBlock = codeCopyPage.locator('main div:has(> pre)').first()
-    const codeCopyButton = codeBlock.locator('button[aria-label^="Copy "]')
+    const codeCopyButton = codeBlock.locator('button[data-copy-status]')
     const statusRegion = codeBlock.locator('[role="status"]')
-    const copyFeedback = codeBlock.locator('[data-copy-feedback]')
     await expect(statusRegion).toHaveCount(1)
     await expect(statusRegion).toHaveAttribute('aria-live', 'polite')
     await expect(statusRegion).toHaveAttribute('aria-atomic', 'true')
     await expect(statusRegion).toHaveText('')
-    await expect(copyFeedback).toHaveCount(0)
+    await expect(codeBlock.locator('[data-copy-feedback]')).toHaveCount(0)
+    await expect(codeCopyButton).toHaveAttribute('data-copy-status', 'idle')
     const copyActionLabel = await codeCopyButton.getAttribute('aria-label')
     assert.ok(copyActionLabel, 'code block copy button has an aria-label')
     await assertCopyButtonLabelInName(codeCopyButton, 'Copy', 'en idle')
     await codeCopyButton.click()
     await expect(statusRegion).toHaveText('Code copied to clipboard')
     await expect(codeCopyButton).toBeFocused()
-    await expect(codeCopyButton).toHaveAttribute('aria-label', copyActionLabel)
-    await assertCopyButtonLabelInName(codeCopyButton, 'Copy', 'en copied')
-    await expect(copyFeedback).toHaveAttribute('aria-hidden', 'true')
-    await expect(copyFeedback).toHaveAttribute('data-copy-feedback', 'copied')
-    await expect(copyFeedback).toHaveText('Copied')
+    await expect(codeCopyButton).toHaveAttribute('data-copy-status', 'copied')
+    await expect(codeBlock.locator('[data-copy-feedback]')).toHaveCount(0)
+    await assertCopyButtonLabelInName(codeCopyButton, 'Copied', 'en copied')
     assert.equal(
       await codeCopyPage.evaluate(() => window.__copiedTexts[window.__copiedTexts.length - 1]),
       'ssh-keygen -t ed25519 -C "my-pc"',
       'single-line code block copies exact normalized text',
     )
     await expect(statusRegion).toHaveText('')
-    await expect(copyFeedback).toHaveCount(0)
+    await expect(codeCopyButton).toHaveAttribute('data-copy-status', 'idle')
+    await expect(codeCopyButton).toHaveAttribute('aria-label', copyActionLabel)
     await assertCopyButtonLabelInName(codeCopyButton, 'Copy', 'en reset')
 
     const multiLineCodeBlock = codeCopyPage.locator('main div:has(> pre)').nth(1)
-    const multiLineCopyButton = multiLineCodeBlock.locator('button[aria-label^="Copy "]')
-    const multiLineFeedback = multiLineCodeBlock.locator('[data-copy-feedback]')
+    const multiLineCopyButton = multiLineCodeBlock.locator('button[data-copy-status]')
     await multiLineCopyButton.click()
-    await expect(multiLineFeedback).toHaveText('Copied')
+    await expect(multiLineCopyButton).toHaveAttribute('data-copy-status', 'copied')
+    await expect(multiLineCopyButton).toHaveText('Copied')
     assert.equal(
       await codeCopyPage.evaluate(() => window.__copiedTexts[window.__copiedTexts.length - 1]),
       [
@@ -4037,31 +4338,31 @@ async function main() {
       ].join('\n'),
       'multi-line code block copies exact normalized text including newlines',
     )
-    await expect(multiLineFeedback).toHaveCount(0)
+    await expect(multiLineCopyButton).toHaveAttribute('data-copy-status', 'idle')
+    await expect(multiLineCopyButton).toHaveText('Copy')
 
     await languageControls(codeCopyPage).zh.click()
-    const zhCodeCopyButton = codeBlock.locator('button[aria-label^="复制 "]')
+    const zhCodeCopyButton = codeBlock.locator('button[data-copy-status]')
     const zhCopyActionLabel = await zhCodeCopyButton.getAttribute('aria-label')
     assert.ok(zhCopyActionLabel, 'Chinese code block copy button has an aria-label')
     await assertCopyButtonLabelInName(zhCodeCopyButton, '复制', 'zh idle')
     await zhCodeCopyButton.click()
     await expect(statusRegion).toHaveText('代码已复制到剪贴板')
     await expect(zhCodeCopyButton).toBeFocused()
-    await expect(zhCodeCopyButton).toHaveAttribute('aria-label', zhCopyActionLabel)
-    await assertCopyButtonLabelInName(zhCodeCopyButton, '复制', 'zh copied')
-    await expect(copyFeedback).toHaveAttribute('aria-hidden', 'true')
-    await expect(copyFeedback).toHaveAttribute('data-copy-feedback', 'copied')
-    await expect(copyFeedback).toHaveText('已复制')
+    await expect(zhCodeCopyButton).toHaveAttribute('data-copy-status', 'copied')
+    await expect(codeBlock.locator('[data-copy-feedback]')).toHaveCount(0)
+    await assertCopyButtonLabelInName(zhCodeCopyButton, '已复制', 'zh copied')
     await expect(statusRegion).toHaveText('')
-    await expect(copyFeedback).toHaveCount(0)
+    await expect(zhCodeCopyButton).toHaveAttribute('data-copy-status', 'idle')
+    await expect(zhCodeCopyButton).toHaveAttribute('aria-label', zhCopyActionLabel)
     await assertCopyButtonLabelInName(zhCodeCopyButton, '复制', 'zh reset')
 
     await languageControls(codeCopyPage).en.click()
     await codeCopyPage.setViewportSize({ width: 390, height: 844 })
     await codeCopyButton.click()
-    await expect(copyFeedback).toHaveText('Copied')
+    await expect(codeCopyButton).toHaveText('Copied')
     await assertNoNewMobileOverflow(codeCopyPage, '/blogs/codex-remote-guide (copy feedback visible)')
-    pass('code block copy copies exact normalized text including newlines, announces status, keeps focus/label/aria-label stable in EN and ZH, renders adjacent feedback, and avoids mobile overflow')
+    pass('code block copy copies exact normalized text including newlines, announces status, swaps feedback in place in EN and ZH, preserves Label-in-Name and focus, and avoids mobile overflow')
     await codeCopyContext.close()
 
     for (const colorScheme of ['light', 'dark']) {
@@ -4080,22 +4381,20 @@ async function main() {
       await codeCopyFailPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
       await expect(codeCopyFailPage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
       const failCodeBlock = codeCopyFailPage.locator('main div:has(> pre)').first()
-      const failCopyButton = failCodeBlock.locator('button[aria-label^="Copy "]')
+      const failCopyButton = failCodeBlock.locator('button[data-copy-status]')
       const failStatusRegion = failCodeBlock.locator('[role="status"]')
-      const failFeedback = failCodeBlock.locator('[data-copy-feedback="error"]')
       await expect(failStatusRegion).toHaveAttribute('lang', 'en')
       const failActionLabel = await failCopyButton.getAttribute('aria-label')
       assert.ok(failActionLabel, `${colorScheme}: failing code block copy button has an aria-label`)
       await failCopyButton.click()
       await expect(failStatusRegion).toHaveText('Failed to copy code to clipboard')
       await expect(failCopyButton).toBeFocused()
-      await expect(failCopyButton).toHaveAttribute('aria-label', failActionLabel)
-      await assertCopyButtonLabelInName(failCopyButton, 'Copy', `${colorScheme} en error`)
-      await expect(failFeedback).toHaveAttribute('aria-hidden', 'true')
-      await expect(failFeedback).toHaveText('Copy failed')
-      await expect(failFeedback).toHaveClass(/text-destructive-ink/)
-      await failFeedback.evaluate((el) => Promise.allSettled(el.getAnimations().map((animation) => animation.finished)))
-      const colorSample = await failFeedback.locator('span').evaluate((el) => {
+      await expect(failCopyButton).toHaveAttribute('data-copy-status', 'error')
+      await expect(failCodeBlock.locator('[data-copy-feedback]')).toHaveCount(0)
+      await assertCopyButtonLabelInName(failCopyButton, 'Failed', `${colorScheme} en error`)
+      await expect(failCopyButton).toHaveClass(/text-destructive-ink/)
+      await failCopyButton.evaluate((el) => Promise.allSettled(el.getAnimations().map((animation) => animation.finished)))
+      const colorSample = await failCopyButton.locator('span').first().evaluate((el) => {
         const bgColors = []
         for (let cur = el; cur; cur = cur.parentElement) {
           bgColors.push(getComputedStyle(cur).backgroundColor)
@@ -4109,28 +4408,28 @@ async function main() {
       const contrastInfo = computeCompositedContrast(colorSample.fgColor, colorSample.bgColors)
       assert.ok(
         contrastInfo.ratio >= 4.5,
-        `${colorScheme}: Copy failed text contrast ${contrastInfo.ratio}:1 must be >= 4.5:1 (${JSON.stringify(contrastInfo)})`,
+        `${colorScheme}: Failed text contrast ${contrastInfo.ratio}:1 must be >= 4.5:1 (${JSON.stringify(contrastInfo)})`,
       )
       await expect(failStatusRegion).toHaveText('')
-      await expect(failFeedback).toHaveCount(0)
+      await expect(failCopyButton).toHaveAttribute('data-copy-status', 'idle')
+      await expect(failCopyButton).toHaveAttribute('aria-label', failActionLabel)
       await assertCopyButtonLabelInName(failCopyButton, 'Copy', `${colorScheme} en error reset`)
 
       await languageControls(codeCopyFailPage).zh.click()
-      const zhFailCopyButton = failCodeBlock.locator('button[aria-label^="复制 "]')
+      const zhFailCopyButton = failCodeBlock.locator('button[data-copy-status]')
       const zhFailActionLabel = await zhFailCopyButton.getAttribute('aria-label')
       assert.ok(zhFailActionLabel, `${colorScheme}: failing Chinese code block copy button has an aria-label`)
       await zhFailCopyButton.click()
       await expect(failStatusRegion).toHaveText('复制代码失败')
       await expect(zhFailCopyButton).toBeFocused()
-      await expect(zhFailCopyButton).toHaveAttribute('aria-label', zhFailActionLabel)
-      await assertCopyButtonLabelInName(zhFailCopyButton, '复制', `${colorScheme} zh error`)
-      await expect(failFeedback).toHaveAttribute('aria-hidden', 'true')
-      await expect(failFeedback).toHaveText('复制失败')
+      await expect(zhFailCopyButton).toHaveAttribute('data-copy-status', 'error')
+      await assertCopyButtonLabelInName(zhFailCopyButton, '失败', `${colorScheme} zh error`)
       await expect(failStatusRegion).toHaveText('')
-      await expect(failFeedback).toHaveCount(0)
+      await expect(zhFailCopyButton).toHaveAttribute('data-copy-status', 'idle')
+      await expect(zhFailCopyButton).toHaveAttribute('aria-label', zhFailActionLabel)
       await codeCopyFailContext.close()
     }
-    pass('code block copy failure announces error status, keeps button label stable in EN and ZH, meets 4.5:1 contrast in light and dark modes, and preserves focus')
+    pass('code block copy failure announces error status, renders in-place error feedback in EN and ZH, meets 4.5:1 contrast in light and dark modes, and preserves focus')
 
     const codeCopyRaceContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
     await codeCopyRaceContext.addInitScript(() => {
@@ -4154,9 +4453,8 @@ async function main() {
     collectBrowserErrors(codeCopyRacePage, errors)
     await codeCopyRacePage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
     const raceCodeBlock = codeCopyRacePage.locator('main div:has(> pre)').first()
-    const raceCopyButton = raceCodeBlock.locator('button[aria-label^="Copy "]')
+    const raceCopyButton = raceCodeBlock.locator('button[data-copy-status]')
     const raceStatusRegion = raceCodeBlock.locator('[role="status"]')
-    const raceFeedback = raceCodeBlock.locator('[data-copy-feedback]')
 
     // Second click succeeds first, then older first click fails: latest success must not be overwritten.
     await raceCopyButton.click()
@@ -4167,23 +4465,23 @@ async function main() {
       window.__copyAttempts[1].resolve()
     })
     await expect(raceStatusRegion).toHaveText('Code copied to clipboard')
-    await expect(raceFeedback).toHaveText('Copied')
-    await expect(raceCopyButton).toHaveText('Copy')
+    await expect(raceCopyButton).toHaveAttribute('data-copy-status', 'copied')
+    await expect(raceCopyButton).toHaveText('Copied')
 
     await codeCopyRacePage.evaluate(() => {
       window.__copyAttempts[0].reject(new DOMException('Stale clipboard failure', 'NotAllowedError'))
     })
     await codeCopyRacePage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
     await expect(raceStatusRegion).toHaveText('Code copied to clipboard')
-    await expect(raceFeedback).toHaveText('Copied')
-    await expect(raceCopyButton).toHaveText('Copy')
+    await expect(raceCopyButton).toHaveAttribute('data-copy-status', 'copied')
+    await expect(raceCopyButton).toHaveText('Copied')
     assert.equal(
       await codeCopyRacePage.evaluate(() => window.__execCommandCalls),
       0,
       'stale rejected copy attempt does not fall back to document.execCommand',
     )
     await expect(raceStatusRegion).toHaveText('')
-    await expect(raceFeedback).toHaveCount(0)
+    await expect(raceCopyButton).toHaveAttribute('data-copy-status', 'idle')
     await expect(raceCopyButton).toHaveText('Copy')
 
     // Reverse order: second click fails first, then older first click succeeds: latest failure must not be overwritten.
@@ -4195,22 +4493,267 @@ async function main() {
       window.__copyAttempts[3].reject(new DOMException('Latest clipboard failure', 'NotAllowedError'))
     })
     await expect(raceStatusRegion).toHaveText('Failed to copy code to clipboard')
-    await expect(raceFeedback).toHaveText('Copy failed')
-    await expect(raceCopyButton).toHaveText('Copy')
+    await expect(raceCopyButton).toHaveAttribute('data-copy-status', 'error')
+    await expect(raceCopyButton).toHaveText('Failed')
 
     await codeCopyRacePage.evaluate(() => {
       window.__copyAttempts[2].resolve()
     })
     await codeCopyRacePage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
     await expect(raceStatusRegion).toHaveText('Failed to copy code to clipboard')
-    await expect(raceFeedback).toHaveText('Copy failed')
-    await expect(raceCopyButton).toHaveText('Copy')
+    await expect(raceCopyButton).toHaveAttribute('data-copy-status', 'error')
+    await expect(raceCopyButton).toHaveText('Failed')
     await expect(raceStatusRegion).toHaveText('')
-    await expect(raceFeedback).toHaveCount(0)
+    await expect(raceCopyButton).toHaveAttribute('data-copy-status', 'idle')
     await expect(raceCopyButton).toHaveText('Copy')
 
     pass('code block copy ignores stale out-of-order completions for live status, visible feedback, and reset timer')
     await codeCopyRaceContext.close()
+
+    // Coarse-pointer (44px) touch targets and 320px toolbar stability checks
+    {
+      const touchContext = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      })
+      await touchContext.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: () => Promise.resolve() },
+        })
+      })
+      const touchPage = await newPage(touchContext)
+      collectBrowserErrors(touchPage, errors)
+
+      for (const route of ['/projects', '/resume']) {
+        await touchPage.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
+        const linkHeights = await touchPage.locator('footer ul a').evaluateAll((els) =>
+          els.map((el) => ({ text: el.textContent?.trim(), height: el.getBoundingClientRect().height })),
+        )
+        assert.ok(linkHeights.length >= 5, `${route}: expected footer social links`)
+        for (const item of linkHeights) {
+          assert.ok(
+            item.height >= 44,
+            `${route} coarse-pointer footer link "${item.text}" height ${item.height}px must be >= 44px`,
+          )
+        }
+      }
+
+      await touchPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      const firstBlock = touchPage.locator('main div:has(> pre)').first()
+      const toolbarMetrics = await firstBlock.locator('button').evaluateAll((els) =>
+        els.map((el) => {
+          const rect = el.getBoundingClientRect()
+          return { text: el.textContent?.trim(), width: rect.width, height: rect.height }
+        }),
+      )
+      assert.equal(toolbarMetrics.length, 2, 'CodeBlock has Wrap and Copy buttons')
+      for (const btn of toolbarMetrics) {
+        assert.ok(btn.height >= 44 && btn.width >= 44, `coarse-pointer CodeBlock button "${btn.text}" must be >= 44x44px (${JSON.stringify(btn)})`)
+      }
+
+      const lightboxTrigger = touchPage.locator('article figure button').first()
+      await lightboxTrigger.scrollIntoViewIfNeeded()
+      await lightboxTrigger.click()
+      const openDialog = touchPage.locator('article figure dialog[open]').first()
+      await expect(openDialog).toBeVisible()
+      const lightboxButtons = await openDialog.locator('button').evaluateAll((els) =>
+        els.map((el) => {
+          const rect = el.getBoundingClientRect()
+          return { text: el.textContent?.trim(), width: rect.width, height: rect.height }
+        }),
+      )
+      assert.equal(lightboxButtons.length, 2, 'BlogImageLightbox has Zoom and Close buttons')
+      for (const btn of lightboxButtons) {
+        assert.ok(btn.height >= 44 && btn.width >= 44, `coarse-pointer Lightbox button "${btn.text}" must be >= 44x44px (${JSON.stringify(btn)})`)
+      }
+      await touchPage.keyboard.press('Escape')
+      await expect(openDialog).toHaveCount(0)
+
+      // 320px narrow mobile toolbar stability in EN and ZH
+      await touchPage.setViewportSize({ width: 320, height: 568 })
+      for (const lang of ['en', 'zh']) {
+        if (lang === 'zh') {
+          await languageControls(touchPage).zh.click()
+        } else {
+          await languageControls(touchPage).en.click()
+        }
+        const block = touchPage.locator('main div:has(> pre)').first()
+        const langSpan = block.locator('> div > span').first()
+        const wrapBtn = block.locator('button[aria-pressed]')
+        const copyBtn = block.locator('button[data-copy-status]')
+        await expect(copyBtn).toHaveAttribute('data-copy-status', 'idle')
+
+        const beforeCopy = await block.evaluate((el) => {
+          const span = el.querySelector(':scope > div > span')
+          const wrap = el.querySelector('button[aria-pressed]')
+          const copy = el.querySelector('button[data-copy-status]')
+          return {
+            labelWidth: span.getBoundingClientRect().width,
+            labelScrollWidth: span.scrollWidth,
+            wrapX: wrap.getBoundingClientRect().x,
+            copyX: copy.getBoundingClientRect().x,
+          }
+        })
+
+        await copyBtn.click()
+        await expect(copyBtn).toHaveAttribute('data-copy-status', 'copied')
+        const afterCopy = await block.evaluate((el) => {
+          const span = el.querySelector(':scope > div > span')
+          const wrap = el.querySelector('button[aria-pressed]')
+          return {
+            labelWidth: span.getBoundingClientRect().width,
+            wrapX: wrap.getBoundingClientRect().x,
+          }
+        })
+        assert.ok(
+          Math.abs(afterCopy.labelWidth - beforeCopy.labelWidth) < 0.5,
+          `320px ${lang}: powershell label width must not shrink on Copy (before=${beforeCopy.labelWidth}, after=${afterCopy.labelWidth})`,
+        )
+        assert.ok(
+          afterCopy.labelWidth + 1 >= beforeCopy.labelScrollWidth,
+          `320px ${lang}: powershell label must not truncate on Copy (width=${afterCopy.labelWidth}, scrollWidth=${beforeCopy.labelScrollWidth})`,
+        )
+        assert.ok(
+          Math.abs(afterCopy.wrapX - beforeCopy.wrapX) < 0.5,
+          `320px ${lang}: Wrap button must stay stationary on Copy (before=${beforeCopy.wrapX}, after=${afterCopy.wrapX})`,
+        )
+
+        // Toggle Wrap and verify it stays stationary
+        await wrapBtn.click()
+        await expect(wrapBtn).toHaveAttribute('aria-pressed', 'true')
+        const afterWrap = await wrapBtn.evaluate((el) => el.getBoundingClientRect().x)
+        assert.ok(
+          Math.abs(afterWrap - beforeCopy.wrapX) < 0.5,
+          `320px ${lang}: Wrap button must stay stationary on Wrap toggle (before=${beforeCopy.wrapX}, after=${afterWrap})`,
+        )
+        await wrapBtn.click()
+        await expect(wrapBtn).toHaveAttribute('aria-pressed', 'false')
+        await expect(copyBtn).toHaveAttribute('data-copy-status', 'idle')
+      }
+      await touchContext.close()
+
+      // 320px narrow-touch copy-failure layout stability in EN and ZH
+      const touchFailContext = await browser.newContext({
+        viewport: { width: 320, height: 568 },
+        hasTouch: true,
+        isMobile: true,
+      })
+      await touchFailContext.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: () => Promise.reject(new DOMException('Clipboard access denied', 'NotAllowedError')),
+          },
+        })
+        document.execCommand = () => false
+      })
+      const touchFailPage = await newPage(touchFailContext)
+      collectBrowserErrors(touchFailPage, errors)
+      await touchFailPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      for (const lang of ['en', 'zh']) {
+        if (lang === 'zh') {
+          await languageControls(touchFailPage).zh.click()
+        } else {
+          await languageControls(touchFailPage).en.click()
+        }
+        const block = touchFailPage.locator('main div:has(> pre)').first()
+        const copyBtn = block.locator('button[data-copy-status]')
+        const statusRegion = block.locator('[role="status"]')
+        await expect(copyBtn).toHaveAttribute('data-copy-status', 'idle')
+
+        const beforeError = await block.evaluate((el) => {
+          const span = el.querySelector(':scope > div > span')
+          const wrap = el.querySelector('button[aria-pressed]')
+          const copy = el.querySelector('button[data-copy-status]')
+          const copyRect = copy.getBoundingClientRect()
+          return {
+            labelWidth: span.getBoundingClientRect().width,
+            labelScrollWidth: span.scrollWidth,
+            wrapX: wrap.getBoundingClientRect().x,
+            copyWidth: copyRect.width,
+            copyHeight: copyRect.height,
+          }
+        })
+
+        await copyBtn.click()
+        await expect(copyBtn).toHaveAttribute('data-copy-status', 'error')
+        await assertCopyButtonLabelInName(copyBtn, lang === 'en' ? 'Failed' : '失败', `320px ${lang} error`)
+        await expect(statusRegion).toHaveText(
+          lang === 'en' ? 'Failed to copy code to clipboard' : '复制代码失败',
+        )
+
+        const afterError = await block.evaluate((el) => {
+          const span = el.querySelector(':scope > div > span')
+          const wrap = el.querySelector('button[aria-pressed]')
+          const copy = el.querySelector('button[data-copy-status]')
+          const copyRect = copy.getBoundingClientRect()
+          return {
+            labelWidth: span.getBoundingClientRect().width,
+            wrapX: wrap.getBoundingClientRect().x,
+            copyWidth: copyRect.width,
+            copyHeight: copyRect.height,
+          }
+        })
+
+        assert.ok(
+          Math.abs(afterError.copyWidth - beforeError.copyWidth) < 0.5,
+          `320px ${lang}: Copy button width must stay stable on Copy failure (before=${beforeError.copyWidth}, after=${afterError.copyWidth})`,
+        )
+        assert.ok(
+          afterError.copyHeight >= 44 && afterError.copyWidth >= 44,
+          `320px ${lang}: Copy button must stay >= 44x44px on Copy failure (${JSON.stringify(afterError)})`,
+        )
+        assert.ok(
+          Math.abs(afterError.labelWidth - beforeError.labelWidth) < 0.5,
+          `320px ${lang}: powershell label width must not shrink on Copy failure (before=${beforeError.labelWidth}, after=${afterError.labelWidth})`,
+        )
+        assert.ok(
+          afterError.labelWidth + 1 >= beforeError.labelScrollWidth,
+          `320px ${lang}: powershell label must not truncate on Copy failure (width=${afterError.labelWidth}, scrollWidth=${beforeError.labelScrollWidth})`,
+        )
+        assert.ok(
+          Math.abs(afterError.wrapX - beforeError.wrapX) < 0.5,
+          `320px ${lang}: Wrap button must stay stationary on Copy failure (before=${beforeError.wrapX}, after=${afterError.wrapX})`,
+        )
+        await expect(copyBtn).toHaveAttribute('data-copy-status', 'idle')
+      }
+      await touchFailContext.close()
+
+      // Desktop 1280x800 fine-pointer compact target verification
+      const desktopContext = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        hasTouch: false,
+      })
+      const desktopPage = await newPage(desktopContext)
+      collectBrowserErrors(desktopPage, errors)
+      await desktopPage.goto(`${baseURL}/projects`, { waitUntil: 'networkidle' })
+      const desktopFooterHeights = await desktopPage.locator('footer ul a').evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().height),
+      )
+      for (const h of desktopFooterHeights) {
+        assert.ok(Math.abs(h - 36) < 1, `desktop pointer:fine footer link height ${h}px must be 36px`)
+      }
+      await desktopPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      const desktopCodeBtnHeights = await desktopPage.locator('main div:has(> pre)').first().locator('button').evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().height),
+      )
+      for (const h of desktopCodeBtnHeights) {
+        assert.ok(h >= 24 && h <= 36, `desktop pointer:fine CodeBlock button height ${h}px must stay compact (24-36px)`)
+      }
+      await desktopPage.locator('article figure button').first().click()
+      const desktopDialog = desktopPage.locator('article figure dialog[open]').first()
+      await expect(desktopDialog).toBeVisible()
+      const desktopLightboxHeights = await desktopDialog.locator('button').evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().height),
+      )
+      for (const h of desktopLightboxHeights) {
+        assert.ok(h >= 24 && h <= 36, `desktop pointer:fine Lightbox button height ${h}px must stay compact (24-36px)`)
+      }
+      await desktopContext.close()
+      pass('coarse-pointer targets measure >= 44px on Footer, CodeBlock, and Lightbox, 320px toolbar stays stable in EN and ZH, and desktop pointer:fine controls remain compact')
+    }
 
     async function assertKeyboardFocusOutline(targetPage, locator, label) {
       await targetPage.keyboard.press('Tab')
@@ -4230,6 +4773,63 @@ async function main() {
       assert.equal(style.outlineWidth, '2px', `${label}: 2px focus outline`)
       assert.equal(style.outlineOffset, '3px', `${label}: 3px outline offset`)
       return style
+    }
+
+    async function assertPillFocusOutline(targetPage, buttonLocator, ringLocator, label, { forcedColors = false } = {}) {
+      await targetPage.keyboard.press('Tab')
+      await buttonLocator.focus()
+      const metrics = await buttonLocator.evaluate((button, { forced }) => {
+        const ring = button.querySelector(':scope > span')
+        const header = button.closest('header')
+        const btnStyle = getComputedStyle(button)
+        const ringStyle = ring ? getComputedStyle(ring) : null
+        const btnRect = button.getBoundingClientRect()
+        const ringRect = ring ? ring.getBoundingClientRect() : null
+        const headerRect = header ? header.getBoundingClientRect() : null
+        let highlightColor = null
+        if (forced) {
+          const probe = document.createElement('span')
+          probe.style.outline = '2px solid Highlight'
+          document.body.appendChild(probe)
+          highlightColor = getComputedStyle(probe).outlineColor
+          probe.remove()
+        }
+        return {
+          focusVisible: button.matches(':focus-visible'),
+          btnOutlineStyle: btnStyle.outlineStyle,
+          btnHeight: btnRect.height,
+          btnWidth: btnRect.width,
+          ringOutlineStyle: ringStyle ? ringStyle.outlineStyle : null,
+          ringOutlineWidth: ringStyle ? ringStyle.outlineWidth : null,
+          ringOutlineOffset: ringStyle ? ringStyle.outlineOffset : null,
+          ringOutlineColor: ringStyle ? ringStyle.outlineColor : null,
+          ringBorderRadius: ringStyle ? ringStyle.borderRadius : null,
+          ringHeight: ringRect ? ringRect.height : null,
+          ringTop: ringRect ? ringRect.top : null,
+          ringBottom: ringRect ? ringRect.bottom : null,
+          headerTop: headerRect ? headerRect.top : null,
+          headerBottom: headerRect ? headerRect.bottom : null,
+          highlightColor,
+        }
+      }, { forced: forcedColors })
+      const innerCount = await ringLocator.count()
+      assert.equal(innerCount, 1, `${label}: expected inner 28px pill ring element`)
+      assert.equal(metrics.focusVisible, true, `${label}: button matches :focus-visible on keyboard focus`)
+      assert.equal(metrics.btnOutlineStyle, 'none', `${label}: outer 44px button suppresses focus outline`)
+      assert.ok(metrics.btnHeight >= 44, `${label}: button preserves >= 44px height (got ${metrics.btnHeight})`)
+      assert.ok(metrics.btnWidth >= 44, `${label}: button preserves >= 44px width (got ${metrics.btnWidth})`)
+      assert.equal(metrics.ringOutlineStyle, 'solid', `${label}: inner pill renders solid focus outline`)
+      assert.equal(metrics.ringOutlineWidth, '2px', `${label}: inner pill renders 2px focus outline`)
+      assert.equal(metrics.ringOutlineOffset, '2px', `${label}: inner pill renders 2px outline offset`)
+      assert.ok(Math.abs(metrics.ringHeight - 28) <= 1, `${label}: inner pill ring height matches 28px track (got ${metrics.ringHeight})`)
+      assert.ok(
+        metrics.ringTop - 4 >= metrics.headerTop && metrics.ringBottom + 4 <= metrics.headerBottom,
+        `${label}: pill focus ring (${metrics.ringTop - 4}..${metrics.ringBottom + 4}) stays clear of header border (${metrics.headerTop}..${metrics.headerBottom})`,
+      )
+      if (forcedColors) {
+        assert.equal(metrics.ringOutlineColor, metrics.highlightColor, `${label}: forced-colors outline uses system Highlight color`)
+      }
+      return metrics
     }
 
     async function assertCodeBlockFocusOutline(targetPage, label) {
@@ -4320,15 +4920,20 @@ async function main() {
       // Pointer click on an unfocused button should not activate :focus-visible
       await focusLang.zh.click()
       await expect(focusLang.zh).toHaveAttribute('aria-pressed', 'true')
-      const langAfterClick = await focusLang.zh.evaluate((el) => ({
-        focusVisible: el.matches(':focus-visible'),
-        outlineStyle: getComputedStyle(el).outlineStyle,
-      }))
+      const langAfterClick = await focusLang.zh.evaluate((el) => {
+        const inner = el.querySelector(':scope > span')
+        return {
+          focusVisible: el.matches(':focus-visible'),
+          outlineStyle: getComputedStyle(el).outlineStyle,
+          innerOutlineStyle: inner ? getComputedStyle(inner).outlineStyle : null,
+        }
+      })
       assert.equal(langAfterClick.focusVisible, false, `${colorScheme} LanguageSwitcher: pointer click does not trigger :focus-visible`)
       assert.equal(langAfterClick.outlineStyle, 'none', `${colorScheme} LanguageSwitcher: no outline on pointer click`)
-      await assertKeyboardFocusOutline(focusPage, themeBtn, `${colorScheme} ThemeToggle`)
-      await assertKeyboardFocusOutline(focusPage, focusLang.en, `${colorScheme} LanguageSwitcher EN`)
-      await assertKeyboardFocusOutline(focusPage, focusLang.zh, `${colorScheme} LanguageSwitcher ZH`)
+      assert.equal(langAfterClick.innerOutlineStyle, 'none', `${colorScheme} LanguageSwitcher: no inner pill outline on pointer click`)
+      await assertPillFocusOutline(focusPage, themeBtn, themeBtn.locator('> span').first(), `${colorScheme} ThemeToggle`)
+      await assertPillFocusOutline(focusPage, focusLang.en, focusLang.en.locator('> span').first(), `${colorScheme} LanguageSwitcher EN`)
+      await assertPillFocusOutline(focusPage, focusLang.zh, focusLang.zh.locator('> span').first(), `${colorScheme} LanguageSwitcher ZH`)
 
       await focusPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
       await assertKeyboardFocusOutline(focusPage, focusPage.locator('main a[href="/blogs"]').first(), `${colorScheme} blog back link`)
@@ -4339,7 +4944,7 @@ async function main() {
       await assertCodeBlockFocusOutline(focusPage, `${colorScheme} CodeBlock pre`)
       await focusContext.close()
     }
-    pass('Buttons, blog tag filters, and language and theme controls use 2px solid 3px-offset .focus-ring and CodeBlock pre uses unclipped 2px inset outline in light and dark modes')
+    pass('Buttons and blog links use 2px solid 3px-offset .focus-ring, language and theme pills delegate 2px solid 2px-offset focus rings to their 28px tracks/segments, and CodeBlock pre uses unclipped 2px inset outline in light and dark modes')
 
     async function measureLinkUnderlineContrast(locator) {
       return locator.evaluate((el) => {
@@ -4564,9 +5169,9 @@ async function main() {
       await forcedLang.en.click()
       await expect(forcedLang.en).toHaveAttribute('aria-pressed', 'true')
 
-      await assertKeyboardFocusOutline(forcedColorsPage, forcedThemeBtn, `forced-colors ${colorScheme} ThemeToggle`)
-      await assertKeyboardFocusOutline(forcedColorsPage, forcedLang.en, `forced-colors ${colorScheme} LanguageSwitcher EN`)
-      await assertKeyboardFocusOutline(forcedColorsPage, forcedLang.zh, `forced-colors ${colorScheme} LanguageSwitcher ZH`)
+      await assertPillFocusOutline(forcedColorsPage, forcedThemeBtn, forcedThemeBtn.locator('> span').first(), `forced-colors ${colorScheme} ThemeToggle`, { forcedColors: true })
+      await assertPillFocusOutline(forcedColorsPage, forcedLang.en, forcedLang.en.locator('> span').first(), `forced-colors ${colorScheme} LanguageSwitcher EN`, { forcedColors: true })
+      await assertPillFocusOutline(forcedColorsPage, forcedLang.zh, forcedLang.zh.locator('> span').first(), `forced-colors ${colorScheme} LanguageSwitcher ZH`, { forcedColors: true })
 
       await forcedColorsPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
       await assertDesktopActiveNavIndicator(forcedColorsPage, '/blogs', colorScheme)
@@ -4727,23 +5332,79 @@ async function main() {
       await expect(mdPre).toHaveAttribute('data-wrapped', 'false')
       await copyButton.focus()
       await blogCuePage.keyboard.press('Enter')
-      await expect(mdCard.locator('[data-copy-feedback="copied"]')).toBeVisible()
+      await expect(copyButton).toHaveAttribute('data-copy-status', 'copied')
 
-      // Infographic lightbox opens via keyboard, toggles zoom via keyboard, closes on Escape, restores focus, and dims in dark mode
+      // Infographic lightbox opens via keyboard, locks scroll, blurs/darkens backdrop, toggles zoom via keyboard, closes on Escape & Close button with focus restore, shows alt + bilingual cue without floating badge, and dims in dark mode
       await expect(
         blogCuePage.locator('article p figure, article p dialog, article a figure, article a button, article a dialog'),
       ).toHaveCount(0)
-      const figureImg = blogCuePage.locator('article figure img[src="/blog/blog1.webp"]').first()
+      const figure = blogCuePage.locator('article figure').first()
+      const figureImg = figure.locator('img[src="/blog/blog1.webp"]').first()
       if (colorScheme === 'dark' && forcedColors === 'none') {
         const imgFilter = await figureImg.evaluate((el) => getComputedStyle(el).filter)
         assert.match(imgFilter, /brightness/, `${scenarioName}: infographic applies brightness filter to prevent white-box glare`)
       }
-      const lightboxTrigger = blogCuePage.locator('article figure button').first()
+      const lightboxTrigger = figure.locator('button').first()
+      await expect(lightboxTrigger.locator('> span, > svg')).toHaveCount(0)
+      const figcaption = figure.locator('figcaption').first()
+      await expect(figcaption).toBeVisible()
+      await expect(figcaption).toContainText('Codex APP 远程连接HPC指南全文总结')
+      const expectedZoomCue = await blogCuePage.evaluate(() =>
+        document.documentElement.lang === 'zh-CN' ? '点击放大' : 'Click to zoom',
+      )
+      await expect(figcaption).toContainText(expectedZoomCue)
+      await expect(figcaption.locator('svg[aria-hidden="true"]')).toHaveCount(1)
+      const figcaptionLangState = await figcaption.evaluate((el) => {
+        const spans = Array.from(el.querySelectorAll(':scope > span'))
+        const sourceSpan = spans.find((s) => (s.textContent || '').includes('Codex APP 远程连接HPC指南全文总结')) || null
+        const cueSpan = spans.find((s) => /Click to zoom|点击放大/.test(s.textContent || '')) || null
+        return {
+          uiLang: document.documentElement.lang,
+          figcaptionAttrLang: el.getAttribute('lang'),
+          sourceAttrLang: sourceSpan ? sourceSpan.getAttribute('lang') : 'missing',
+          sourceEffectiveLang: sourceSpan ? sourceSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+          cueAttrLang: cueSpan ? cueSpan.getAttribute('lang') : 'missing',
+        }
+      })
+      assert.equal(figcaptionLangState.figcaptionAttrLang, null, `${scenarioName}: figcaption must not set lang={uiLanguage}: ${JSON.stringify(figcaptionLangState)}`)
+      assert.equal(figcaptionLangState.sourceAttrLang, null, `${scenarioName}: source image caption span must omit lang attribute: ${JSON.stringify(figcaptionLangState)}`)
+      assert.equal(figcaptionLangState.sourceEffectiveLang, 'zh-CN', `${scenarioName}: Chinese source image caption must inherit lang='zh-CN' even when UI is ${figcaptionLangState.uiLang}: ${JSON.stringify(figcaptionLangState)}`)
+      assert.equal(figcaptionLangState.cueAttrLang, figcaptionLangState.uiLang, `${scenarioName}: localized zoom-cue span must carry active UI lang: ${JSON.stringify(figcaptionLangState)}`)
+
       await lightboxTrigger.scrollIntoViewIfNeeded()
       await lightboxTrigger.focus()
+      const scrollYBeforeOpen = await blogCuePage.evaluate(() => window.scrollY)
       await blogCuePage.keyboard.press('Enter')
       const dialog = blogCuePage.locator('article figure dialog[open]').first()
       await expect(dialog).toBeVisible()
+
+      // Verify scroll lock, overscroll containment, and zero background scroll bleed on wheel scroll
+      const openState = await dialog.evaluate((el) => {
+        const backdropStyle = getComputedStyle(el, '::backdrop')
+        const viewportEl = el.querySelector('img')?.parentElement
+        return {
+          htmlOverflow: document.documentElement.style.overflow,
+          bodyOverflow: document.body.style.overflow,
+          overscrollBehavior: viewportEl ? getComputedStyle(viewportEl).overscrollBehavior : null,
+          backdropBg: backdropStyle.backgroundColor,
+          backdropFilter: backdropStyle.backdropFilter,
+        }
+      })
+      assert.equal(openState.htmlOverflow, 'hidden', `${scenarioName}: html overflow must be locked while lightbox is open`)
+      assert.equal(openState.bodyOverflow, 'hidden', `${scenarioName}: body overflow must be locked while lightbox is open`)
+      assert.equal(openState.overscrollBehavior, 'contain', `${scenarioName}: dialog image viewport must set overscroll-behavior: contain`)
+      assert.match(openState.backdropFilter, /blur\(/, `${scenarioName}: dialog::backdrop must apply blur filter, got ${openState.backdropFilter}`)
+      if (forcedColors === 'none') {
+        const parsedBackdrop = parseRgba(openState.backdropBg)
+        assert.ok(parsedBackdrop, `${scenarioName}: failed to parse dialog::backdrop color ${openState.backdropBg}`)
+        assert.ok(parsedBackdrop[3] >= 0.9, `${scenarioName}: dialog::backdrop alpha ${parsedBackdrop[3]} must be >= 0.9`)
+      }
+      await blogCuePage.mouse.move(Math.floor(viewport.width / 2), Math.floor(viewport.height / 2))
+      await blogCuePage.mouse.wheel(0, 600)
+      await blogCuePage.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      const scrollYWhileOpen = await blogCuePage.evaluate(() => window.scrollY)
+      assert.equal(scrollYWhileOpen, scrollYBeforeOpen, `${scenarioName}: background window.scrollY must not move while lightbox is open`)
+
       const dialogZoomBtn = dialog.locator('button[aria-pressed]')
       const dialogCloseBtn = dialog.locator('button:not([aria-pressed])')
       const dialogViewport = dialog.locator('> div > div').nth(1)
@@ -4840,8 +5501,14 @@ async function main() {
         true,
         `${scenarioName}: trigger.focus() must succeed immediately on Escape`,
       )
+      const overflowAfterEscape = await blogCuePage.evaluate(() => ({
+        htmlOverflow: document.documentElement.style.overflow,
+        bodyOverflow: document.body.style.overflow,
+      }))
+      assert.equal(overflowAfterEscape.htmlOverflow, '', `${scenarioName}: html overflow must be restored after Escape`)
+      assert.equal(overflowAfterEscape.bodyOverflow, '', `${scenarioName}: body overflow must be restored after Escape`)
 
-      // Reopen lightbox and verify Close button dismissal also closes dialog before restoring focus
+      // Reopen lightbox and verify Close button dismissal closes dialog before restoring focus and cleans up overflow
       await blogCuePage.keyboard.press('Enter')
       await expect(dialog).toBeVisible()
       await dialogCloseBtn.focus()
@@ -4860,6 +5527,12 @@ async function main() {
         true,
         `${scenarioName}: trigger.focus() must succeed immediately on Close button`,
       )
+      const overflowAfterCloseBtn = await blogCuePage.evaluate(() => ({
+        htmlOverflow: document.documentElement.style.overflow,
+        bodyOverflow: document.body.style.overflow,
+      }))
+      assert.equal(overflowAfterCloseBtn.htmlOverflow, '', `${scenarioName}: html overflow must be restored after Close button`)
+      assert.equal(overflowAfterCloseBtn.bodyOverflow, '', `${scenarioName}: body overflow must be restored after Close button`)
 
       // The TOC and icon controls are intentionally absent; original heading
       // IDs remain valid incoming fragment targets with the same scroll margin.
@@ -5412,7 +6085,9 @@ async function main() {
           .map((btn) => btn.parentElement)
           .filter(Boolean)
         const zoomPills = Array.from(document.querySelectorAll('article figure button > span[aria-hidden="true"]'))
-        const zoomCaptions = Array.from(document.querySelectorAll('article figure figcaption'))
+        const zoomCues = Array.from(document.querySelectorAll('article figure figcaption > span')).filter((el) =>
+          /Click to zoom|点击放大/.test(el.textContent || ''),
+        )
         const dialogs = Array.from(document.querySelectorAll('article figure dialog'))
         const backLinks = Array.from(document.querySelectorAll('main a[href="/blogs"]'))
         const images = Array.from(document.querySelectorAll('article img')).map((img) => ({
@@ -5445,7 +6120,7 @@ async function main() {
           copyButtonDisplays: copyButtons.map((el) => getComputedStyle(el).display),
           codeActionGroupDisplays: codeActionGroups.map((el) => getComputedStyle(el).display),
           zoomPillDisplays: zoomPills.map((el) => getComputedStyle(el).display),
-          zoomCaptionDisplays: zoomCaptions.map((el) => getComputedStyle(el).display),
+          zoomCueDisplays: zoomCues.map((el) => getComputedStyle(el).display),
           dialogDisplays: dialogs.map((el) => getComputedStyle(el).display),
           backLinkDisplays: backLinks.map((el) => getComputedStyle(el).display),
           backLinkParentDisplays: backLinks.map((el) => (el.parentElement ? getComputedStyle(el.parentElement).display : null)),
@@ -5491,10 +6166,9 @@ async function main() {
       assert.ok(blogPrintMetrics.copyButtonDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected Copy buttons`)
       assert.ok(blogPrintMetrics.copyButtonDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Copy buttons hidden`)
       assert.ok(blogPrintMetrics.codeActionGroupDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): code action groups hidden`)
-      assert.ok(blogPrintMetrics.zoomPillDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected Zoom pills`)
-      assert.ok(blogPrintMetrics.zoomPillDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Zoom pills hidden`)
-      assert.ok(blogPrintMetrics.zoomCaptionDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected Zoom captions`)
-      assert.ok(blogPrintMetrics.zoomCaptionDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Zoom captions hidden`)
+      assert.equal(blogPrintMetrics.zoomPillDisplays.length, 0, `print /blogs/codex-remote-guide (${theme}): no floating Zoom pills`)
+      assert.ok(blogPrintMetrics.zoomCueDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected Zoom cues`)
+      assert.ok(blogPrintMetrics.zoomCueDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Zoom cues hidden`)
       assert.ok(blogPrintMetrics.dialogDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected lightbox dialogs`)
       assert.ok(blogPrintMetrics.dialogDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): lightbox dialogs hidden`)
       assert.equal(blogPrintMetrics.backLinkDisplays.length, 2, `print /blogs/codex-remote-guide (${theme}): expected 2 Back to all posts links`)
@@ -5990,6 +6664,207 @@ async function main() {
       }
     }
     pass('saved language and theme preserve proportional pre-hydration switch geometry and immediate Chinese visibility with client bundles blocked at 100% and 200% text-only zoom')
+
+    // Harmonized cross-page separators, hover surfaces, lightbox corners, mobile badge alignment, and resume alignment
+    {
+      const visualContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+      const visualPage = await newPage(visualContext)
+      collectBrowserErrors(visualPage, errors)
+
+      // 1. Blog post middots and rounded inline lightbox image across light and dark modes
+      for (const theme of ['light', 'dark']) {
+        await visualPage.addInitScript((saved) => {
+          localStorage.setItem('theme', saved)
+          localStorage.setItem('language', 'en')
+        }, theme)
+        await visualPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'load' })
+        await visualPage.waitForSelector('article figure img')
+
+        const postMetrics = await visualPage.evaluate(() => {
+          const middots = Array.from(document.querySelectorAll('article > p span[aria-hidden="true"]'))
+            .filter((el) => el.textContent === '·')
+            .map((el) => {
+              const cs = getComputedStyle(el)
+              const bodyBg = getComputedStyle(document.body).backgroundColor
+              return {
+                className: el.className,
+                color: cs.color,
+                bg: bodyBg,
+              }
+            })
+
+          const figure = document.querySelector('article figure')
+          const trigger = figure?.querySelector('button[type="button"]')
+          const img = trigger?.querySelector('img')
+          const floatingBadgeCount = trigger ? trigger.querySelectorAll(':scope > span').length : -1
+          const figcaption = figure?.querySelector('figcaption')
+          const captionSpans = figcaption ? Array.from(figcaption.querySelectorAll(':scope > span')) : []
+          const sourceCaption = captionSpans.find((el) => !el.classList.contains('print:hidden')) || null
+          const zoomCue = captionSpans.find((el) => el.classList.contains('print:hidden')) || null
+          const triggerCs = trigger ? getComputedStyle(trigger) : null
+          const imgCs = img ? getComputedStyle(img) : null
+          const figureRect = figure ? figure.getBoundingClientRect() : null
+          const triggerRect = trigger ? trigger.getBoundingClientRect() : null
+          const imgRect = img ? img.getBoundingClientRect() : null
+          const zoomCueRect = zoomCue ? zoomCue.getBoundingClientRect() : null
+
+          return {
+            middots,
+            floatingBadgeCount,
+            triggerPadding: triggerCs ? [triggerCs.paddingTop, triggerCs.paddingRight, triggerCs.paddingBottom, triggerCs.paddingLeft] : null,
+            imgPadding: imgCs ? [imgCs.paddingTop, imgCs.paddingRight, imgCs.paddingBottom, imgCs.paddingLeft] : null,
+            imgBorderRadius: imgCs ? parseFloat(imgCs.borderTopLeftRadius) : 0,
+            figureRect: figureRect ? { left: figureRect.left, right: figureRect.right, top: figureRect.top, bottom: figureRect.bottom } : null,
+            triggerRect: triggerRect ? { left: triggerRect.left, right: triggerRect.right, top: triggerRect.top, bottom: triggerRect.bottom } : null,
+            imgRect: imgRect ? { left: imgRect.left, right: imgRect.right, top: imgRect.top, bottom: imgRect.bottom } : null,
+            zoomCueRect: zoomCueRect ? { left: zoomCueRect.left, right: zoomCueRect.right, top: zoomCueRect.top, bottom: zoomCueRect.bottom } : null,
+            zoomCueText: zoomCue?.textContent?.trim() ?? '',
+            zoomCueHasIcon: Boolean(zoomCue?.querySelector('svg[aria-hidden="true"]')),
+            figcaptionLang: figcaption?.getAttribute('lang') ?? null,
+            sourceCaptionLang: sourceCaption?.getAttribute('lang') ?? null,
+            sourceCaptionText: sourceCaption?.textContent?.trim() ?? '',
+            zoomCueLang: zoomCue?.getAttribute('lang') ?? null,
+          }
+        })
+
+        assert.ok(postMetrics.middots.length >= 1, `expected metadata middots on /blogs/codex-remote-guide (${theme})`)
+        for (const m of postMetrics.middots) {
+          assert.match(m.className, /\btext-muted-foreground\/50\b/, `middot must use text-muted-foreground/50 (${theme})`)
+          assert.doesNotMatch(m.className, /\btext-border\b/, `middot must not use text-border (${theme})`)
+          const { ratio } = computeCompositedContrast(m.color, [m.bg])
+          assert.ok(ratio >= 2.0, `middot contrast in ${theme} expected >= 2.0, got ${ratio.toFixed(2)}`)
+        }
+
+        assert.equal(postMetrics.floatingBadgeCount, 0, `inline image must not render a floating zoom badge overlay (${theme})`)
+        assert.deepEqual(postMetrics.triggerPadding, ['8px', '8px', '8px', '8px'], `lightbox trigger button must have 8px padding (${theme})`)
+        assert.deepEqual(postMetrics.imgPadding, ['0px', '0px', '0px', '0px'], `lightbox inline img must have 0px padding (${theme})`)
+        assert.equal(postMetrics.imgBorderRadius, 8, `lightbox inline img must have 8px rounded-lg radius (${theme})`)
+        assert.ok(
+          postMetrics.triggerRect &&
+          postMetrics.imgRect &&
+          postMetrics.imgRect.left >= postMetrics.triggerRect.left + 7 &&
+          postMetrics.triggerRect.right - postMetrics.imgRect.right >= 7 &&
+          postMetrics.imgRect.top >= postMetrics.triggerRect.top + 7 &&
+          postMetrics.triggerRect.bottom - postMetrics.imgRect.bottom >= 7,
+          `inline image must sit inset inside the 8px-padded trigger button (${theme})`,
+        )
+        assert.ok(
+          postMetrics.figureRect &&
+          postMetrics.imgRect &&
+          postMetrics.zoomCueRect &&
+          postMetrics.zoomCueRect.left >= postMetrics.figureRect.left &&
+          postMetrics.zoomCueRect.right <= postMetrics.figureRect.right &&
+          postMetrics.zoomCueRect.top >= postMetrics.imgRect.bottom &&
+          postMetrics.zoomCueRect.bottom <= postMetrics.figureRect.bottom,
+          `localized figcaption zoom cue must sit below the inline image inside the figure bounds (${theme})`,
+        )
+        assert.equal(postMetrics.zoomCueHasIcon, true, `figcaption zoom cue must include an aria-hidden icon (${theme})`)
+        assert.equal(postMetrics.zoomCueText, 'Click to zoom', `figcaption zoom cue must render localized EN text (${theme})`)
+        assert.equal(postMetrics.figcaptionLang, null, `figcaption must not override article content language (${theme})`)
+        assert.ok(postMetrics.sourceCaptionText.length > 0, `expected non-empty source caption in figcaption (${theme})`)
+        assert.equal(postMetrics.sourceCaptionLang, null, `source caption must inherit article content language (${theme})`)
+        assert.equal(postMetrics.zoomCueLang, 'en', `figcaption zoom cue must carry UI lang="en" (${theme})`)
+      }
+
+      // 2. ListEntry hover-gated classes and rounded-lg radius on /blogs and /projects
+      for (const route of ['/blogs', '/projects']) {
+        await visualPage.goto(`${baseURL}${route}`, { waitUntil: 'load' })
+        const entryStyles = await visualPage.evaluate(() => {
+          return Array.from(document.querySelectorAll('main ul li > a')).map((a) => {
+            const cs = getComputedStyle(a)
+            return {
+              className: a.className,
+              borderRadius: parseFloat(cs.borderTopLeftRadius),
+              transitionDuration: cs.transitionDuration,
+            }
+          })
+        })
+        assert.ok(entryStyles.length >= 1, `expected ListEntry links on ${route}`)
+        for (const entry of entryStyles) {
+          assert.equal(entry.borderRadius, 8, `ListEntry on ${route} must have 8px (rounded-lg) radius`)
+          assert.equal(entry.transitionDuration, '0.15s', `ListEntry on ${route} must use 150ms transition`)
+          assert.ok(
+            entry.className.includes('[@media(hover:hover)]:hover:bg-secondary/50'),
+            `ListEntry on ${route} must gate hover surface with [@media(hover:hover)]`,
+          )
+        }
+      }
+
+      // 3. Resume Honors weight hierarchy and Skills baseline alignment
+      await visualPage.goto(`${baseURL}/resume`, { waitUntil: 'load' })
+      const resumeMetrics = await visualPage.evaluate(() => {
+        const honorItems = Array.from(document.querySelectorAll('main section ul li')).filter((li) => li.querySelector('h3'))
+        const honors = honorItems.map((li) => {
+          const h3 = li.querySelector('h3')
+          const p = li.querySelector('p')
+          return {
+            titleWeight: h3 ? getComputedStyle(h3).fontWeight : null,
+            distinctionWeight: p ? getComputedStyle(p).fontWeight : null,
+          }
+        })
+        const skillRows = Array.from(document.querySelectorAll('main dl > div')).map((row) => ({
+          alignItems: getComputedStyle(row).alignItems,
+        }))
+        return { honors, skillRows }
+      })
+      assert.ok(resumeMetrics.honors.length >= 1, 'expected Honors rows on /resume')
+      for (const honor of resumeMetrics.honors) {
+        assert.equal(honor.titleWeight, '500', 'Honor heading must have font-weight 500 (font-medium)')
+        if (honor.distinctionWeight !== null) {
+          assert.equal(honor.distinctionWeight, '400', 'Honor distinction must have font-weight 400 (normal)')
+        }
+      }
+      assert.ok(resumeMetrics.skillRows.length >= 1, 'expected Skills rows on /resume')
+      for (const row of resumeMetrics.skillRows) {
+        assert.equal(row.alignItems, 'baseline', 'Skills grid row must use align-items: baseline')
+      }
+
+      await visualContext.close()
+
+      // 4. Mobile 390x844 wrapped badge alignment on /blogs
+      const mobileBadgeContext = await browser.newContext({ viewport: { width: 390, height: 844 } })
+      await mobileBadgeContext.addInitScript(() => {
+        localStorage.setItem('language', 'en')
+      })
+      const mobileBadgePage = await newPage(mobileBadgeContext)
+      collectBrowserErrors(mobileBadgePage, errors)
+      await mobileBadgePage.goto(`${baseURL}/blogs`, { waitUntil: 'load' })
+      await mobileBadgePage.waitForSelector('#blogs-results time')
+
+      const mobileBadgeMetrics = await mobileBadgePage.evaluate(() => {
+        const entry = document.querySelector('#blogs-results li a')
+        const time = entry?.querySelector('time')
+        const badge = Array.from(entry?.querySelectorAll('span') || []).find((el) => el.textContent?.trim() === 'Chinese only')
+        if (!time || !badge) return null
+        const timeRect = time.getBoundingClientRect()
+        const badgeRect = badge.getBoundingClientRect()
+        const badgeCs = getComputedStyle(badge)
+        return {
+          timeLeft: timeRect.left,
+          badgeLeft: badgeRect.left,
+          badgeTop: badgeRect.top,
+          timeBottom: timeRect.bottom,
+          badgeMarginLeft: parseFloat(badgeCs.marginLeft),
+          badgePaddingTop: parseFloat(badgeCs.paddingTop),
+          badgePaddingBottom: parseFloat(badgeCs.paddingBottom),
+          badgeScrollHeight: badge.scrollHeight,
+          badgeClientHeight: badge.clientHeight,
+        }
+      })
+      assert.ok(mobileBadgeMetrics, 'expected Chinese only badge on /blogs at 390px')
+      assert.equal(mobileBadgeMetrics.badgeMarginLeft, 0, 'mobile language badge must not have left margin')
+      assert.ok(mobileBadgeMetrics.badgePaddingTop >= 4 && mobileBadgeMetrics.badgePaddingBottom >= 4, 'mobile language badge must have >= 4px vertical padding (py-1)')
+      assert.ok(mobileBadgeMetrics.badgeScrollHeight <= mobileBadgeMetrics.badgeClientHeight + 1, 'mobile language badge text must not clip vertically')
+      if (mobileBadgeMetrics.badgeTop >= mobileBadgeMetrics.timeBottom - 1) {
+        assert.ok(
+          Math.abs(mobileBadgeMetrics.badgeLeft - mobileBadgeMetrics.timeLeft) <= 1,
+          `wrapped mobile language badge left (${mobileBadgeMetrics.badgeLeft}) must align with date column (${mobileBadgeMetrics.timeLeft})`,
+        )
+      }
+
+      await mobileBadgeContext.close()
+    }
+    pass('cross-page middots, rounded lightbox images, hover-gated list rows, wrapped mobile badges, and resume typography/baseline alignment are harmonized')
 
     // Mobile homepage fold checks: 390x844 and 375x812 in EN and ZH must fit with 0px vertical overflow,
     // 100% visible footer text, single-line EN heading, and >=44px social link touch targets on coarse pointers.
