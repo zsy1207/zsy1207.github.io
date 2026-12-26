@@ -3860,6 +3860,75 @@ async function main() {
     const firstLang = languageControls(firstTab)
     const secondLang = languageControls(secondTab)
     const secondTheme = secondTab.getByRole('button', { name: /Dark theme|深色主题/ })
+    // Wait for deferred bilingual pruning to complete on secondTab so cross-tab
+    // locale transitions commit only the newly selected language span.
+    await expect.poll(() => secondTab.evaluate(() => document.querySelectorAll('.lang-zh').length)).toBe(0)
+    await secondTab.bringToFront()
+    await secondTab.evaluate(() => {
+      const main = document.querySelector('main')
+      const inspectVisibleBilingualState = (source) => {
+        if (!main) return
+        const enSpans = Array.from(main.querySelectorAll('.lang-en'))
+        const zhSpans = Array.from(main.querySelectorAll('.lang-zh'))
+        const allSpans = enSpans.concat(zhSpans)
+        if (allSpans.length === 0) return
+        const visibleSpans = allSpans.filter((el) => {
+          const style = window.getComputedStyle(el)
+          return style.display !== 'none' && el.getClientRects().length > 0
+        })
+        const htmlLang = document.documentElement.lang
+        const soleLangMismatch =
+          (enSpans.length > 0 && zhSpans.length === 0 && htmlLang !== 'en') ||
+          (zhSpans.length > 0 && enSpans.length === 0 && htmlLang !== 'zh-CN')
+        const visibleText = main.innerText.trim()
+        if (visibleSpans.length === 0 || visibleText.length === 0 || soleLangMismatch) {
+          window.__crossTabPaintAnomalies.push({
+            source,
+            htmlLang,
+            enCount: enSpans.length,
+            zhCount: zhSpans.length,
+            visibleSpanCount: visibleSpans.length,
+            textLength: visibleText.length,
+          })
+        }
+      }
+      window.__crossTabPaintAnomalies = []
+      window.__crossTabObservedMutations = 0
+      window.__crossTabObservedFrames = 0
+      window.__crossTabObserver = new MutationObserver(() => {
+        window.__crossTabObservedMutations += 1
+        inspectVisibleBilingualState('mutation')
+      })
+      if (main) {
+        window.__crossTabObserver.observe(main, { childList: true, subtree: true })
+      }
+      window.__crossTabObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] })
+      window.__crossTabRafActive = true
+      const tick = () => {
+        if (!window.__crossTabRafActive) return
+        window.__crossTabObservedFrames += 1
+        inspectVisibleBilingualState('raf')
+        window.requestAnimationFrame(tick)
+      }
+      window.requestAnimationFrame(tick)
+    })
+
+    // Trigger real cross-tab localStorage updates from firstTab while secondTab
+    // is in the foreground painting frames, testing both en -> zh and zh -> en.
+    for (let round = 0; round < 3; round += 1) {
+      await firstTab.evaluate(() => localStorage.setItem('language', 'zh'))
+      await expect(secondLang.zh).toHaveAttribute('aria-pressed', 'true')
+      await expect(secondTab.locator('html')).toHaveAttribute('lang', 'zh-CN')
+      await expect.poll(() => secondTab.evaluate(() => document.querySelectorAll('.lang-en').length)).toBe(0)
+      await secondTab.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+
+      await firstTab.evaluate(() => localStorage.setItem('language', 'en'))
+      await expect(secondLang.en).toHaveAttribute('aria-pressed', 'true')
+      await expect(secondTab.locator('html')).toHaveAttribute('lang', 'en')
+      await expect.poll(() => secondTab.evaluate(() => document.querySelectorAll('.lang-zh').length)).toBe(0)
+      await secondTab.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    }
+
     await firstLang.zh.click()
     await expect(secondLang.zh).toHaveAttribute('aria-pressed', 'true')
     await expect(secondLang.en).toHaveAttribute('aria-pressed', 'false')
@@ -3875,7 +3944,23 @@ async function main() {
     await secondTab.waitForFunction(() => !document.documentElement.classList.contains('dark'))
     await expect(secondTheme).toHaveAttribute('aria-label', 'Dark theme')
     await expect(secondTheme).toHaveAttribute('aria-pressed', 'false')
-    pass('preferences synchronize across tabs, including storage clearing')
+    const crossTabPaintReport = await secondTab.evaluate(() => {
+      window.__crossTabRafActive = false
+      window.__crossTabObserver?.disconnect()
+      return {
+        anomalies: window.__crossTabPaintAnomalies,
+        mutations: window.__crossTabObservedMutations,
+        frames: window.__crossTabObservedFrames,
+      }
+    })
+    assert.ok(crossTabPaintReport.mutations > 0, 'cross-tab paint check must observe DOM mutations during locale transitions')
+    assert.ok(crossTabPaintReport.frames > 0, 'cross-tab paint check must observe animation frames during locale transitions')
+    assert.deepEqual(
+      crossTabPaintReport.anomalies,
+      [],
+      `cross-tab locale transitions must keep html.lang synchronized before paint with visible text: ${JSON.stringify(crossTabPaintReport.anomalies)}`,
+    )
+    pass('preferences synchronize across tabs, including storage clearing, with synchronized html.lang and visible text at paint')
     await sharedStorage.close()
 
     await assertNoEagerInternalPrefetch(browser, errors)

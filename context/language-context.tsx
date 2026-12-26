@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -18,6 +19,7 @@ import { toBcp47LanguageTag } from "@/lib/language"
 import type { Language } from "@/content/types"
 export type { Language } from "@/content/types"
 const LANGUAGES: readonly Language[] = ["en", "zh"]
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect
 interface LanguageContextType { language: Language; setLanguage: (language: Language) => void }
 const LanguageContext = createContext<LanguageContextType | null>(null)
 const LanguageReadyContext = createContext<boolean | null>(null)
@@ -29,25 +31,26 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname()
 
   const setLanguage = useCallback((next: Language) => {
-    if (typeof document !== "undefined") {
-      const nextLang = toBcp47LanguageTag(next)
-      if (document.documentElement.lang !== nextLang) {
-        document.documentElement.lang = nextLang
-      }
-    }
     setPruned(true)
     updateLanguage(next)
   }, [updateLanguage])
 
   const value = useMemo(() => ({ language, setLanguage }), [language, setLanguage])
-  // Browsers pick CJK glyphs and hyphenation from the document language, and
-  // screen readers announce the page title using that active language.
-  useEffect(() => {
+  // Synchronize documentElement.lang before paint for every committed locale
+  // transition (including cross-tab storage sync) so global html:lang(...)
+  // rules never hide the newly committed active Bilingual span for a frame.
+  useIsomorphicLayoutEffect(() => {
     if (!ready) return
     const nextLang = toBcp47LanguageTag(language)
     if (document.documentElement.lang !== nextLang) {
       document.documentElement.lang = nextLang
     }
+  }, [language, ready])
+
+  // Browsers pick CJK glyphs and hyphenation from the document language, and
+  // screen readers announce the page title using that active language.
+  useEffect(() => {
+    if (!ready) return
     const nextTitle = resolveDocumentTitle(pathname, language)
     if (document.title !== nextTitle) {
       document.title = nextTitle
