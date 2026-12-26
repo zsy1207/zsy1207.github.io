@@ -3432,7 +3432,7 @@ async function main() {
     await expect(enBlogPage.getByRole('navigation', { name: '主导航', exact: true })).toBeVisible()
     await expect(enBlogPage.getByRole('group', { name: '语言', exact: true })).toBeVisible()
     await expect(enBlogPage.getByRole('button', { name: '深色主题', exact: true })).toBeVisible()
-    await expect(enBlogPage.getByRole('button', { name: '开启 bash 代码自动换行', exact: true })).toBeVisible()
+    await expect(enBlogPage.getByRole('button', { name: '换行：bash 代码', exact: true })).toBeVisible()
     await expect(enBlogPage.getByRole('button', { name: '复制 bash 代码', exact: true })).toBeVisible()
     await expect(enBlogPage.getByRole('group', { name: 'bash 代码块', exact: true })).toBeVisible()
     await expect(enBlogPage.getByRole('button', { name: '放大查看图片：English diagram', exact: true })).toBeVisible()
@@ -4539,14 +4539,69 @@ async function main() {
       await expect(mdPre).toHaveAttribute('data-scroll-fade', 'both')
       await mdPre.evaluate((el) => { el.scrollLeft = el.scrollWidth })
       await expect(mdPre).toHaveAttribute('data-scroll-fade', 'left')
-      await wrapButton.focus()
-      await blogCuePage.keyboard.press('Enter')
-      await expect(wrapButton).toHaveAttribute('aria-pressed', 'true')
-      await expect(mdPre).toHaveAttribute('data-wrapped', 'true')
-      await expect(mdPre).toHaveAttribute('data-scroll-fade', 'none')
-      await blogCuePage.keyboard.press('Enter')
-      await expect(wrapButton).toHaveAttribute('aria-pressed', 'false')
-      await expect(mdPre).toHaveAttribute('data-wrapped', 'false')
+
+      const readToggleSnapshot = (locator) => locator.evaluate((el) => {
+        const style = getComputedStyle(el)
+        return {
+          pressed: el.getAttribute('aria-pressed'),
+          ariaLabel: el.getAttribute('aria-label'),
+          visibleText: el.innerText.trim(),
+          backgroundColor: style.backgroundColor,
+          borderTopColor: style.borderTopColor,
+          color: style.color,
+        }
+      })
+
+      for (const locale of [
+        { code: 'en', wrapVisible: 'Wrap', wrapName: 'Wrap md code lines', zoomName: 'Zoom' },
+        { code: 'zh', wrapVisible: '换行', wrapName: '换行：md 代码', zoomName: '放大' },
+      ]) {
+        if (locale.code === 'zh') {
+          await languageControls(blogCuePage).zh.click()
+          await expect(languageControls(blogCuePage).zh).toHaveAttribute('aria-pressed', 'true')
+        }
+
+        await mdPre.scrollIntoViewIfNeeded()
+        await expect(mdCard.getByRole('button', { name: locale.wrapName, exact: true })).toBeVisible()
+        const wrapUnpressed = await readToggleSnapshot(wrapButton)
+        assert.equal(wrapUnpressed.pressed, 'false', `${scenarioName} (${locale.code}): wrap starts unpressed`)
+        assert.equal(wrapUnpressed.visibleText, locale.wrapVisible, `${scenarioName} (${locale.code}): wrap visible text`)
+        assert.equal(wrapUnpressed.ariaLabel, locale.wrapName, `${scenarioName} (${locale.code}): wrap static aria-label`)
+        assert.ok(
+          wrapUnpressed.ariaLabel.startsWith(wrapUnpressed.visibleText),
+          `${scenarioName} (${locale.code}): wrap aria-label must start with visible text`,
+        )
+
+        await wrapButton.focus()
+        await blogCuePage.keyboard.press('Enter')
+        await expect(wrapButton).toHaveAttribute('aria-pressed', 'true')
+        await expect(mdPre).toHaveAttribute('data-wrapped', 'true')
+        await expect(mdPre).toHaveAttribute('data-scroll-fade', 'none')
+        await expect(mdCard.getByRole('button', { name: locale.wrapName, exact: true })).toBeVisible()
+        const wrapPressed = await readToggleSnapshot(wrapButton)
+        assert.equal(wrapPressed.visibleText, locale.wrapVisible, `${scenarioName} (${locale.code}): wrap visible text stays static when pressed`)
+        assert.equal(wrapPressed.ariaLabel, locale.wrapName, `${scenarioName} (${locale.code}): wrap aria-label stays static when pressed`)
+        assert.ok(
+          wrapPressed.ariaLabel.startsWith(wrapPressed.visibleText),
+          `${scenarioName} (${locale.code}): pressed wrap aria-label must start with visible text`,
+        )
+        await expect.poll(async () => {
+          const current = await readToggleSnapshot(wrapButton)
+          return (
+            current.backgroundColor !== wrapUnpressed.backgroundColor ||
+            current.borderTopColor !== wrapUnpressed.borderTopColor ||
+            current.color !== wrapUnpressed.color
+          )
+        }, { message: `${scenarioName} (${locale.code}): wrap button must change visual styling when pressed` }).toBe(true)
+
+        await blogCuePage.keyboard.press('Enter')
+        await expect(wrapButton).toHaveAttribute('aria-pressed', 'false')
+        await expect(mdPre).toHaveAttribute('data-wrapped', 'false')
+        await expect(mdCard.getByRole('button', { name: locale.wrapName, exact: true })).toBeVisible()
+      }
+      await languageControls(blogCuePage).en.click()
+      await expect(languageControls(blogCuePage).en).toHaveAttribute('aria-pressed', 'true')
+
       await copyButton.focus()
       await blogCuePage.keyboard.press('Enter')
       await expect(mdCard.locator('[data-copy-feedback="copied"]')).toBeVisible()
@@ -4561,32 +4616,65 @@ async function main() {
         assert.match(imgFilter, /brightness/, `${scenarioName}: infographic applies brightness filter to prevent white-box glare`)
       }
       const lightboxTrigger = blogCuePage.locator('article figure button').first()
-      await lightboxTrigger.scrollIntoViewIfNeeded()
-      await lightboxTrigger.focus()
-      await blogCuePage.keyboard.press('Enter')
-      const dialog = blogCuePage.locator('article figure dialog[open]').first()
-      await expect(dialog).toBeVisible()
-      const dialogZoomBtn = dialog.locator('button[aria-pressed]')
-      await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
-      await dialogZoomBtn.focus()
-      await blogCuePage.keyboard.press('Enter')
-      await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'true')
-      if (colorScheme === 'dark' && forcedColors === 'none') {
-        const expandedImgShadow = await dialog.locator('img').evaluate((el) => getComputedStyle(el).boxShadow)
-        const shadowColors = expandedImgShadow.match(/rgba?\([^)]+\)/g) || []
-        assert.ok(shadowColors.length > 0, `${scenarioName}: expanded lightbox image expected semantic box-shadow`)
-        for (const color of shadowColors) {
-          const parsed = parseRgba(color)
-          assert.ok(parsed, `${scenarioName}: failed to parse expanded image shadow color ${color}`)
-          const [r, g, b, a] = parsed
-          if (a === 0) continue
-          const lum = relativeLuminance([r, g, b])
-          assert.ok(lum < 0.1, `${scenarioName}: expanded lightbox image shadow ${color} has luminance ${lum.toFixed(3)} >= 0.1`)
+      for (const locale of [
+        { code: 'en', zoomName: 'Zoom' },
+        { code: 'zh', zoomName: '放大' },
+      ]) {
+        if (locale.code === 'zh') {
+          await languageControls(blogCuePage).zh.click()
+          await expect(languageControls(blogCuePage).zh).toHaveAttribute('aria-pressed', 'true')
         }
+        await lightboxTrigger.scrollIntoViewIfNeeded()
+        await lightboxTrigger.focus()
+        await blogCuePage.keyboard.press('Enter')
+        const dialog = blogCuePage.locator('article figure dialog[open]').first()
+        await expect(dialog).toBeVisible()
+        const dialogZoomBtn = dialog.locator('button[aria-pressed]')
+        await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
+        await expect(dialog.getByRole('button', { name: locale.zoomName, exact: true })).toBeVisible()
+        const zoomUnpressed = await readToggleSnapshot(dialogZoomBtn)
+        assert.equal(zoomUnpressed.ariaLabel, null, `${scenarioName} (${locale.code}): lightbox zoom button must not override aria-label`)
+        assert.equal(zoomUnpressed.visibleText, locale.zoomName, `${scenarioName} (${locale.code}): lightbox zoom static visible label`)
+
+        await dialogZoomBtn.focus()
+        await blogCuePage.keyboard.press('Enter')
+        await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'true')
+        await expect(dialog.getByRole('button', { name: locale.zoomName, exact: true })).toBeVisible()
+        const zoomPressed = await readToggleSnapshot(dialogZoomBtn)
+        assert.equal(zoomPressed.ariaLabel, null, `${scenarioName} (${locale.code}): pressed lightbox zoom button must not override aria-label`)
+        assert.equal(zoomPressed.visibleText, locale.zoomName, `${scenarioName} (${locale.code}): lightbox zoom visible label stays static when pressed`)
+        await expect.poll(async () => {
+          const current = await readToggleSnapshot(dialogZoomBtn)
+          return (
+            current.backgroundColor !== zoomUnpressed.backgroundColor ||
+            current.borderTopColor !== zoomUnpressed.borderTopColor ||
+            current.color !== zoomUnpressed.color
+          )
+        }, { message: `${scenarioName} (${locale.code}): lightbox zoom button must change visual styling when pressed` }).toBe(true)
+
+        if (locale.code === 'en' && colorScheme === 'dark' && forcedColors === 'none') {
+          const expandedImgShadow = await dialog.locator('img').evaluate((el) => getComputedStyle(el).boxShadow)
+          const shadowColors = expandedImgShadow.match(/rgba?\([^)]+\)/g) || []
+          assert.ok(shadowColors.length > 0, `${scenarioName}: expanded lightbox image expected semantic box-shadow`)
+          for (const color of shadowColors) {
+            const parsed = parseRgba(color)
+            assert.ok(parsed, `${scenarioName}: failed to parse expanded image shadow color ${color}`)
+            const [r, g, b, a] = parsed
+            if (a === 0) continue
+            const lum = relativeLuminance([r, g, b])
+            assert.ok(lum < 0.1, `${scenarioName}: expanded lightbox image shadow ${color} has luminance ${lum.toFixed(3)} >= 0.1`)
+          }
+        }
+        await blogCuePage.keyboard.press('Enter')
+        await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
+        await expect(dialog.getByRole('button', { name: locale.zoomName, exact: true })).toBeVisible()
+
+        await blogCuePage.keyboard.press('Escape')
+        await expect(dialog).toHaveCount(0)
+        await expect(lightboxTrigger).toBeFocused()
       }
-      await blogCuePage.keyboard.press('Escape')
-      await expect(dialog).toHaveCount(0)
-      await expect(lightboxTrigger).toBeFocused()
+      await languageControls(blogCuePage).en.click()
+      await expect(languageControls(blogCuePage).en).toHaveAttribute('aria-pressed', 'true')
 
       // The TOC and icon controls are intentionally absent; original heading
       // IDs remain valid incoming fragment targets with the same scroll margin.
