@@ -9,7 +9,7 @@ export function Footer() {
 
   return (
     <footer className="border-t border-rule print:hidden">
-      <div className="site-container flex flex-wrap items-center justify-between gap-x-8 gap-y-2 py-7 text-sm text-muted-foreground">
+      <div className="site-container flex flex-wrap items-center justify-between gap-x-8 gap-y-2 py-5 text-sm text-muted-foreground sm:py-7">
         <p suppressHydrationWarning>
           © {new Date().getFullYear()} <Bilingual en="Shiyang (Zephyr) Zhou" zh="周世扬" />
         </p>
