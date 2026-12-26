@@ -49,17 +49,40 @@ export function BlogImageLightbox({
   const dialogRef = useRef<HTMLDialogElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
+  const restoreFocusRef = useRef(false)
+  const pendingCloseEventsRef = useRef(0)
+
+  function restoreTriggerFocus() {
+    if (!restoreFocusRef.current) return
+    restoreFocusRef.current = false
+    if (triggerRef.current && triggerRef.current.isConnected) {
+      triggerRef.current.focus({ preventScroll: true })
+    }
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current
-    if (!dialog) return
+    if (!dialog || !isOpen) return
 
-    if (isOpen) {
-      if (!dialog.open && typeof dialog.showModal === "function") {
-        dialog.showModal()
+    const prevHtmlOverflow = document.documentElement.style.overflow
+    const prevBodyOverflow = document.body.style.overflow
+    document.documentElement.style.overflow = "hidden"
+    document.body.style.overflow = "hidden"
+
+    if (!dialog.open && typeof dialog.showModal === "function") {
+      dialog.showModal()
+    }
+
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow
+      document.body.style.overflow = prevBodyOverflow
+      if (dialog.open && typeof dialog.close === "function") {
+        pendingCloseEventsRef.current += 1
+        dialog.close()
       }
-    } else if (dialog.open && typeof dialog.close === "function") {
-      dialog.close()
+      if (!dialog.open) {
+        restoreTriggerFocus()
+      }
     }
   }, [isOpen])
 
@@ -75,6 +98,7 @@ export function BlogImageLightbox({
 
   function openLightbox() {
     if (!ready) return
+    restoreFocusRef.current = true
     setIsZoomed(false)
     setIsOpen(true)
   }
@@ -82,12 +106,25 @@ export function BlogImageLightbox({
   function closeLightbox() {
     const dialog = dialogRef.current
     if (dialog?.open && typeof dialog.close === "function") {
+      pendingCloseEventsRef.current += 1
       dialog.close()
     }
     setIsOpen(false)
     setIsZoomed(false)
-    if (triggerRef.current && triggerRef.current.isConnected) {
-      triggerRef.current.focus({ preventScroll: true })
+    if (!dialog?.open) {
+      restoreTriggerFocus()
+    }
+  }
+
+  function handleDialogClose() {
+    if (pendingCloseEventsRef.current > 0) {
+      pendingCloseEventsRef.current -= 1
+      return
+    }
+    setIsOpen(false)
+    setIsZoomed(false)
+    if (!dialogRef.current?.open) {
+      restoreTriggerFocus()
     }
   }
 
@@ -98,6 +135,7 @@ export function BlogImageLightbox({
   }
 
   const langTag = toBcp47LanguageTag(uiLanguage)
+  const captionText = alt.trim()
   const triggerAriaLabel =
     uiLanguage === "en"
       ? alt
@@ -106,7 +144,7 @@ export function BlogImageLightbox({
       : alt
         ? `放大查看图片：${alt}`
         : "放大查看图片"
-  const captionHint = uiLanguage === "en" ? "Click image to zoom" : "点击图片放大查看"
+  const captionHint = uiLanguage === "en" ? "Click to zoom" : "点击放大"
   const zoomLabel = uiLanguage === "en" ? "Zoom" : "放大"
   const closeLabel = uiLanguage === "en" ? "Close" : "关闭"
   const dialogLabel =
@@ -141,28 +179,6 @@ export function BlogImageLightbox({
           className="focus-ring focus-ring-inset group relative block w-full p-2"
           style={{ textAlign: "left" }}
         >
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-control-subtle print:hidden"
-            style={{ right: 12, top: 12 }}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              style={{ strokeWidth: 2 }}
-              className="h-3.5 w-3.5 text-muted-foreground"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" x2="16.65" y1="21" y2="16.65" />
-              <line x1="11" x2="11" y1="8" y2="14" />
-              <line x1="8" x2="14" y1="11" y2="11" />
-            </svg>
-            <span><Bilingual en="Zoom" zh="放大" /></span>
-          </span>
           <img
             src={src}
             srcSet={srcSet}
@@ -178,10 +194,37 @@ export function BlogImageLightbox({
         </button>
       </div>
       <figcaption
-        lang={ready ? langTag : undefined}
-        className="border-t border-rule bg-secondary px-4 py-2 text-center text-xs text-muted-foreground print:hidden"
+        className={cn(
+          "flex items-center gap-3 border-t border-rule bg-secondary px-4 py-2 text-xs text-muted-foreground",
+          captionText ? "justify-between" : "justify-center print:hidden",
+        )}
       >
-        <Bilingual en="Click image to zoom" zh="点击图片放大查看" />
+        {captionText && (
+          <span className="min-w-0 truncate text-left">
+            {captionText}
+          </span>
+        )}
+        <span
+          lang={ready ? langTag : undefined}
+          className="inline-flex shrink-0 items-center gap-1 print:hidden"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{ strokeWidth: 2 }}
+            className="h-3.5 w-3.5 shrink-0"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" x2="16.65" y1="21" y2="16.65" />
+            <line x1="11" x2="11" y1="8" y2="14" />
+            <line x1="8" x2="14" y1="11" y2="11" />
+          </svg>
+          <Bilingual en="Click to zoom" zh="点击放大" />
+        </span>
       </figcaption>
 
       <dialog
@@ -192,6 +235,7 @@ export function BlogImageLightbox({
           event.preventDefault()
           closeLightbox()
         }}
+        onClose={handleDialogClose}
         onClick={handleBackdropClick}
         className="h-full w-full text-foreground print:hidden"
         style={{ margin: 0, padding: 0, maxWidth: "none", maxHeight: "none", background: "transparent" }}
@@ -239,8 +283,13 @@ export function BlogImageLightbox({
               )}
               style={
                 isZoomed
-                  ? { overflow: "auto", alignItems: "flex-start", justifyContent: "flex-start" }
-                  : { overflow: "auto" }
+                  ? {
+                      overflow: "auto",
+                      overscrollBehavior: "contain",
+                      alignItems: "flex-start",
+                      justifyContent: "flex-start",
+                    }
+                  : { overflow: "auto", overscrollBehavior: "contain" }
               }
               onClick={(event) => {
                 if (event.target === event.currentTarget) {

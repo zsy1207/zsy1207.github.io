@@ -3719,6 +3719,10 @@ async function main() {
     const postHydrationEnBlogState = await enBlogPage.evaluate(() => {
       const copyBtn = window.__preHydrationCopyButton
       const contentBoundary = document.querySelector('article > div[lang]')
+      const figcaption = document.querySelector('article figure figcaption')
+      const figcaptionSpans = figcaption ? Array.from(figcaption.querySelectorAll(':scope > span')) : []
+      const sourceCaptionSpan = figcaptionSpans.find((el) => (el.textContent || '').includes('English diagram')) || null
+      const zoomCueSpan = figcaptionSpans.find((el) => /Click to zoom|点击放大/.test(el.textContent || '')) || null
       return {
         focusPreserved: document.activeElement === copyBtn && Boolean(copyBtn?.isConnected),
         copyBtnDisabled: copyBtn ? copyBtn.getAttribute('aria-disabled') : 'missing',
@@ -3726,6 +3730,10 @@ async function main() {
         tocCount: document.querySelectorAll('article nav').length,
         contentBoundaryLang: contentBoundary ? contentBoundary.getAttribute('lang') : null,
         remainingEnSpans: document.querySelectorAll('.lang-en').length,
+        figcaptionAttrLang: figcaption ? figcaption.getAttribute('lang') : 'missing',
+        sourceCaptionAttrLang: sourceCaptionSpan ? sourceCaptionSpan.getAttribute('lang') : 'missing',
+        sourceCaptionEffectiveLang: sourceCaptionSpan ? sourceCaptionSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+        zoomCueAttrLang: zoomCueSpan ? zoomCueSpan.getAttribute('lang') : 'missing',
       }
     })
     assert.equal(postHydrationEnBlogState.focusPreserved, true, `English-only blog hydration must preserve focus on the code copy button: ${JSON.stringify(postHydrationEnBlogState)}`)
@@ -3734,12 +3742,30 @@ async function main() {
     assert.equal(postHydrationEnBlogState.tocCount, 0, 'TOC must remain absent after hydration')
     assert.equal(postHydrationEnBlogState.contentBoundaryLang, 'en', `English Markdown body must keep lang='en' after hydration in zh mode`)
     assert.equal(postHydrationEnBlogState.remainingEnSpans, 0, `Inactive .lang-en spans must be removed after hydration`)
+    assert.equal(postHydrationEnBlogState.figcaptionAttrLang, null, `figcaption must not carry UI lang='zh-CN' on English-source image: ${JSON.stringify(postHydrationEnBlogState)}`)
+    assert.equal(postHydrationEnBlogState.sourceCaptionAttrLang, null, `source caption span must omit lang attribute: ${JSON.stringify(postHydrationEnBlogState)}`)
+    assert.equal(postHydrationEnBlogState.sourceCaptionEffectiveLang, 'en', `English source caption must inherit lang='en' in zh UI mode: ${JSON.stringify(postHydrationEnBlogState)}`)
+    assert.equal(postHydrationEnBlogState.zoomCueAttrLang, 'zh-CN', `zoom-cue span must carry UI lang='zh-CN' in zh UI mode: ${JSON.stringify(postHydrationEnBlogState)}`)
     assert.deepEqual(enBlogHydrationWarnings, [], `English-only blog delayed hydration must not produce hydration warnings: ${JSON.stringify(enBlogHydrationWarnings)}`)
     await enBlogLangControls.en.click()
     await expect(enBlogPage.locator('html')).toHaveAttribute('lang', 'en')
     await expect(enBlogPage.locator('article aside[role="note"], article nav')).toHaveCount(0)
     await expect(enBlogPage.locator('article > div')).toHaveCount(1)
     assert.equal(await enBlogPage.locator('article > div').getAttribute('lang'), null, 'English body may inherit matching root language')
+    const enModeCaptionLangState = await enBlogPage.evaluate(() => {
+      const figcaption = document.querySelector('article figure figcaption')
+      const figcaptionSpans = figcaption ? Array.from(figcaption.querySelectorAll(':scope > span')) : []
+      const sourceCaptionSpan = figcaptionSpans.find((el) => (el.textContent || '').includes('English diagram')) || null
+      const zoomCueSpan = figcaptionSpans.find((el) => /Click to zoom|点击放大/.test(el.textContent || '')) || null
+      return {
+        figcaptionAttrLang: figcaption ? figcaption.getAttribute('lang') : 'missing',
+        sourceCaptionEffectiveLang: sourceCaptionSpan ? sourceCaptionSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+        zoomCueAttrLang: zoomCueSpan ? zoomCueSpan.getAttribute('lang') : 'missing',
+      }
+    })
+    assert.equal(enModeCaptionLangState.figcaptionAttrLang, null, `figcaption must remain without lang in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
+    assert.equal(enModeCaptionLangState.sourceCaptionEffectiveLang, 'en', `English source caption must resolve lang='en' in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
+    assert.equal(enModeCaptionLangState.zoomCueAttrLang, 'en', `zoom-cue span must carry UI lang='en' in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
     pass('English-only blog preserves explicit lang="en" body, Chinese CodeBlock/Lightbox labels, and keyboard focus across blocked-JS and delayed hydration, without notice or TOC')
     await enBlogContext.close()
 
@@ -5328,29 +5354,83 @@ async function main() {
       await blogCuePage.keyboard.press('Enter')
       await expect(copyButton).toHaveAttribute('data-copy-status', 'copied')
 
-      // Infographic lightbox opens via keyboard, toggles zoom via keyboard, closes on Escape, restores focus, and dims in dark mode
+      // Infographic lightbox opens via keyboard, locks scroll, blurs/darkens backdrop, toggles zoom via keyboard, closes on Escape & Close button with focus restore, shows alt + bilingual cue without floating badge, and dims in dark mode
       await expect(
         blogCuePage.locator('article p figure, article p dialog, article a figure, article a button, article a dialog'),
       ).toHaveCount(0)
-      const figureImg = blogCuePage.locator('article figure img[src="/blog/blog1.webp"]').first()
+      const figure = blogCuePage.locator('article figure').first()
+      const figureImg = figure.locator('img[src="/blog/blog1.webp"]').first()
       if (colorScheme === 'dark' && forcedColors === 'none') {
         const imgFilter = await figureImg.evaluate((el) => getComputedStyle(el).filter)
         assert.match(imgFilter, /brightness/, `${scenarioName}: infographic applies brightness filter to prevent white-box glare`)
       }
-      const lightboxTrigger = blogCuePage.locator('article figure button').first()
+      const lightboxTrigger = figure.locator('button').first()
+      await expect(lightboxTrigger.locator('> span, > svg')).toHaveCount(0)
+      const figcaption = figure.locator('figcaption').first()
       for (const locale of [
-        { code: 'en', zoomName: 'Zoom', viewportLabelPattern: /^Scrollable zoomed image/ },
-        { code: 'zh', zoomName: '放大', viewportLabelPattern: /^可滚动的放大图片/ },
+        { code: 'en', zoomName: 'Zoom', zoomCue: 'Click to zoom', viewportLabelPattern: /^Scrollable zoomed image/ },
+        { code: 'zh', zoomName: '放大', zoomCue: '点击放大', viewportLabelPattern: /^可滚动的放大图片/ },
       ]) {
         if (locale.code === 'zh') {
           await languageControls(blogCuePage).zh.click()
           await expect(languageControls(blogCuePage).zh).toHaveAttribute('aria-pressed', 'true')
         }
+        await expect(figcaption).toBeVisible()
+        await expect(figcaption).toContainText('Codex APP 远程连接HPC指南全文总结')
+        await expect(figcaption).toContainText(locale.zoomCue)
+        await expect(figcaption.locator('svg[aria-hidden="true"]')).toHaveCount(1)
+        const figcaptionLangState = await figcaption.evaluate((el) => {
+          const spans = Array.from(el.querySelectorAll(':scope > span'))
+          const sourceSpan = spans.find((s) => (s.textContent || '').includes('Codex APP 远程连接HPC指南全文总结')) || null
+          const cueSpan = spans.find((s) => /Click to zoom|点击放大/.test(s.textContent || '')) || null
+          return {
+            uiLang: document.documentElement.lang,
+            figcaptionAttrLang: el.getAttribute('lang'),
+            sourceAttrLang: sourceSpan ? sourceSpan.getAttribute('lang') : 'missing',
+            sourceEffectiveLang: sourceSpan ? sourceSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+            cueAttrLang: cueSpan ? cueSpan.getAttribute('lang') : 'missing',
+          }
+        })
+        assert.equal(figcaptionLangState.figcaptionAttrLang, null, `${scenarioName} (${locale.code}): figcaption must not set lang={uiLanguage}: ${JSON.stringify(figcaptionLangState)}`)
+        assert.equal(figcaptionLangState.sourceAttrLang, null, `${scenarioName} (${locale.code}): source image caption span must omit lang attribute: ${JSON.stringify(figcaptionLangState)}`)
+        assert.equal(figcaptionLangState.sourceEffectiveLang, 'zh-CN', `${scenarioName} (${locale.code}): Chinese source image caption must inherit lang='zh-CN' even when UI is ${figcaptionLangState.uiLang}: ${JSON.stringify(figcaptionLangState)}`)
+        assert.equal(figcaptionLangState.cueAttrLang, figcaptionLangState.uiLang, `${scenarioName} (${locale.code}): localized zoom-cue span must carry active UI lang: ${JSON.stringify(figcaptionLangState)}`)
+
         await lightboxTrigger.scrollIntoViewIfNeeded()
         await lightboxTrigger.focus()
+        const scrollYBeforeOpen = await blogCuePage.evaluate(() => window.scrollY)
         await blogCuePage.keyboard.press('Enter')
         const dialog = blogCuePage.locator('article figure dialog[open]').first()
         await expect(dialog).toBeVisible()
+
+        // Verify scroll lock, overscroll containment, and backdrop styling
+        const openState = await dialog.evaluate((el) => {
+          const backdropStyle = getComputedStyle(el, '::backdrop')
+          const viewportEl = el.querySelector('img')?.parentElement
+          return {
+            htmlOverflow: document.documentElement.style.overflow,
+            bodyOverflow: document.body.style.overflow,
+            overscrollBehavior: viewportEl ? getComputedStyle(viewportEl).overscrollBehavior : null,
+            backdropBg: backdropStyle.backgroundColor,
+            backdropFilter: backdropStyle.backdropFilter,
+          }
+        })
+        assert.equal(openState.htmlOverflow, 'hidden', `${scenarioName} (${locale.code}): html overflow must be locked while lightbox is open`)
+        assert.equal(openState.bodyOverflow, 'hidden', `${scenarioName} (${locale.code}): body overflow must be locked while lightbox is open`)
+        assert.equal(openState.overscrollBehavior, 'contain', `${scenarioName} (${locale.code}): dialog image viewport must set overscroll-behavior: contain`)
+        assert.match(openState.backdropFilter, /blur\(/, `${scenarioName} (${locale.code}): dialog::backdrop must apply blur filter, got ${openState.backdropFilter}`)
+        if (forcedColors === 'none') {
+          const parsedBackdrop = parseRgba(openState.backdropBg)
+          assert.ok(parsedBackdrop, `${scenarioName} (${locale.code}): failed to parse dialog::backdrop color ${openState.backdropBg}`)
+          assert.ok(parsedBackdrop[3] >= 0.9, `${scenarioName} (${locale.code}): dialog::backdrop alpha ${parsedBackdrop[3]} must be >= 0.9`)
+        }
+        if (locale.code === 'en') {
+          await blogCuePage.mouse.move(Math.floor(viewport.width / 2), Math.floor(viewport.height / 2))
+          await blogCuePage.mouse.wheel(0, 600)
+          await blogCuePage.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+          const scrollYWhileOpen = await blogCuePage.evaluate(() => window.scrollY)
+          assert.equal(scrollYWhileOpen, scrollYBeforeOpen, `${scenarioName}: background window.scrollY must not move while lightbox is open`)
+        }
         const dialogZoomBtn = dialog.locator('button[aria-pressed]')
         const dialogCloseBtn = dialog.locator('button:not([aria-pressed])')
         const dialogViewport = dialog.locator('> div > div').nth(1)
@@ -5470,8 +5550,14 @@ async function main() {
             true,
             `${scenarioName}: trigger.focus() must succeed immediately on Escape`,
           )
+          const overflowAfterEscape = await blogCuePage.evaluate(() => ({
+            htmlOverflow: document.documentElement.style.overflow,
+            bodyOverflow: document.body.style.overflow,
+          }))
+          assert.equal(overflowAfterEscape.htmlOverflow, '', `${scenarioName}: html overflow must be restored after Escape`)
+          assert.equal(overflowAfterEscape.bodyOverflow, '', `${scenarioName}: body overflow must be restored after Escape`)
 
-          // Reopen lightbox and verify Close button dismissal also closes dialog before restoring focus
+          // Reopen lightbox and verify Close button dismissal closes dialog before restoring focus and cleans up overflow
           await blogCuePage.keyboard.press('Enter')
           await expect(dialog).toBeVisible()
           await dialogCloseBtn.focus()
@@ -5490,6 +5576,12 @@ async function main() {
             true,
             `${scenarioName}: trigger.focus() must succeed immediately on Close button`,
           )
+          const overflowAfterCloseBtn = await blogCuePage.evaluate(() => ({
+            htmlOverflow: document.documentElement.style.overflow,
+            bodyOverflow: document.body.style.overflow,
+          }))
+          assert.equal(overflowAfterCloseBtn.htmlOverflow, '', `${scenarioName}: html overflow must be restored after Close button`)
+          assert.equal(overflowAfterCloseBtn.bodyOverflow, '', `${scenarioName}: body overflow must be restored after Close button`)
           await blogCuePage.evaluate(() => {
             const trigger = document.querySelector('article figure button')
             if (trigger) delete trigger.focus
@@ -5498,6 +5590,12 @@ async function main() {
           await blogCuePage.keyboard.press('Escape')
           await expect(dialog).toHaveCount(0)
           await expect(lightboxTrigger).toBeFocused()
+          const overflowAfterZhEscape = await blogCuePage.evaluate(() => ({
+            htmlOverflow: document.documentElement.style.overflow,
+            bodyOverflow: document.body.style.overflow,
+          }))
+          assert.equal(overflowAfterZhEscape.htmlOverflow, '', `${scenarioName} (zh): html overflow must be restored after Escape`)
+          assert.equal(overflowAfterZhEscape.bodyOverflow, '', `${scenarioName} (zh): body overflow must be restored after Escape`)
         }
       }
       await languageControls(blogCuePage).en.click()
@@ -6054,7 +6152,9 @@ async function main() {
           .map((btn) => btn.parentElement)
           .filter(Boolean)
         const zoomPills = Array.from(document.querySelectorAll('article figure button > span[aria-hidden="true"]'))
-        const zoomCaptions = Array.from(document.querySelectorAll('article figure figcaption'))
+        const zoomCues = Array.from(document.querySelectorAll('article figure figcaption > span')).filter((el) =>
+          /Click to zoom|点击放大/.test(el.textContent || ''),
+        )
         const dialogs = Array.from(document.querySelectorAll('article figure dialog'))
         const backLinks = Array.from(document.querySelectorAll('main a[href="/blogs"]'))
         const images = Array.from(document.querySelectorAll('article img')).map((img) => ({
@@ -6087,7 +6187,7 @@ async function main() {
           copyButtonDisplays: copyButtons.map((el) => getComputedStyle(el).display),
           codeActionGroupDisplays: codeActionGroups.map((el) => getComputedStyle(el).display),
           zoomPillDisplays: zoomPills.map((el) => getComputedStyle(el).display),
-          zoomCaptionDisplays: zoomCaptions.map((el) => getComputedStyle(el).display),
+          zoomCueDisplays: zoomCues.map((el) => getComputedStyle(el).display),
           dialogDisplays: dialogs.map((el) => getComputedStyle(el).display),
           backLinkDisplays: backLinks.map((el) => getComputedStyle(el).display),
           backLinkParentDisplays: backLinks.map((el) => (el.parentElement ? getComputedStyle(el.parentElement).display : null)),
@@ -6133,10 +6233,9 @@ async function main() {
       assert.ok(blogPrintMetrics.copyButtonDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected Copy buttons`)
       assert.ok(blogPrintMetrics.copyButtonDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Copy buttons hidden`)
       assert.ok(blogPrintMetrics.codeActionGroupDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): code action groups hidden`)
-      assert.ok(blogPrintMetrics.zoomPillDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected Zoom pills`)
-      assert.ok(blogPrintMetrics.zoomPillDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Zoom pills hidden`)
-      assert.ok(blogPrintMetrics.zoomCaptionDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected Zoom captions`)
-      assert.ok(blogPrintMetrics.zoomCaptionDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Zoom captions hidden`)
+      assert.equal(blogPrintMetrics.zoomPillDisplays.length, 0, `print /blogs/codex-remote-guide (${theme}): no floating Zoom pills`)
+      assert.ok(blogPrintMetrics.zoomCueDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected Zoom cues`)
+      assert.ok(blogPrintMetrics.zoomCueDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Zoom cues hidden`)
       assert.ok(blogPrintMetrics.dialogDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected lightbox dialogs`)
       assert.ok(blogPrintMetrics.dialogDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): lightbox dialogs hidden`)
       assert.equal(blogPrintMetrics.backLinkDisplays.length, 2, `print /blogs/codex-remote-guide (${theme}): expected 2 Back to all posts links`)
@@ -6647,6 +6746,7 @@ async function main() {
         }, theme)
         await visualPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'load' })
         await visualPage.waitForSelector('article figure img')
+        await expect(visualPage.locator('article figure figcaption > span.print\\:hidden')).toHaveText('Click to zoom')
 
         const postMetrics = await visualPage.evaluate(() => {
           const middots = Array.from(document.querySelectorAll('article > p span[aria-hidden="true"]'))
@@ -6664,19 +6764,34 @@ async function main() {
           const figure = document.querySelector('article figure')
           const trigger = figure?.querySelector('button[type="button"]')
           const img = trigger?.querySelector('img')
-          const zoomBadge = trigger?.querySelector(':scope > span[aria-hidden="true"]')
+          const floatingBadgeCount = trigger ? trigger.querySelectorAll(':scope > span').length : -1
+          const figcaption = figure?.querySelector('figcaption')
+          const captionSpans = figcaption ? Array.from(figcaption.querySelectorAll(':scope > span')) : []
+          const sourceCaption = captionSpans.find((el) => !el.classList.contains('print:hidden')) || null
+          const zoomCue = captionSpans.find((el) => el.classList.contains('print:hidden')) || null
           const triggerCs = trigger ? getComputedStyle(trigger) : null
           const imgCs = img ? getComputedStyle(img) : null
+          const figureRect = figure ? figure.getBoundingClientRect() : null
+          const triggerRect = trigger ? trigger.getBoundingClientRect() : null
           const imgRect = img ? img.getBoundingClientRect() : null
-          const badgeRect = zoomBadge ? zoomBadge.getBoundingClientRect() : null
+          const zoomCueRect = zoomCue ? zoomCue.getBoundingClientRect() : null
 
           return {
             middots,
+            floatingBadgeCount,
             triggerPadding: triggerCs ? [triggerCs.paddingTop, triggerCs.paddingRight, triggerCs.paddingBottom, triggerCs.paddingLeft] : null,
             imgPadding: imgCs ? [imgCs.paddingTop, imgCs.paddingRight, imgCs.paddingBottom, imgCs.paddingLeft] : null,
             imgBorderRadius: imgCs ? parseFloat(imgCs.borderTopLeftRadius) : 0,
+            figureRect: figureRect ? { left: figureRect.left, right: figureRect.right, top: figureRect.top, bottom: figureRect.bottom } : null,
+            triggerRect: triggerRect ? { left: triggerRect.left, right: triggerRect.right, top: triggerRect.top, bottom: triggerRect.bottom } : null,
             imgRect: imgRect ? { left: imgRect.left, right: imgRect.right, top: imgRect.top, bottom: imgRect.bottom } : null,
-            badgeRect: badgeRect ? { left: badgeRect.left, right: badgeRect.right, top: badgeRect.top, bottom: badgeRect.bottom } : null,
+            zoomCueRect: zoomCueRect ? { left: zoomCueRect.left, right: zoomCueRect.right, top: zoomCueRect.top, bottom: zoomCueRect.bottom } : null,
+            zoomCueText: zoomCue?.textContent?.trim() ?? '',
+            zoomCueHasIcon: Boolean(zoomCue?.querySelector('svg[aria-hidden="true"]')),
+            figcaptionLang: figcaption?.getAttribute('lang') ?? null,
+            sourceCaptionLang: sourceCaption?.getAttribute('lang') ?? null,
+            sourceCaptionText: sourceCaption?.textContent?.trim() ?? '',
+            zoomCueLang: zoomCue?.getAttribute('lang') ?? null,
           }
         })
 
@@ -6688,18 +6803,35 @@ async function main() {
           assert.ok(ratio >= 2.0, `middot contrast in ${theme} expected >= 2.0, got ${ratio.toFixed(2)}`)
         }
 
+        assert.equal(postMetrics.floatingBadgeCount, 0, `inline image must not render a floating zoom badge overlay (${theme})`)
         assert.deepEqual(postMetrics.triggerPadding, ['8px', '8px', '8px', '8px'], `lightbox trigger button must have 8px padding (${theme})`)
         assert.deepEqual(postMetrics.imgPadding, ['0px', '0px', '0px', '0px'], `lightbox inline img must have 0px padding (${theme})`)
         assert.equal(postMetrics.imgBorderRadius, 8, `lightbox inline img must have 8px rounded-lg radius (${theme})`)
         assert.ok(
-          postMetrics.badgeRect &&
+          postMetrics.triggerRect &&
           postMetrics.imgRect &&
-          postMetrics.badgeRect.left >= postMetrics.imgRect.left &&
-          postMetrics.badgeRect.right <= postMetrics.imgRect.right &&
-          postMetrics.badgeRect.top >= postMetrics.imgRect.top &&
-          postMetrics.badgeRect.bottom <= postMetrics.imgRect.bottom,
-          `Zoom badge must sit inside the inline image bounds (${theme})`,
+          postMetrics.imgRect.left >= postMetrics.triggerRect.left + 7 &&
+          postMetrics.triggerRect.right - postMetrics.imgRect.right >= 7 &&
+          postMetrics.imgRect.top >= postMetrics.triggerRect.top + 7 &&
+          postMetrics.triggerRect.bottom - postMetrics.imgRect.bottom >= 7,
+          `inline image must sit inset inside the 8px-padded trigger button (${theme})`,
         )
+        assert.ok(
+          postMetrics.figureRect &&
+          postMetrics.imgRect &&
+          postMetrics.zoomCueRect &&
+          postMetrics.zoomCueRect.left >= postMetrics.figureRect.left &&
+          postMetrics.zoomCueRect.right <= postMetrics.figureRect.right &&
+          postMetrics.zoomCueRect.top >= postMetrics.imgRect.bottom &&
+          postMetrics.zoomCueRect.bottom <= postMetrics.figureRect.bottom,
+          `localized figcaption zoom cue must sit below the inline image inside the figure bounds (${theme})`,
+        )
+        assert.equal(postMetrics.zoomCueHasIcon, true, `figcaption zoom cue must include an aria-hidden icon (${theme})`)
+        assert.equal(postMetrics.zoomCueText, 'Click to zoom', `figcaption zoom cue must render localized EN text (${theme})`)
+        assert.equal(postMetrics.figcaptionLang, null, `figcaption must not override article content language (${theme})`)
+        assert.ok(postMetrics.sourceCaptionText.length > 0, `expected non-empty source caption in figcaption (${theme})`)
+        assert.equal(postMetrics.sourceCaptionLang, null, `source caption must inherit article content language (${theme})`)
+        assert.equal(postMetrics.zoomCueLang, 'en', `figcaption zoom cue must carry UI lang="en" (${theme})`)
       }
 
       // 2. ListEntry hover-gated classes and rounded-lg radius on /blogs and /projects

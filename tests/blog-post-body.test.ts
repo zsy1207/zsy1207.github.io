@@ -1605,6 +1605,121 @@ test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote ID
   }
 })
 
+test("BlogPostBody renders standalone lightbox figcaption with alt text and bilingual zoom cue, without a floating badge overlay", () => {
+  const withAltHtml = renderBody("![Codex APP 远程连接HPC指南全文总结](/blog/blog1.webp)")
+  const buttonMatch = withAltHtml.match(/<button\b[^>]*>([\s\S]*?)<\/button>/)
+  assert.ok(buttonMatch, `expected figure trigger button: ${withAltHtml}`)
+  assert.doesNotMatch(buttonMatch[1], /<span\b|<svg\b/, `figure trigger button must not overlay a floating badge on the image: ${buttonMatch[1]}`)
+
+  const figcaptionMatch = withAltHtml.match(/<figcaption\b([^>]*)>([\s\S]*?)<\/figcaption>/)
+  assert.ok(figcaptionMatch, `expected figcaption: ${withAltHtml}`)
+  assert.doesNotMatch(figcaptionMatch[1], /\blang=/, `figcaption must not carry lang attribute: ${figcaptionMatch[1]}`)
+  assert.match(figcaptionMatch[1], /\bjustify-between\b/)
+  const captionSpanMatch = figcaptionMatch[2].match(/<span\b([^>]*)>Codex APP 远程连接HPC指南全文总结<\/span>/)
+  assert.ok(captionSpanMatch, `expected source caption span: ${figcaptionMatch[2]}`)
+  assert.doesNotMatch(captionSpanMatch[1], /\blang=/, `source caption span must inherit content language: ${captionSpanMatch[1]}`)
+  assert.match(figcaptionMatch[2], /<svg\b[^>]*aria-hidden="true"/)
+  assert.match(
+    figcaptionMatch[2],
+    /<span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span>/,
+  )
+
+  const emptyAltHtml = renderBody("![](/blog/blog1.webp)")
+  const emptyFigcaptionMatch = emptyAltHtml.match(/<figcaption\b([^>]*)>([\s\S]*?)<\/figcaption>/)
+  assert.ok(emptyFigcaptionMatch, `expected figcaption for empty alt: ${emptyAltHtml}`)
+  assert.doesNotMatch(emptyFigcaptionMatch[1], /\blang=/, `empty-alt figcaption must not carry lang attribute: ${emptyFigcaptionMatch[1]}`)
+  assert.match(emptyFigcaptionMatch[1], /\bjustify-center\b/)
+  assert.doesNotMatch(emptyFigcaptionMatch[1], /\bjustify-between\b/)
+  assert.doesNotMatch(emptyFigcaptionMatch[2], /\btruncate\b/)
+  assert.match(
+    emptyFigcaptionMatch[2],
+    /<span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span>/,
+  )
+})
+
+test("BlogPostRoute preserves source image caption language inside bilingual articles while tagging only the zoom cue with UI language", () => {
+  const cases = [
+    {
+      slug: "__test-mixed-caption-zh__",
+      contentLanguage: "zh" as const,
+      expectedContentLang: "zh-CN",
+      alt: "架构总览图",
+    },
+    {
+      slug: "__test-mixed-caption-en__",
+      contentLanguage: "en" as const,
+      expectedContentLang: "en",
+      alt: "Architecture overview diagram",
+    },
+  ]
+
+  for (const tc of cases) {
+    BLOG_POSTS.push({
+      id: tc.slug,
+      slug: tc.slug,
+      title: { en: "Mixed Caption Test", zh: "混合图注测试" },
+      date: "2026-04-20",
+      tags: ["experience"],
+      excerpt: { en: "Mixed caption test excerpt", zh: "混合图注测试摘要" },
+      contentLanguage: tc.contentLanguage,
+      markdown: `# Heading\n\n![${tc.alt}](/blog/blog1.webp)\n`,
+    })
+
+    try {
+      const html = renderToStaticMarkup(
+        React.createElement(
+          LanguageProvider,
+          null,
+          React.createElement(BlogPostRoute, { params: { slug: tc.slug } }),
+        ),
+      )
+
+      // Article content boundary wraps the figure in the source content language
+      assert.match(
+        html,
+        new RegExp(`<div\\b[^>]*\\blang="${escapeRegExp(tc.expectedContentLang)}"[^>]*>[\\s\\S]*?<figure\\b`),
+        `expected figure inside content boundary lang="${tc.expectedContentLang}"`,
+      )
+
+      const figcaptionMatch = html.match(/<figcaption\b([^>]*)>([\s\S]*?)<\/figcaption>/)
+      assert.ok(figcaptionMatch, `expected figcaption for ${tc.slug}: ${html}`)
+      assert.doesNotMatch(
+        figcaptionMatch[1],
+        /\blang=/,
+        `figcaption must not override inherited ${tc.expectedContentLang} content language: ${figcaptionMatch[1]}`,
+      )
+
+      const sourceCaptionMatch = figcaptionMatch[2].match(
+        new RegExp(`<span\\b([^>]*)>${escapeRegExp(tc.alt)}</span>`),
+      )
+      assert.ok(sourceCaptionMatch, `expected source caption span for ${tc.slug}: ${figcaptionMatch[2]}`)
+      assert.doesNotMatch(
+        sourceCaptionMatch[1],
+        /\blang=/,
+        `source caption span must inherit ${tc.expectedContentLang} instead of UI language: ${sourceCaptionMatch[1]}`,
+      )
+      assert.doesNotMatch(
+        sourceCaptionMatch[1],
+        /\bprint:hidden\b/,
+        `non-empty source caption must remain printable: ${sourceCaptionMatch[1]}`,
+      )
+
+      const zoomCueMatch = figcaptionMatch[2].match(
+        /<span\b([^>]*\bprint:hidden\b[^>]*)><svg\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg><span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span><\/span>/,
+      )
+      assert.ok(zoomCueMatch, `expected localized print:hidden zoom-cue span for ${tc.slug}: ${figcaptionMatch[2]}`)
+      assert.doesNotMatch(
+        zoomCueMatch[1],
+        /\blang=/,
+        `pre-hydration zoom-cue wrapper must omit hardcoded lang so Bilingual variants keep their own lang tags: ${zoomCueMatch[1]}`,
+      )
+    } finally {
+      const index = BLOG_POSTS.findIndex((post) => post.slug === tc.slug)
+      if (index !== -1) BLOG_POSTS.splice(index, 1)
+    }
+  }
+})
+
 test("BlogPostBody applies dark-mode brightness and contrast filter utilities and rounded inset framing to Markdown images", () => {
   const html = renderBody("![Remote workflow diagram](/blog/blog1.webp)")
   const buttonMatch = html.match(/<button\b([^>]*)>[\s\S]*?<img\b([^>]*)>[\s\S]*?<\/button>/)
