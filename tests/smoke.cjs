@@ -2354,16 +2354,89 @@ async function main() {
         headings: Array.from(root.querySelectorAll('h1, h2:not(.sr-only), h3')).map(read),
         paragraphs: Array.from(root.querySelectorAll('p:not(.sr-only)')).map(read),
         codeElements: Array.from(root.querySelectorAll('pre, code, kbd')).map(read),
+        inlineCodeBreak: Array.from(root.querySelectorAll(':not(pre) > code')).map((el) => ({
+          text: el.textContent ?? '',
+          boxDecorationBreak: getComputedStyle(el).boxDecorationBreak,
+        })),
+        h3SubsectionSize: (() => {
+          const el = Array.from(root.querySelectorAll('h3')).find((h) => h.textContent?.includes('2.1'))
+          return el ? parseFloat(getComputedStyle(el).fontSize) : null
+        })(),
+        strongOpenSshSize: (() => {
+          const el = Array.from(root.querySelectorAll('strong')).find((s) => s.textContent?.includes('OpenSSH Client'))
+          return el ? parseFloat(getComputedStyle(el).fontSize) : null
+        })(),
+        nestedListMargins: Array.from(root.querySelectorAll('li > ul, li > ol')).map((el) =>
+          parseFloat(getComputedStyle(el).marginTop),
+        ),
+        topLevelListMargins: Array.from(root.querySelectorAll(':scope > ul, :scope > ol')).map((el) =>
+          parseFloat(getComputedStyle(el).marginTop),
+        ),
       }
     })
     assert.ok(zhBlogTypography.headings.length > 0, 'Chinese blog post renders headings')
     assert.ok(zhBlogTypography.paragraphs.length > 0, 'Chinese blog post renders paragraphs')
     assert.ok(zhBlogTypography.codeElements.length > 0, 'Chinese blog post renders code elements')
+    assert.ok(zhBlogTypography.inlineCodeBreak.length > 0, 'Chinese blog post renders inline code pills')
     for (const metric of zhBlogTypography.headings) {
       assert.ok(
         isZeroTracking(metric.letterSpacing),
         `Chinese blog ${metric.tag} should have 0px/normal tracking in EN UI, got ${metric.letterSpacing}`,
       )
+      if (metric.tag === 'h1') {
+        assert.ok(
+          Math.abs(metric.fontSize - 30) < 0.1,
+          `Mobile blog h1 should be 30px, got ${metric.fontSize}px`,
+        )
+        const expectedDisplayLeading = metric.fontSize * 1.28
+        assert.ok(
+          Math.abs(metric.lineHeight - expectedDisplayLeading) < 0.1,
+          `Chinese blog h1 should use --leading-display 1.28 (${expectedDisplayLeading}px), got ${metric.lineHeight}px`,
+        )
+      } else if (metric.tag === 'h2') {
+        assert.ok(
+          Math.abs(metric.fontSize - 22) < 0.1,
+          `Blog h2 should be 22px, got ${metric.fontSize}px`,
+        )
+      } else if (metric.tag === 'h3') {
+        assert.ok(
+          Math.abs(metric.fontSize - 18) < 0.1,
+          `Blog h3 should be 18px, got ${metric.fontSize}px`,
+        )
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const desktopBlogH1 = await articleBody.locator('h1').evaluate(readTypographyMetrics)
+    assert.ok(
+      Math.abs(desktopBlogH1.fontSize - 36) < 0.1,
+      `Desktop blog h1 should be 36px, got ${desktopBlogH1.fontSize}px`,
+    )
+    assert.ok(
+      Math.abs(desktopBlogH1.lineHeight - desktopBlogH1.fontSize * 1.28) < 0.1,
+      `Desktop Chinese blog h1 should use --leading-display 1.28 (${desktopBlogH1.fontSize * 1.28}px), got ${desktopBlogH1.lineHeight}px`,
+    )
+    await page.setViewportSize({ width: 390, height: 844 })
+    assert.ok(
+      zhBlogTypography.h3SubsectionSize !== null &&
+        zhBlogTypography.strongOpenSshSize !== null &&
+        zhBlogTypography.h3SubsectionSize > zhBlogTypography.strongOpenSshSize,
+      `Subsection heading 2.1 (${zhBlogTypography.h3SubsectionSize}px) should be larger than bold OpenSSH Client (${zhBlogTypography.strongOpenSshSize}px)`,
+    )
+    for (const pill of zhBlogTypography.inlineCodeBreak) {
+      assert.equal(
+        pill.boxDecorationBreak,
+        'clone',
+        `Inline code "${pill.text}" should use box-decoration-break: clone, got ${pill.boxDecorationBreak}`,
+      )
+    }
+    if (zhBlogTypography.nestedListMargins.length > 0 && zhBlogTypography.topLevelListMargins.length > 0) {
+      const minTopMargin = Math.min(...zhBlogTypography.topLevelListMargins)
+      for (const nestedMargin of zhBlogTypography.nestedListMargins) {
+        assert.ok(
+          nestedMargin < minTopMargin,
+          `Nested list margin-top (${nestedMargin}px) should be tighter than top-level list margin-top (${minTopMargin}px)`,
+        )
+      }
     }
     for (const metric of zhBlogTypography.paragraphs) {
       assert.ok(
@@ -2428,6 +2501,11 @@ async function main() {
 
     await page.goto(`${baseURL}/publications`, { waitUntil: 'networkidle' })
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    const zhPubsH1 = await page.locator('main h1').evaluate(readTypographyMetrics)
+    assert.ok(
+      Math.abs(zhPubsH1.lineHeight - zhPubsH1.fontSize * 1.28) < 0.1,
+      `Chinese page header h1 should use --leading-display 1.28 (${zhPubsH1.fontSize * 1.28}px), got ${zhPubsH1.lineHeight}px`,
+    )
     const citations = page.locator('main ol > li p')
     const citationCount = await citations.count()
     assert.ok(citationCount > 0, 'publications page renders citations')
@@ -2447,6 +2525,11 @@ async function main() {
     }
     await languageControls(page).en.click()
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    const enPubsH1 = await page.locator('main h1').evaluate(readTypographyMetrics)
+    assert.ok(
+      Math.abs(enPubsH1.lineHeight - enPubsH1.fontSize * 1.12) < 0.1,
+      `English page header h1 should use --leading-display 1.12 (${enPubsH1.fontSize * 1.12}px), got ${enPubsH1.lineHeight}px`,
+    )
     for (let index = 0; index < citationCount; index += 1) {
       await expect.poll(() => citations.nth(index).getAttribute('lang')).toBe(null)
     }

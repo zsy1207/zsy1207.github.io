@@ -44,7 +44,7 @@ export function HomePage() {
           />
         </Avatar>
         <div className="w-full max-w-[36rem]">
-          <h1 className="text-center text-balance text-2xl font-semibold leading-[1.08] tracking-display text-foreground sm:text-[3rem] md:text-left">
+          <h1 className="text-center text-balance text-2xl font-semibold leading-display tracking-display text-foreground sm:text-[3rem] md:text-left">
             <Bilingual en="Shiyang (Zephyr) Zhou" zh="周世扬" />
           </h1>
           <p className="mt-3 text-left text-base prose-leading text-body-foreground sm:mt-5">

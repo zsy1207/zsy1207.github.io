@@ -71,7 +71,7 @@ export function renderBlogPostBody(
     rehypePlugins: [[rehypeBlogHeadings, headings]],
     components: {
         h1: ({ children }) => (
-          <h1 className="mt-2.5 text-balance text-[1.875rem] font-semibold leading-[1.15] tracking-display text-foreground sm:text-[2.25rem]">
+          <h1 className="mt-2.5 text-balance text-[1.875rem] font-semibold leading-display tracking-display text-foreground sm:text-[2.25rem]">
             {children}
           </h1>
         ),
@@ -89,7 +89,7 @@ export function renderBlogPostBody(
             <h2
               id={id}
               className={cn(
-                "mt-10 scroll-mt-24 border-t border-rule pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground",
+                "mt-10 scroll-mt-24 border-t border-rule pt-7 text-[1.375rem] font-semibold leading-snug tracking-tight text-foreground",
                 className,
               )}
             >
@@ -101,7 +101,7 @@ export function renderBlogPostBody(
           <h3
             id={id}
             className={cn(
-              "mt-7 scroll-mt-24 text-base font-semibold tracking-tight text-foreground",
+              "mt-8 scroll-mt-24 text-lg font-semibold leading-snug tracking-tight text-foreground",
               className,
             )}
           >
@@ -109,7 +109,13 @@ export function renderBlogPostBody(
           </h3>
         ),
         h4: ({ id, className, children }) => (
-          <h4 id={id} className={cn("mt-5 scroll-mt-24 text-base font-medium text-foreground", className)}>
+          <h4
+            id={id}
+            className={cn(
+              "mt-6 scroll-mt-24 text-base font-semibold leading-snug tracking-tight text-muted-foreground",
+              className,
+            )}
+          >
             {children}
           </h4>
         ),
@@ -117,7 +123,7 @@ export function renderBlogPostBody(
           <h2
             id={id}
             className={cn(
-              "mt-10 scroll-mt-24 border-t border-rule pt-7 text-lg font-semibold leading-snug tracking-tight text-foreground",
+              "mt-10 scroll-mt-24 border-t border-rule pt-7 text-[1.375rem] font-semibold leading-snug tracking-tight text-foreground",
               className,
             )}
           >
@@ -186,7 +192,7 @@ export function renderBlogPostBody(
           </ol>
         ),
         li: ({ id, className, children }) => (
-          <li id={id} className={cn("pl-1", className)}>
+          <li id={id} className={cn("pl-1 [&>ul]:mt-1.5 [&>ol]:mt-1.5", className)}>
             {children}
           </li>
         ),
@@ -232,7 +238,7 @@ export function renderBlogPostBody(
           )
         },
         code: ({ children }) => (
-          <code className="rounded-md border border-rule-subtle bg-secondary/80 px-1.5 py-0.5 font-mono text-[0.875em] text-foreground">
+          <code className="rounded-md border border-rule-subtle bg-secondary/80 px-1.5 py-0.5 font-mono text-[0.875em] text-foreground box-decoration-clone">
             {children}
           </code>
         ),

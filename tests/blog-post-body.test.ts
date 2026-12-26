@@ -1699,3 +1699,61 @@ test("rehypeBlogHeadings reserves pre-existing GFM footnote IDs so rendered anch
   assert.match(html, /<a\b[^>]*\bhref="#user-content-fn-1"[^>]*\baria-describedby="footnote-label"[^>]*>1<\/a>/)
   assert.match(html, /<li\b[^>]*\bid="user-content-fn-1"[^>]*>/)
 })
+
+test("BlogPostBody uses bilingual display leading, stepped heading scale, tighter nested list spacing, and cloned inline code borders", () => {
+  const markdown = [
+    "# Article Title",
+    "",
+    "## Major Section",
+    "",
+    "### Subsection Heading",
+    "",
+    "#### Minor Heading",
+    "",
+    "##### Mapped Section Heading",
+    "",
+    "Body with **strong prose** and `npm install -g @openai/codex@0.121.0`.",
+    "",
+    "- Parent item",
+    "  - Nested bullet",
+    "  1. Nested ordered",
+  ].join("\n")
+
+  const html = renderBody(markdown)
+
+  const h1 = html.match(/<h1\b([^>]*)>Article Title<\/h1>/)
+  assert.ok(h1, `expected h1 element: ${html}`)
+  assert.match(h1[1], /\bleading-display\b/)
+  assert.match(h1[1], /\bsm:text-\[2\.25rem\]/)
+  assert.doesNotMatch(h1[1], /\bleading-\[/)
+
+  const h2 = html.match(/<h2\b([^>]*)>Major Section<\/h2>/)
+  assert.ok(h2, `expected h2 element: ${html}`)
+  assert.match(h2[1], /\btext-\[1\.375rem\]/)
+
+  const mappedH5 = html.match(/<h2\b([^>]*)>Mapped Section Heading<\/h2>/)
+  assert.ok(mappedH5, `expected h5 mapped to h2 element: ${html}`)
+  assert.match(mappedH5[1], /\btext-\[1\.375rem\]/)
+
+  const h3 = html.match(/<h3\b([^>]*)>Subsection Heading<\/h3>/)
+  assert.ok(h3, `expected h3 element: ${html}`)
+  assert.match(h3[1], /\btext-lg\b/)
+
+  const h4 = html.match(/<h4\b([^>]*)>Minor Heading<\/h4>/)
+  assert.ok(h4, `expected h4 element: ${html}`)
+  assert.match(h4[1], /\btext-base\b/)
+  assert.match(h4[1], /\btext-muted-foreground\b/)
+
+  const strong = html.match(/<strong\b([^>]*)>strong prose<\/strong>/)
+  assert.ok(strong, `expected strong element: ${html}`)
+  assert.match(strong[1], /\btext-foreground\b/)
+
+  const inlineCode = html.match(/<code\b([^>]*)>npm install -g @openai\/codex@0\.121\.0<\/code>/)
+  assert.ok(inlineCode, `expected inline code element: ${html}`)
+  assert.match(inlineCode[1], /\bbox-decoration-clone\b/)
+
+  const parentLi = html.match(/<li\b([^>]*)>Parent item/)
+  assert.ok(parentLi, `expected parent list item: ${html}`)
+  assert.match(parentLi[1], /\[(?:&amp;|&)(?:&gt;|>)ul\]:mt-1\.5/)
+  assert.match(parentLi[1], /\[(?:&amp;|&)(?:&gt;|>)ol\]:mt-1\.5/)
+})
