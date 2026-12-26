@@ -4750,10 +4750,23 @@ async function main() {
       assert.equal(scrollYWhileOpen, scrollYBeforeOpen, `${scenarioName}: background window.scrollY must not move while lightbox is open`)
 
       const dialogZoomBtn = dialog.locator('button[aria-pressed]')
+      const dialogCloseBtn = dialog.locator('button:not([aria-pressed])')
+      const dialogViewport = dialog.locator('> div > div').nth(1)
       await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
+      await expect(dialogViewport).not.toHaveAttribute('tabindex', '0')
+      await expect(dialogViewport).not.toHaveAttribute('role', 'region')
       await dialogZoomBtn.focus()
       await blogCuePage.keyboard.press('Enter')
       await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'true')
+      await expect(dialogViewport).toHaveAttribute('tabindex', '0')
+      await expect(dialogViewport).toHaveAttribute('role', 'region')
+      const zoomedAriaLabel = await dialogViewport.getAttribute('aria-label')
+      assert.ok(
+        zoomedAriaLabel && /^(Scrollable zoomed image|可滚动的放大图片)/.test(zoomedAriaLabel),
+        `${scenarioName}: zoomed lightbox viewport must have a localized aria-label, got ${JSON.stringify(zoomedAriaLabel)}`,
+      )
+      await expect(dialogViewport).toHaveClass(/\bfocus-ring\b/)
+      await expect(dialogViewport).toHaveClass(/\bfocus-ring-inset\b/)
       if (colorScheme === 'dark' && forcedColors === 'none') {
         const expandedImgShadow = await dialog.locator('img').evaluate((el) => getComputedStyle(el).boxShadow)
         const shadowColors = expandedImgShadow.match(/rgba?\([^)]+\)/g) || []
@@ -4767,9 +4780,71 @@ async function main() {
           assert.ok(lum < 0.1, `${scenarioName}: expanded lightbox image shadow ${color} has luminance ${lum.toFixed(3)} >= 0.1`)
         }
       }
+      // Tab from Zoom button -> Close button -> zoomed viewport and pan via keyboard arrows
+      await blogCuePage.keyboard.press('Tab')
+      await expect(dialogCloseBtn).toBeFocused()
+      await blogCuePage.keyboard.press('Tab')
+      await expect(dialogViewport).toBeFocused()
+      if (forcedColors === 'none') {
+        const viewportFocusStyle = await dialogViewport.evaluate((el) => {
+          const style = getComputedStyle(el)
+          return { outlineStyle: style.outlineStyle, outlineOffset: style.outlineOffset }
+        })
+        assert.notEqual(
+          viewportFocusStyle.outlineStyle,
+          'none',
+          `${scenarioName}: zoomed lightbox viewport must show a visible focus ring`,
+        )
+        assert.equal(
+          viewportFocusStyle.outlineOffset,
+          '-2px',
+          `${scenarioName}: zoomed lightbox viewport focus ring should be inset (-2px)`,
+        )
+      }
+      await blogCuePage.keyboard.press('ArrowDown')
+      await blogCuePage.keyboard.press('ArrowRight')
+      await expect.poll(async () => dialogViewport.evaluate((el) => el.scrollTop > 0 || el.scrollLeft > 0)).toBe(true)
+
+      // Toggling zoom off resets scroll position and removes region/tabindex attributes
+      await dialogZoomBtn.focus()
+      await blogCuePage.keyboard.press('Enter')
+      await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
+      await expect(dialogViewport).not.toHaveAttribute('tabindex', '0')
+      await expect(dialogViewport).not.toHaveAttribute('role', 'region')
+      const resetScroll = await dialogViewport.evaluate((el) => ({ scrollTop: el.scrollTop, scrollLeft: el.scrollLeft }))
+      assert.deepEqual(resetScroll, { scrollTop: 0, scrollLeft: 0 }, `${scenarioName}: toggling zoom off resets viewport scroll`)
+
+      // Spy on trigger.focus() to verify dialog.open is already false when focus restoration runs
+      await blogCuePage.evaluate(() => {
+        const trigger = document.querySelector('article figure button')
+        const dlg = document.querySelector('article figure dialog')
+        if (!trigger || !dlg) return
+        const origFocus = trigger.focus.bind(trigger)
+        window.__lightboxFocusCalls = []
+        trigger.focus = function (options) {
+          const dialogOpenDuringCall = dlg.open
+          origFocus(options)
+          window.__lightboxFocusCalls.push({
+            dialogOpenDuringCall,
+            afterActiveIsTrigger: document.activeElement === trigger,
+          })
+        }
+      })
       await blogCuePage.keyboard.press('Escape')
       await expect(dialog).toHaveCount(0)
       await expect(lightboxTrigger).toBeFocused()
+      const escapeFocusCalls = await blogCuePage.evaluate(() => window.__lightboxFocusCalls)
+      assert.ok(escapeFocusCalls && escapeFocusCalls.length >= 1, `${scenarioName}: expected trigger.focus() call on Escape close`)
+      assert.equal(
+        escapeFocusCalls[escapeFocusCalls.length - 1].dialogOpenDuringCall,
+        false,
+        `${scenarioName}: dialog.open must be false before trigger.focus() runs on Escape`,
+      )
+      assert.equal(
+        escapeFocusCalls[escapeFocusCalls.length - 1].afterActiveIsTrigger,
+        true,
+        `${scenarioName}: trigger.focus() must succeed immediately on Escape`,
+      )
       const overflowAfterEscape = await blogCuePage.evaluate(() => ({
         htmlOverflow: document.documentElement.style.overflow,
         bodyOverflow: document.body.style.overflow,
@@ -4777,12 +4852,25 @@ async function main() {
       assert.equal(overflowAfterEscape.htmlOverflow, '', `${scenarioName}: html overflow must be restored after Escape`)
       assert.equal(overflowAfterEscape.bodyOverflow, '', `${scenarioName}: body overflow must be restored after Escape`)
 
-      // Re-open and dismiss via Close button to verify post-close focus restoration and overflow cleanup
-      await lightboxTrigger.click()
+      // Reopen lightbox and verify Close button dismissal closes dialog before restoring focus and cleans up overflow
+      await blogCuePage.keyboard.press('Enter')
       await expect(dialog).toBeVisible()
-      await dialog.locator('button').last().click()
+      await dialogCloseBtn.focus()
+      await blogCuePage.keyboard.press('Enter')
       await expect(dialog).toHaveCount(0)
       await expect(lightboxTrigger).toBeFocused()
+      const closeBtnFocusCalls = await blogCuePage.evaluate(() => window.__lightboxFocusCalls)
+      assert.ok(closeBtnFocusCalls && closeBtnFocusCalls.length >= 2, `${scenarioName}: expected trigger.focus() call on Close button dismissal`)
+      assert.equal(
+        closeBtnFocusCalls[closeBtnFocusCalls.length - 1].dialogOpenDuringCall,
+        false,
+        `${scenarioName}: dialog.open must be false before trigger.focus() runs on Close button`,
+      )
+      assert.equal(
+        closeBtnFocusCalls[closeBtnFocusCalls.length - 1].afterActiveIsTrigger,
+        true,
+        `${scenarioName}: trigger.focus() must succeed immediately on Close button`,
+      )
       const overflowAfterCloseBtn = await blogCuePage.evaluate(() => ({
         htmlOverflow: document.documentElement.style.overflow,
         bodyOverflow: document.body.style.overflow,

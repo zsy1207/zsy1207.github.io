@@ -3,6 +3,7 @@ import test from "node:test"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import BlogPostRoute from "../app/(routes)/blogs/[slug]/page"
+import { getZoomedImageViewportLabel } from "../components/blog-posts/blog-image-lightbox"
 import { BlogPostBody, renderBlogPostBody } from "../components/blog-posts/blog-post-body"
 import { getCodeBlockLabel } from "../components/blog-posts/code-block"
 import { getScrollableTableLabel } from "../components/blog-posts/scrollable-table"
@@ -137,6 +138,15 @@ test("BlogPostRoute preserves article contentLanguage while marking table and co
 test("getScrollableTableLabel returns localized region names", () => {
   assert.equal(getScrollableTableLabel("en"), "Scrollable table")
   assert.equal(getScrollableTableLabel("zh"), "可横向滚动的表格")
+})
+
+test("getZoomedImageViewportLabel returns localized zoomed image viewport names", () => {
+  assert.equal(getZoomedImageViewportLabel("en", "Architecture diagram"), "Scrollable zoomed image: Architecture diagram")
+  assert.equal(getZoomedImageViewportLabel("zh", "架构图"), "可滚动的放大图片：架构图")
+  assert.equal(getZoomedImageViewportLabel("en"), "Scrollable zoomed image")
+  assert.equal(getZoomedImageViewportLabel("zh"), "可滚动的放大图片")
+  assert.equal(getZoomedImageViewportLabel("en", "   "), "Scrollable zoomed image")
+  assert.equal(getZoomedImageViewportLabel("zh", "   "), "可滚动的放大图片")
 })
 
 test("BlogPostBody renders fenced code blocks as keyboard-focusable non-landmark groups with language-tagged labels", () => {

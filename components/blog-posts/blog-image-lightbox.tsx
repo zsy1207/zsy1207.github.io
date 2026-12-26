@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react"
 import { X, ZoomIn, ZoomOut } from "lucide-react"
 import { Bilingual } from "@/components/bilingual"
-import { useLanguage, useLanguageReady } from "@/context/language-context"
+import { useLanguage, useLanguageReady, type Language } from "@/context/language-context"
 import { toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
 
@@ -17,6 +17,14 @@ interface BlogImageLightboxProps {
   fetchPriority?: "high"
   isLeadImage?: boolean
   alt: string
+}
+
+export function getZoomedImageViewportLabel(language: Language, alt?: string): string {
+  const trimmedAlt = alt?.trim()
+  if (language === "en") {
+    return trimmedAlt ? `Scrollable zoomed image: ${trimmedAlt}` : "Scrollable zoomed image"
+  }
+  return trimmedAlt ? `可滚动的放大图片：${trimmedAlt}` : "可滚动的放大图片"
 }
 
 export function BlogImageLightbox({
@@ -39,6 +47,7 @@ export function BlogImageLightbox({
   const [isZoomed, setIsZoomed] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const viewportRef = useRef<HTMLDivElement>(null)
   const restoreFocusRef = useRef(false)
 
   function restoreTriggerFocus() {
@@ -74,6 +83,16 @@ export function BlogImageLightbox({
     }
   }, [isOpen])
 
+  useEffect(() => {
+    const viewport = viewportRef.current
+    if (!viewport) return
+
+    if (!isZoomed) {
+      viewport.scrollTop = 0
+      viewport.scrollLeft = 0
+    }
+  }, [isOpen, isZoomed])
+
   function openLightbox() {
     if (!ready) return
     restoreFocusRef.current = true
@@ -82,8 +101,15 @@ export function BlogImageLightbox({
   }
 
   function closeLightbox() {
+    const dialog = dialogRef.current
+    if (dialog?.open && typeof dialog.close === "function") {
+      dialog.close()
+    }
     setIsOpen(false)
     setIsZoomed(false)
+    if (!dialog?.open) {
+      restoreTriggerFocus()
+    }
   }
 
   function handleDialogClose() {
@@ -127,6 +153,7 @@ export function BlogImageLightbox({
       : alt
         ? `放大图片：${alt}`
         : "放大图片"
+  const zoomedViewportLabel = getZoomedImageViewportLabel(uiLanguage, alt)
 
   return (
     <figure className="my-6 overflow-hidden rounded-xl border border-rule-strong bg-card shadow-media">
@@ -241,8 +268,12 @@ export function BlogImageLightbox({
               </div>
             </div>
             <div
+              ref={viewportRef}
+              tabIndex={isZoomed ? 0 : undefined}
+              role={isZoomed ? "region" : undefined}
+              aria-label={isZoomed ? zoomedViewportLabel : undefined}
               className={cn(
-                "flex flex-1 p-4",
+                "focus-ring focus-ring-inset flex flex-1 p-4",
                 !isZoomed && "items-center justify-center",
               )}
               style={
