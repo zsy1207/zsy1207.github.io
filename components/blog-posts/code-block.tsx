@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { AlertCircle, Check, Copy, WrapText } from "lucide-react"
 import { useHorizontalScrollFade } from "@/components/blog-posts/use-horizontal-scroll-fade"
 import { Bilingual } from "@/components/bilingual"
+import { ToggleButton, buildToggleAriaLabel } from "@/components/ui/toggle-button"
 import { useLanguage, useLanguageReady, type Language } from "@/context/language-context"
 import { copyText } from "@/lib/clipboard"
 import { toBcp47LanguageTag } from "@/lib/language"
@@ -107,13 +108,11 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
         : uiLanguage === "en"
           ? `Copy ${label} code`
           : `复制 ${label} 代码`
-  const wrapActionLabel = isWrapped
-    ? uiLanguage === "en"
-      ? `Unwrap ${label} code lines`
-      : `取消 ${label} 代码自动换行`
-    : uiLanguage === "en"
-      ? `Wrap ${label} code lines`
-      : `开启 ${label} 代码自动换行`
+  const wrapVisibleText = uiLanguage === "en" ? "Wrap" : "换行"
+  const wrapAccessibleDetail = uiLanguage === "en" ? `${label} code lines` : `${label} 代码`
+  const wrapAccessibleSeparator = uiLanguage === "en" ? " " : "："
+  const wrapAccessibleEn = buildToggleAriaLabel("Wrap", `${label} code lines`)
+  const wrapAccessibleZh = buildToggleAriaLabel("换行", `${label} 代码`, "：")
   const liveMessage = isAnnouncementReset || copyStatus === "idle"
     ? ""
     : copyStatus === "copied"
@@ -132,38 +131,31 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
           {!ready && (
             <>
               <span id={wrapLabelId} className="sr-only">
-                <Bilingual en={`Wrap ${label} code lines`} zh={`开启 ${label} 代码自动换行`} />
+                <Bilingual en={wrapAccessibleEn} zh={wrapAccessibleZh} />
               </span>
               <span id={copyLabelId} className="sr-only">
                 <Bilingual en={`Copy ${label} code`} zh={`复制 ${label} 代码`} />
               </span>
             </>
           )}
-          <button
-            type="button"
+          <ToggleButton
             lang={ready ? langTag : undefined}
-            aria-pressed={ready ? isWrapped : undefined}
+            pressed={ready ? isWrapped : undefined}
             aria-disabled={!ready || undefined}
-            aria-label={ready ? wrapActionLabel : undefined}
             aria-labelledby={ready ? undefined : wrapLabelId}
+            visibleText={ready ? wrapVisibleText : undefined}
+            accessibleDetail={ready ? wrapAccessibleDetail : undefined}
+            accessibleDetailSeparator={wrapAccessibleSeparator}
+            icon={<WrapText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+            label={<Bilingual en="Wrap" zh="换行" />}
             onClick={() => {
               if (!ready) return
               setIsWrapped((prev) => !prev)
             }}
-            className={cn(
-              "focus-ring inline-flex min-w-[5.5rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium transition-colors duration-150 hover:bg-accent/70 hover:text-foreground [@media(pointer:coarse)]:min-h-11 print:hidden",
-              isWrapped
-                ? "border-rule bg-background text-foreground shadow-control-subtle"
-                : "border-transparent text-muted-foreground",
-            )}
-          >
-            <WrapText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              {isWrapped
-                ? <Bilingual en="Unwrap" zh="取消换行" />
-                : <Bilingual en="Wrap" zh="换行" />}
-            </span>
-          </button>
+            className="focus-ring inline-flex min-w-[5.5rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-11 print:hidden"
+            pressedClassName="border-control-border bg-background text-foreground shadow-control-subtle forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]"
+            unpressedClassName="border-transparent text-muted-foreground hover:bg-accent/70 hover:text-foreground"
+          />
           <button
             type="button"
             lang={ready ? langTag : undefined}

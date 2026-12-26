@@ -3670,7 +3670,7 @@ async function main() {
     await expect(enBlogPage.getByRole('navigation', { name: '主导航', exact: true })).toBeVisible()
     await expect(enBlogPage.getByRole('group', { name: '语言', exact: true })).toBeVisible()
     await expect(enBlogPage.getByRole('button', { name: '深色主题', exact: true })).toBeVisible()
-    await expect(enBlogPage.getByRole('button', { name: '开启 bash 代码自动换行', exact: true })).toBeVisible()
+    await expect(enBlogPage.getByRole('button', { name: '换行：bash 代码', exact: true })).toBeVisible()
     await expect(enBlogPage.getByRole('button', { name: '复制 bash 代码', exact: true })).toBeVisible()
     await expect(enBlogPage.getByRole('group', { name: 'bash 代码块', exact: true })).toBeVisible()
     await expect(enBlogPage.getByRole('button', { name: '放大查看图片：English diagram', exact: true })).toBeVisible()
@@ -5322,14 +5322,69 @@ async function main() {
       await expect(mdPre).toHaveAttribute('data-scroll-fade', 'both')
       await mdPre.evaluate((el) => { el.scrollLeft = el.scrollWidth })
       await expect(mdPre).toHaveAttribute('data-scroll-fade', 'left')
-      await wrapButton.focus()
-      await blogCuePage.keyboard.press('Enter')
-      await expect(wrapButton).toHaveAttribute('aria-pressed', 'true')
-      await expect(mdPre).toHaveAttribute('data-wrapped', 'true')
-      await expect(mdPre).toHaveAttribute('data-scroll-fade', 'none')
-      await blogCuePage.keyboard.press('Enter')
-      await expect(wrapButton).toHaveAttribute('aria-pressed', 'false')
-      await expect(mdPre).toHaveAttribute('data-wrapped', 'false')
+
+      const readToggleSnapshot = (locator) => locator.evaluate((el) => {
+        const style = getComputedStyle(el)
+        return {
+          pressed: el.getAttribute('aria-pressed'),
+          ariaLabel: el.getAttribute('aria-label'),
+          visibleText: el.innerText.trim(),
+          backgroundColor: style.backgroundColor,
+          borderTopColor: style.borderTopColor,
+          color: style.color,
+        }
+      })
+
+      for (const locale of [
+        { code: 'en', wrapVisible: 'Wrap', wrapName: 'Wrap md code lines', zoomName: 'Zoom' },
+        { code: 'zh', wrapVisible: '换行', wrapName: '换行：md 代码', zoomName: '放大' },
+      ]) {
+        if (locale.code === 'zh') {
+          await languageControls(blogCuePage).zh.click()
+          await expect(languageControls(blogCuePage).zh).toHaveAttribute('aria-pressed', 'true')
+        }
+
+        await mdPre.scrollIntoViewIfNeeded()
+        await expect(mdCard.getByRole('button', { name: locale.wrapName, exact: true })).toBeVisible()
+        const wrapUnpressed = await readToggleSnapshot(wrapButton)
+        assert.equal(wrapUnpressed.pressed, 'false', `${scenarioName} (${locale.code}): wrap starts unpressed`)
+        assert.equal(wrapUnpressed.visibleText, locale.wrapVisible, `${scenarioName} (${locale.code}): wrap visible text`)
+        assert.equal(wrapUnpressed.ariaLabel, locale.wrapName, `${scenarioName} (${locale.code}): wrap static aria-label`)
+        assert.ok(
+          wrapUnpressed.ariaLabel.startsWith(wrapUnpressed.visibleText),
+          `${scenarioName} (${locale.code}): wrap aria-label must start with visible text`,
+        )
+
+        await wrapButton.focus()
+        await blogCuePage.keyboard.press('Enter')
+        await expect(wrapButton).toHaveAttribute('aria-pressed', 'true')
+        await expect(mdPre).toHaveAttribute('data-wrapped', 'true')
+        await expect(mdPre).toHaveAttribute('data-scroll-fade', 'none')
+        await expect(mdCard.getByRole('button', { name: locale.wrapName, exact: true })).toBeVisible()
+        const wrapPressed = await readToggleSnapshot(wrapButton)
+        assert.equal(wrapPressed.visibleText, locale.wrapVisible, `${scenarioName} (${locale.code}): wrap visible text stays static when pressed`)
+        assert.equal(wrapPressed.ariaLabel, locale.wrapName, `${scenarioName} (${locale.code}): wrap aria-label stays static when pressed`)
+        assert.ok(
+          wrapPressed.ariaLabel.startsWith(wrapPressed.visibleText),
+          `${scenarioName} (${locale.code}): pressed wrap aria-label must start with visible text`,
+        )
+        await expect.poll(async () => {
+          const current = await readToggleSnapshot(wrapButton)
+          return (
+            current.backgroundColor !== wrapUnpressed.backgroundColor ||
+            current.borderTopColor !== wrapUnpressed.borderTopColor ||
+            current.color !== wrapUnpressed.color
+          )
+        }, { message: `${scenarioName} (${locale.code}): wrap button must change visual styling when pressed` }).toBe(true)
+
+        await blogCuePage.keyboard.press('Enter')
+        await expect(wrapButton).toHaveAttribute('aria-pressed', 'false')
+        await expect(mdPre).toHaveAttribute('data-wrapped', 'false')
+        await expect(mdCard.getByRole('button', { name: locale.wrapName, exact: true })).toBeVisible()
+      }
+      await languageControls(blogCuePage).en.click()
+      await expect(languageControls(blogCuePage).en).toHaveAttribute('aria-pressed', 'true')
+
       await copyButton.focus()
       await blogCuePage.keyboard.press('Enter')
       await expect(copyButton).toHaveAttribute('data-copy-status', 'copied')
@@ -5347,192 +5402,239 @@ async function main() {
       const lightboxTrigger = figure.locator('button').first()
       await expect(lightboxTrigger.locator('> span, > svg')).toHaveCount(0)
       const figcaption = figure.locator('figcaption').first()
-      await expect(figcaption).toBeVisible()
-      await expect(figcaption).toContainText('Codex APP 远程连接HPC指南全文总结')
-      const expectedZoomCue = await blogCuePage.evaluate(() =>
-        document.documentElement.lang === 'zh-CN' ? '点击放大' : 'Click to zoom',
-      )
-      await expect(figcaption).toContainText(expectedZoomCue)
-      await expect(figcaption.locator('svg[aria-hidden="true"]')).toHaveCount(1)
-      const figcaptionLangState = await figcaption.evaluate((el) => {
-        const spans = Array.from(el.querySelectorAll(':scope > span'))
-        const sourceSpan = spans.find((s) => (s.textContent || '').includes('Codex APP 远程连接HPC指南全文总结')) || null
-        const cueSpan = spans.find((s) => /Click to zoom|点击放大/.test(s.textContent || '')) || null
-        return {
-          uiLang: document.documentElement.lang,
-          figcaptionAttrLang: el.getAttribute('lang'),
-          sourceAttrLang: sourceSpan ? sourceSpan.getAttribute('lang') : 'missing',
-          sourceEffectiveLang: sourceSpan ? sourceSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
-          cueAttrLang: cueSpan ? cueSpan.getAttribute('lang') : 'missing',
+      for (const locale of [
+        { code: 'en', zoomName: 'Zoom', zoomCue: 'Click to zoom', viewportLabelPattern: /^Scrollable zoomed image/ },
+        { code: 'zh', zoomName: '放大', zoomCue: '点击放大', viewportLabelPattern: /^可滚动的放大图片/ },
+      ]) {
+        if (locale.code === 'zh') {
+          await languageControls(blogCuePage).zh.click()
+          await expect(languageControls(blogCuePage).zh).toHaveAttribute('aria-pressed', 'true')
         }
-      })
-      assert.equal(figcaptionLangState.figcaptionAttrLang, null, `${scenarioName}: figcaption must not set lang={uiLanguage}: ${JSON.stringify(figcaptionLangState)}`)
-      assert.equal(figcaptionLangState.sourceAttrLang, null, `${scenarioName}: source image caption span must omit lang attribute: ${JSON.stringify(figcaptionLangState)}`)
-      assert.equal(figcaptionLangState.sourceEffectiveLang, 'zh-CN', `${scenarioName}: Chinese source image caption must inherit lang='zh-CN' even when UI is ${figcaptionLangState.uiLang}: ${JSON.stringify(figcaptionLangState)}`)
-      assert.equal(figcaptionLangState.cueAttrLang, figcaptionLangState.uiLang, `${scenarioName}: localized zoom-cue span must carry active UI lang: ${JSON.stringify(figcaptionLangState)}`)
-
-      await lightboxTrigger.scrollIntoViewIfNeeded()
-      await lightboxTrigger.focus()
-      const scrollYBeforeOpen = await blogCuePage.evaluate(() => window.scrollY)
-      await blogCuePage.keyboard.press('Enter')
-      const dialog = blogCuePage.locator('article figure dialog[open]').first()
-      await expect(dialog).toBeVisible()
-
-      // Verify scroll lock, overscroll containment, and zero background scroll bleed on wheel scroll
-      const openState = await dialog.evaluate((el) => {
-        const backdropStyle = getComputedStyle(el, '::backdrop')
-        const viewportEl = el.querySelector('img')?.parentElement
-        return {
-          htmlOverflow: document.documentElement.style.overflow,
-          bodyOverflow: document.body.style.overflow,
-          overscrollBehavior: viewportEl ? getComputedStyle(viewportEl).overscrollBehavior : null,
-          backdropBg: backdropStyle.backgroundColor,
-          backdropFilter: backdropStyle.backdropFilter,
-        }
-      })
-      assert.equal(openState.htmlOverflow, 'hidden', `${scenarioName}: html overflow must be locked while lightbox is open`)
-      assert.equal(openState.bodyOverflow, 'hidden', `${scenarioName}: body overflow must be locked while lightbox is open`)
-      assert.equal(openState.overscrollBehavior, 'contain', `${scenarioName}: dialog image viewport must set overscroll-behavior: contain`)
-      assert.match(openState.backdropFilter, /blur\(/, `${scenarioName}: dialog::backdrop must apply blur filter, got ${openState.backdropFilter}`)
-      if (forcedColors === 'none') {
-        const parsedBackdrop = parseRgba(openState.backdropBg)
-        assert.ok(parsedBackdrop, `${scenarioName}: failed to parse dialog::backdrop color ${openState.backdropBg}`)
-        assert.ok(parsedBackdrop[3] >= 0.9, `${scenarioName}: dialog::backdrop alpha ${parsedBackdrop[3]} must be >= 0.9`)
-      }
-      await blogCuePage.mouse.move(Math.floor(viewport.width / 2), Math.floor(viewport.height / 2))
-      await blogCuePage.mouse.wheel(0, 600)
-      await blogCuePage.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-      const scrollYWhileOpen = await blogCuePage.evaluate(() => window.scrollY)
-      assert.equal(scrollYWhileOpen, scrollYBeforeOpen, `${scenarioName}: background window.scrollY must not move while lightbox is open`)
-
-      const dialogZoomBtn = dialog.locator('button[aria-pressed]')
-      const dialogCloseBtn = dialog.locator('button:not([aria-pressed])')
-      const dialogViewport = dialog.locator('> div > div').nth(1)
-      await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
-      await expect(dialogViewport).not.toHaveAttribute('tabindex', '0')
-      await expect(dialogViewport).not.toHaveAttribute('role', 'region')
-      await dialogZoomBtn.focus()
-      await blogCuePage.keyboard.press('Enter')
-      await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'true')
-      await expect(dialogViewport).toHaveAttribute('tabindex', '0')
-      await expect(dialogViewport).toHaveAttribute('role', 'region')
-      const zoomedAriaLabel = await dialogViewport.getAttribute('aria-label')
-      assert.ok(
-        zoomedAriaLabel && /^(Scrollable zoomed image|可滚动的放大图片)/.test(zoomedAriaLabel),
-        `${scenarioName}: zoomed lightbox viewport must have a localized aria-label, got ${JSON.stringify(zoomedAriaLabel)}`,
-      )
-      await expect(dialogViewport).toHaveClass(/\bfocus-ring\b/)
-      await expect(dialogViewport).toHaveClass(/\bfocus-ring-inset\b/)
-      if (colorScheme === 'dark' && forcedColors === 'none') {
-        const expandedImgShadow = await dialog.locator('img').evaluate((el) => getComputedStyle(el).boxShadow)
-        const shadowColors = expandedImgShadow.match(/rgba?\([^)]+\)/g) || []
-        assert.ok(shadowColors.length > 0, `${scenarioName}: expanded lightbox image expected semantic box-shadow`)
-        for (const color of shadowColors) {
-          const parsed = parseRgba(color)
-          assert.ok(parsed, `${scenarioName}: failed to parse expanded image shadow color ${color}`)
-          const [r, g, b, a] = parsed
-          if (a === 0) continue
-          const lum = relativeLuminance([r, g, b])
-          assert.ok(lum < 0.1, `${scenarioName}: expanded lightbox image shadow ${color} has luminance ${lum.toFixed(3)} >= 0.1`)
-        }
-      }
-      // Tab from Zoom button -> Close button -> zoomed viewport and pan via keyboard arrows
-      await blogCuePage.keyboard.press('Tab')
-      await expect(dialogCloseBtn).toBeFocused()
-      await blogCuePage.keyboard.press('Tab')
-      await expect(dialogViewport).toBeFocused()
-      if (forcedColors === 'none') {
-        const viewportFocusStyle = await dialogViewport.evaluate((el) => {
-          const style = getComputedStyle(el)
-          return { outlineStyle: style.outlineStyle, outlineOffset: style.outlineOffset }
+        await expect(figcaption).toBeVisible()
+        await expect(figcaption).toContainText('Codex APP 远程连接HPC指南全文总结')
+        await expect(figcaption).toContainText(locale.zoomCue)
+        await expect(figcaption.locator('svg[aria-hidden="true"]')).toHaveCount(1)
+        const figcaptionLangState = await figcaption.evaluate((el) => {
+          const spans = Array.from(el.querySelectorAll(':scope > span'))
+          const sourceSpan = spans.find((s) => (s.textContent || '').includes('Codex APP 远程连接HPC指南全文总结')) || null
+          const cueSpan = spans.find((s) => /Click to zoom|点击放大/.test(s.textContent || '')) || null
+          return {
+            uiLang: document.documentElement.lang,
+            figcaptionAttrLang: el.getAttribute('lang'),
+            sourceAttrLang: sourceSpan ? sourceSpan.getAttribute('lang') : 'missing',
+            sourceEffectiveLang: sourceSpan ? sourceSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+            cueAttrLang: cueSpan ? cueSpan.getAttribute('lang') : 'missing',
+          }
         })
-        assert.notEqual(
-          viewportFocusStyle.outlineStyle,
-          'none',
-          `${scenarioName}: zoomed lightbox viewport must show a visible focus ring`,
-        )
-        assert.equal(
-          viewportFocusStyle.outlineOffset,
-          '-2px',
-          `${scenarioName}: zoomed lightbox viewport focus ring should be inset (-2px)`,
-        )
-      }
-      await blogCuePage.keyboard.press('ArrowDown')
-      await blogCuePage.keyboard.press('ArrowRight')
-      await expect.poll(async () => dialogViewport.evaluate((el) => el.scrollTop > 0 || el.scrollLeft > 0)).toBe(true)
+        assert.equal(figcaptionLangState.figcaptionAttrLang, null, `${scenarioName} (${locale.code}): figcaption must not set lang={uiLanguage}: ${JSON.stringify(figcaptionLangState)}`)
+        assert.equal(figcaptionLangState.sourceAttrLang, null, `${scenarioName} (${locale.code}): source image caption span must omit lang attribute: ${JSON.stringify(figcaptionLangState)}`)
+        assert.equal(figcaptionLangState.sourceEffectiveLang, 'zh-CN', `${scenarioName} (${locale.code}): Chinese source image caption must inherit lang='zh-CN' even when UI is ${figcaptionLangState.uiLang}: ${JSON.stringify(figcaptionLangState)}`)
+        assert.equal(figcaptionLangState.cueAttrLang, figcaptionLangState.uiLang, `${scenarioName} (${locale.code}): localized zoom-cue span must carry active UI lang: ${JSON.stringify(figcaptionLangState)}`)
 
-      // Toggling zoom off resets scroll position and removes region/tabindex attributes
-      await dialogZoomBtn.focus()
-      await blogCuePage.keyboard.press('Enter')
-      await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
-      await expect(dialogViewport).not.toHaveAttribute('tabindex', '0')
-      await expect(dialogViewport).not.toHaveAttribute('role', 'region')
-      const resetScroll = await dialogViewport.evaluate((el) => ({ scrollTop: el.scrollTop, scrollLeft: el.scrollLeft }))
-      assert.deepEqual(resetScroll, { scrollTop: 0, scrollLeft: 0 }, `${scenarioName}: toggling zoom off resets viewport scroll`)
+        await lightboxTrigger.scrollIntoViewIfNeeded()
+        await lightboxTrigger.focus()
+        const scrollYBeforeOpen = await blogCuePage.evaluate(() => window.scrollY)
+        await blogCuePage.keyboard.press('Enter')
+        const dialog = blogCuePage.locator('article figure dialog[open]').first()
+        await expect(dialog).toBeVisible()
 
-      // Spy on trigger.focus() to verify dialog.open is already false when focus restoration runs
-      await blogCuePage.evaluate(() => {
-        const trigger = document.querySelector('article figure button')
-        const dlg = document.querySelector('article figure dialog')
-        if (!trigger || !dlg) return
-        const origFocus = trigger.focus.bind(trigger)
-        window.__lightboxFocusCalls = []
-        trigger.focus = function (options) {
-          const dialogOpenDuringCall = dlg.open
-          origFocus(options)
-          window.__lightboxFocusCalls.push({
-            dialogOpenDuringCall,
-            afterActiveIsTrigger: document.activeElement === trigger,
-          })
+        // Verify scroll lock, overscroll containment, and backdrop styling
+        const openState = await dialog.evaluate((el) => {
+          const backdropStyle = getComputedStyle(el, '::backdrop')
+          const viewportEl = el.querySelector('img')?.parentElement
+          return {
+            htmlOverflow: document.documentElement.style.overflow,
+            bodyOverflow: document.body.style.overflow,
+            overscrollBehavior: viewportEl ? getComputedStyle(viewportEl).overscrollBehavior : null,
+            backdropBg: backdropStyle.backgroundColor,
+            backdropFilter: backdropStyle.backdropFilter,
+          }
+        })
+        assert.equal(openState.htmlOverflow, 'hidden', `${scenarioName} (${locale.code}): html overflow must be locked while lightbox is open`)
+        assert.equal(openState.bodyOverflow, 'hidden', `${scenarioName} (${locale.code}): body overflow must be locked while lightbox is open`)
+        assert.equal(openState.overscrollBehavior, 'contain', `${scenarioName} (${locale.code}): dialog image viewport must set overscroll-behavior: contain`)
+        assert.match(openState.backdropFilter, /blur\(/, `${scenarioName} (${locale.code}): dialog::backdrop must apply blur filter, got ${openState.backdropFilter}`)
+        if (forcedColors === 'none') {
+          const parsedBackdrop = parseRgba(openState.backdropBg)
+          assert.ok(parsedBackdrop, `${scenarioName} (${locale.code}): failed to parse dialog::backdrop color ${openState.backdropBg}`)
+          assert.ok(parsedBackdrop[3] >= 0.9, `${scenarioName} (${locale.code}): dialog::backdrop alpha ${parsedBackdrop[3]} must be >= 0.9`)
         }
-      })
-      await blogCuePage.keyboard.press('Escape')
-      await expect(dialog).toHaveCount(0)
-      await expect(lightboxTrigger).toBeFocused()
-      const escapeFocusCalls = await blogCuePage.evaluate(() => window.__lightboxFocusCalls)
-      assert.ok(escapeFocusCalls && escapeFocusCalls.length >= 1, `${scenarioName}: expected trigger.focus() call on Escape close`)
-      assert.equal(
-        escapeFocusCalls[escapeFocusCalls.length - 1].dialogOpenDuringCall,
-        false,
-        `${scenarioName}: dialog.open must be false before trigger.focus() runs on Escape`,
-      )
-      assert.equal(
-        escapeFocusCalls[escapeFocusCalls.length - 1].afterActiveIsTrigger,
-        true,
-        `${scenarioName}: trigger.focus() must succeed immediately on Escape`,
-      )
-      const overflowAfterEscape = await blogCuePage.evaluate(() => ({
-        htmlOverflow: document.documentElement.style.overflow,
-        bodyOverflow: document.body.style.overflow,
-      }))
-      assert.equal(overflowAfterEscape.htmlOverflow, '', `${scenarioName}: html overflow must be restored after Escape`)
-      assert.equal(overflowAfterEscape.bodyOverflow, '', `${scenarioName}: body overflow must be restored after Escape`)
+        if (locale.code === 'en') {
+          await blogCuePage.mouse.move(Math.floor(viewport.width / 2), Math.floor(viewport.height / 2))
+          await blogCuePage.mouse.wheel(0, 600)
+          await blogCuePage.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+          const scrollYWhileOpen = await blogCuePage.evaluate(() => window.scrollY)
+          assert.equal(scrollYWhileOpen, scrollYBeforeOpen, `${scenarioName}: background window.scrollY must not move while lightbox is open`)
+        }
+        const dialogZoomBtn = dialog.locator('button[aria-pressed]')
+        const dialogCloseBtn = dialog.locator('button:not([aria-pressed])')
+        const dialogViewport = dialog.locator('> div > div').nth(1)
+        await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
+        await expect(dialog.getByRole('button', { name: locale.zoomName, exact: true })).toBeVisible()
+        await expect(dialogViewport).not.toHaveAttribute('tabindex', '0')
+        await expect(dialogViewport).not.toHaveAttribute('role', 'region')
+        const zoomUnpressed = await readToggleSnapshot(dialogZoomBtn)
+        assert.equal(zoomUnpressed.ariaLabel, null, `${scenarioName} (${locale.code}): lightbox zoom button must not override aria-label`)
+        assert.equal(zoomUnpressed.visibleText, locale.zoomName, `${scenarioName} (${locale.code}): lightbox zoom static visible label`)
 
-      // Reopen lightbox and verify Close button dismissal closes dialog before restoring focus and cleans up overflow
-      await blogCuePage.keyboard.press('Enter')
-      await expect(dialog).toBeVisible()
-      await dialogCloseBtn.focus()
-      await blogCuePage.keyboard.press('Enter')
-      await expect(dialog).toHaveCount(0)
-      await expect(lightboxTrigger).toBeFocused()
-      const closeBtnFocusCalls = await blogCuePage.evaluate(() => window.__lightboxFocusCalls)
-      assert.ok(closeBtnFocusCalls && closeBtnFocusCalls.length >= 2, `${scenarioName}: expected trigger.focus() call on Close button dismissal`)
-      assert.equal(
-        closeBtnFocusCalls[closeBtnFocusCalls.length - 1].dialogOpenDuringCall,
-        false,
-        `${scenarioName}: dialog.open must be false before trigger.focus() runs on Close button`,
-      )
-      assert.equal(
-        closeBtnFocusCalls[closeBtnFocusCalls.length - 1].afterActiveIsTrigger,
-        true,
-        `${scenarioName}: trigger.focus() must succeed immediately on Close button`,
-      )
-      const overflowAfterCloseBtn = await blogCuePage.evaluate(() => ({
-        htmlOverflow: document.documentElement.style.overflow,
-        bodyOverflow: document.body.style.overflow,
-      }))
-      assert.equal(overflowAfterCloseBtn.htmlOverflow, '', `${scenarioName}: html overflow must be restored after Close button`)
-      assert.equal(overflowAfterCloseBtn.bodyOverflow, '', `${scenarioName}: body overflow must be restored after Close button`)
+        await dialogZoomBtn.focus()
+        await blogCuePage.keyboard.press('Enter')
+        await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'true')
+        await expect(dialog.getByRole('button', { name: locale.zoomName, exact: true })).toBeVisible()
+        await expect(dialogViewport).toHaveAttribute('tabindex', '0')
+        await expect(dialogViewport).toHaveAttribute('role', 'region')
+        const zoomedAriaLabel = await dialogViewport.getAttribute('aria-label')
+        assert.ok(
+          zoomedAriaLabel && locale.viewportLabelPattern.test(zoomedAriaLabel),
+          `${scenarioName} (${locale.code}): zoomed lightbox viewport must have a localized aria-label, got ${JSON.stringify(zoomedAriaLabel)}`,
+        )
+        await expect(dialogViewport).toHaveClass(/\bfocus-ring\b/)
+        await expect(dialogViewport).toHaveClass(/\bfocus-ring-inset\b/)
+        const zoomPressed = await readToggleSnapshot(dialogZoomBtn)
+        assert.equal(zoomPressed.ariaLabel, null, `${scenarioName} (${locale.code}): pressed lightbox zoom button must not override aria-label`)
+        assert.equal(zoomPressed.visibleText, locale.zoomName, `${scenarioName} (${locale.code}): lightbox zoom visible label stays static when pressed`)
+        await expect.poll(async () => {
+          const current = await readToggleSnapshot(dialogZoomBtn)
+          return (
+            current.backgroundColor !== zoomUnpressed.backgroundColor ||
+            current.borderTopColor !== zoomUnpressed.borderTopColor ||
+            current.color !== zoomUnpressed.color
+          )
+        }, { message: `${scenarioName} (${locale.code}): lightbox zoom button must change visual styling when pressed` }).toBe(true)
+
+        if (locale.code === 'en' && colorScheme === 'dark' && forcedColors === 'none') {
+          const expandedImgShadow = await dialog.locator('img').evaluate((el) => getComputedStyle(el).boxShadow)
+          const shadowColors = expandedImgShadow.match(/rgba?\([^)]+\)/g) || []
+          assert.ok(shadowColors.length > 0, `${scenarioName}: expanded lightbox image expected semantic box-shadow`)
+          for (const color of shadowColors) {
+            const parsed = parseRgba(color)
+            assert.ok(parsed, `${scenarioName}: failed to parse expanded image shadow color ${color}`)
+            const [r, g, b, a] = parsed
+            if (a === 0) continue
+            const lum = relativeLuminance([r, g, b])
+            assert.ok(lum < 0.1, `${scenarioName}: expanded lightbox image shadow ${color} has luminance ${lum.toFixed(3)} >= 0.1`)
+          }
+        }
+
+        if (locale.code === 'en') {
+          // Tab from Zoom button -> Close button -> zoomed viewport and pan via keyboard arrows
+          await blogCuePage.keyboard.press('Tab')
+          await expect(dialogCloseBtn).toBeFocused()
+          await blogCuePage.keyboard.press('Tab')
+          await expect(dialogViewport).toBeFocused()
+          if (forcedColors === 'none') {
+            const viewportFocusStyle = await dialogViewport.evaluate((el) => {
+              const style = getComputedStyle(el)
+              return { outlineStyle: style.outlineStyle, outlineOffset: style.outlineOffset }
+            })
+            assert.notEqual(
+              viewportFocusStyle.outlineStyle,
+              'none',
+              `${scenarioName}: zoomed lightbox viewport must show a visible focus ring`,
+            )
+            assert.equal(
+              viewportFocusStyle.outlineOffset,
+              '-2px',
+              `${scenarioName}: zoomed lightbox viewport focus ring should be inset (-2px)`,
+            )
+          }
+          await blogCuePage.keyboard.press('ArrowDown')
+          await blogCuePage.keyboard.press('ArrowRight')
+          await expect.poll(async () => dialogViewport.evaluate((el) => el.scrollTop > 0 || el.scrollLeft > 0)).toBe(true)
+          await dialogZoomBtn.focus()
+        }
+
+        // Toggling zoom off resets scroll position and removes region/tabindex attributes
+        await blogCuePage.keyboard.press('Enter')
+        await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
+        await expect(dialog.getByRole('button', { name: locale.zoomName, exact: true })).toBeVisible()
+        await expect(dialogViewport).not.toHaveAttribute('tabindex', '0')
+        await expect(dialogViewport).not.toHaveAttribute('role', 'region')
+        const resetScroll = await dialogViewport.evaluate((el) => ({ scrollTop: el.scrollTop, scrollLeft: el.scrollLeft }))
+        assert.deepEqual(resetScroll, { scrollTop: 0, scrollLeft: 0 }, `${scenarioName} (${locale.code}): toggling zoom off resets viewport scroll`)
+
+        if (locale.code === 'en') {
+          // Spy on trigger.focus() to verify dialog.open is already false when focus restoration runs
+          await blogCuePage.evaluate(() => {
+            const trigger = document.querySelector('article figure button')
+            const dlg = document.querySelector('article figure dialog')
+            if (!trigger || !dlg) return
+            const origFocus = trigger.focus.bind(trigger)
+            window.__lightboxFocusCalls = []
+            trigger.focus = function (options) {
+              const dialogOpenDuringCall = dlg.open
+              origFocus(options)
+              window.__lightboxFocusCalls.push({
+                dialogOpenDuringCall,
+                afterActiveIsTrigger: document.activeElement === trigger,
+              })
+            }
+          })
+          await blogCuePage.keyboard.press('Escape')
+          await expect(dialog).toHaveCount(0)
+          await expect(lightboxTrigger).toBeFocused()
+          const escapeFocusCalls = await blogCuePage.evaluate(() => window.__lightboxFocusCalls)
+          assert.ok(escapeFocusCalls && escapeFocusCalls.length >= 1, `${scenarioName}: expected trigger.focus() call on Escape close`)
+          assert.equal(
+            escapeFocusCalls[escapeFocusCalls.length - 1].dialogOpenDuringCall,
+            false,
+            `${scenarioName}: dialog.open must be false before trigger.focus() runs on Escape`,
+          )
+          assert.equal(
+            escapeFocusCalls[escapeFocusCalls.length - 1].afterActiveIsTrigger,
+            true,
+            `${scenarioName}: trigger.focus() must succeed immediately on Escape`,
+          )
+          const overflowAfterEscape = await blogCuePage.evaluate(() => ({
+            htmlOverflow: document.documentElement.style.overflow,
+            bodyOverflow: document.body.style.overflow,
+          }))
+          assert.equal(overflowAfterEscape.htmlOverflow, '', `${scenarioName}: html overflow must be restored after Escape`)
+          assert.equal(overflowAfterEscape.bodyOverflow, '', `${scenarioName}: body overflow must be restored after Escape`)
+
+          // Reopen lightbox and verify Close button dismissal closes dialog before restoring focus and cleans up overflow
+          await blogCuePage.keyboard.press('Enter')
+          await expect(dialog).toBeVisible()
+          await dialogCloseBtn.focus()
+          await blogCuePage.keyboard.press('Enter')
+          await expect(dialog).toHaveCount(0)
+          await expect(lightboxTrigger).toBeFocused()
+          const closeBtnFocusCalls = await blogCuePage.evaluate(() => window.__lightboxFocusCalls)
+          assert.ok(closeBtnFocusCalls && closeBtnFocusCalls.length >= 2, `${scenarioName}: expected trigger.focus() call on Close button dismissal`)
+          assert.equal(
+            closeBtnFocusCalls[closeBtnFocusCalls.length - 1].dialogOpenDuringCall,
+            false,
+            `${scenarioName}: dialog.open must be false before trigger.focus() runs on Close button`,
+          )
+          assert.equal(
+            closeBtnFocusCalls[closeBtnFocusCalls.length - 1].afterActiveIsTrigger,
+            true,
+            `${scenarioName}: trigger.focus() must succeed immediately on Close button`,
+          )
+          const overflowAfterCloseBtn = await blogCuePage.evaluate(() => ({
+            htmlOverflow: document.documentElement.style.overflow,
+            bodyOverflow: document.body.style.overflow,
+          }))
+          assert.equal(overflowAfterCloseBtn.htmlOverflow, '', `${scenarioName}: html overflow must be restored after Close button`)
+          assert.equal(overflowAfterCloseBtn.bodyOverflow, '', `${scenarioName}: body overflow must be restored after Close button`)
+          await blogCuePage.evaluate(() => {
+            const trigger = document.querySelector('article figure button')
+            if (trigger) delete trigger.focus
+          })
+        } else {
+          await blogCuePage.keyboard.press('Escape')
+          await expect(dialog).toHaveCount(0)
+          await expect(lightboxTrigger).toBeFocused()
+          const overflowAfterZhEscape = await blogCuePage.evaluate(() => ({
+            htmlOverflow: document.documentElement.style.overflow,
+            bodyOverflow: document.body.style.overflow,
+          }))
+          assert.equal(overflowAfterZhEscape.htmlOverflow, '', `${scenarioName} (zh): html overflow must be restored after Escape`)
+          assert.equal(overflowAfterZhEscape.bodyOverflow, '', `${scenarioName} (zh): body overflow must be restored after Escape`)
+        }
+      }
+      await languageControls(blogCuePage).en.click()
+      await expect(languageControls(blogCuePage).en).toHaveAttribute('aria-pressed', 'true')
 
       // The TOC and icon controls are intentionally absent; original heading
       // IDs remain valid incoming fragment targets with the same scroll margin.
@@ -6679,6 +6781,7 @@ async function main() {
         }, theme)
         await visualPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'load' })
         await visualPage.waitForSelector('article figure img')
+        await expect(visualPage.locator('article figure figcaption > span.print\\:hidden')).toHaveText('Click to zoom')
 
         const postMetrics = await visualPage.evaluate(() => {
           const middots = Array.from(document.querySelectorAll('article > p span[aria-hidden="true"]'))

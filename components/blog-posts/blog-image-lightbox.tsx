@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react"
 import { X, ZoomIn, ZoomOut } from "lucide-react"
 import { Bilingual } from "@/components/bilingual"
+import { ToggleButton } from "@/components/ui/toggle-button"
 import { useLanguage, useLanguageReady, type Language } from "@/context/language-context"
 import { toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
@@ -144,13 +145,7 @@ export function BlogImageLightbox({
         ? `放大查看图片：${alt}`
         : "放大查看图片"
   const captionHint = uiLanguage === "en" ? "Click to zoom" : "点击放大"
-  const toggleZoomLabel = isZoomed
-    ? uiLanguage === "en"
-      ? "Reset zoom"
-      : "还原"
-    : uiLanguage === "en"
-      ? "Zoom in"
-      : "放大"
+  const zoomLabel = uiLanguage === "en" ? "Zoom" : "放大"
   const closeLabel = uiLanguage === "en" ? "Close" : "关闭"
   const dialogLabel =
     uiLanguage === "en"
@@ -252,19 +247,21 @@ export function BlogImageLightbox({
                 {alt || captionHint}
               </p>
               <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  aria-pressed={isZoomed}
+                <ToggleButton
+                  pressed={isZoomed}
+                  label={zoomLabel}
+                  icon={
+                    isZoomed ? (
+                      <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+                    )
+                  }
                   onClick={() => setIsZoomed((prev) => !prev)}
-                  className="focus-ring inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:text-accent-ink [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-                >
-                  {isZoomed ? (
-                    <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  <span>{toggleZoomLabel}</span>
-                </button>
+                  className="focus-ring inline-flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+                  pressedClassName="border-primary bg-primary text-primary-foreground shadow-control-subtle forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]"
+                  unpressedClassName="border-border bg-secondary text-foreground hover:text-accent-ink"
+                />
                 <button
                   type="button"
                   onClick={closeLightbox}
