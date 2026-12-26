@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react"
 import { X, ZoomIn, ZoomOut } from "lucide-react"
 import { Bilingual } from "@/components/bilingual"
-import { useLanguage, useLanguageReady } from "@/context/language-context"
+import { useLanguage, useLanguageReady, type Language } from "@/context/language-context"
 import { toBcp47LanguageTag } from "@/lib/language"
 import { cn } from "@/lib/utils"
 
@@ -17,6 +17,14 @@ interface BlogImageLightboxProps {
   fetchPriority?: "high"
   isLeadImage?: boolean
   alt: string
+}
+
+export function getZoomedImageViewportLabel(language: Language, alt?: string): string {
+  const trimmedAlt = alt?.trim()
+  if (language === "en") {
+    return trimmedAlt ? `Scrollable zoomed image: ${trimmedAlt}` : "Scrollable zoomed image"
+  }
+  return trimmedAlt ? `可滚动的放大图片：${trimmedAlt}` : "可滚动的放大图片"
 }
 
 export function BlogImageLightbox({
@@ -39,6 +47,7 @@ export function BlogImageLightbox({
   const [isZoomed, setIsZoomed] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const viewportRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -53,6 +62,16 @@ export function BlogImageLightbox({
     }
   }, [isOpen])
 
+  useEffect(() => {
+    const viewport = viewportRef.current
+    if (!viewport) return
+
+    if (!isZoomed) {
+      viewport.scrollTop = 0
+      viewport.scrollLeft = 0
+    }
+  }, [isOpen, isZoomed])
+
   function openLightbox() {
     if (!ready) return
     setIsZoomed(false)
@@ -60,6 +79,10 @@ export function BlogImageLightbox({
   }
 
   function closeLightbox() {
+    const dialog = dialogRef.current
+    if (dialog?.open && typeof dialog.close === "function") {
+      dialog.close()
+    }
     setIsOpen(false)
     setIsZoomed(false)
     if (triggerRef.current && triggerRef.current.isConnected) {
@@ -99,6 +122,7 @@ export function BlogImageLightbox({
       : alt
         ? `放大图片：${alt}`
         : "放大图片"
+  const zoomedViewportLabel = getZoomedImageViewportLabel(uiLanguage, alt)
 
   return (
     <figure className="my-6 overflow-hidden rounded-xl border border-rule-strong bg-card shadow-media">
@@ -124,7 +148,7 @@ export function BlogImageLightbox({
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-control-subtle"
+            className="pointer-events-none absolute z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-control-subtle print:hidden"
             style={{ right: 12, top: 12 }}
           >
             <svg
@@ -161,7 +185,7 @@ export function BlogImageLightbox({
       </div>
       <figcaption
         lang={ready ? langTag : undefined}
-        className="border-t border-rule bg-secondary px-4 py-2 text-center text-xs text-muted-foreground"
+        className="border-t border-rule bg-secondary px-4 py-2 text-center text-xs text-muted-foreground print:hidden"
       >
         <Bilingual en="Click image to zoom" zh="点击图片放大查看" />
       </figcaption>
@@ -175,7 +199,7 @@ export function BlogImageLightbox({
           closeLightbox()
         }}
         onClick={handleBackdropClick}
-        className="h-full w-full text-foreground"
+        className="h-full w-full text-foreground print:hidden"
         style={{ margin: 0, padding: 0, maxWidth: "none", maxHeight: "none", background: "transparent" }}
       >
         {isOpen && (
@@ -209,8 +233,12 @@ export function BlogImageLightbox({
               </div>
             </div>
             <div
+              ref={viewportRef}
+              tabIndex={isZoomed ? 0 : undefined}
+              role={isZoomed ? "region" : undefined}
+              aria-label={isZoomed ? zoomedViewportLabel : undefined}
               className={cn(
-                "flex flex-1 p-4",
+                "focus-ring focus-ring-inset flex flex-1 p-4",
                 !isZoomed && "items-center justify-center",
               )}
               style={
