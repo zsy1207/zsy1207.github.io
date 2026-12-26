@@ -21,7 +21,7 @@ function BackToPostsLink() {
     <Link
       href="/blogs"
       prefetch={false}
-      className="focus-ring group inline-flex min-h-11 items-center gap-2 rounded-sm text-sm text-muted-foreground transition-colors duration-150 hover:text-accent-ink"
+      className="focus-ring group inline-flex min-h-11 items-center gap-2 rounded-sm text-sm text-muted-foreground transition-colors duration-150 hover:text-accent-ink print:hidden"
     >
       <ArrowLeft
         className="h-4 w-4 transition-transform duration-200 motion-reduce:transition-none motion-safe:[@media(hover:hover)]:group-hover:-translate-x-0.5 motion-safe:group-focus-visible:-translate-x-0.5"
@@ -62,7 +62,7 @@ export function BlogPostPage({
         </ContentLanguageBoundary>
       </article>
 
-      <div className="mt-14 border-t border-rule pt-6">
+      <div className="mt-14 border-t border-rule pt-6 print:hidden">
         <BackToPostsLink />
       </div>
     </div>
