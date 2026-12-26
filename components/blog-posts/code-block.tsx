@@ -128,7 +128,7 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
     <div className="my-5 max-w-full overflow-hidden rounded-xl border border-rule-strong bg-card/85 shadow-surface dark:bg-card/95">
       <div className="flex items-center justify-between gap-2 border-b border-rule bg-secondary/80 px-3 py-2 text-xs text-muted-foreground dark:bg-secondary/55 sm:gap-3 sm:px-4 [@media(pointer:coarse)]:py-1">
         <span className="min-w-0 select-none truncate font-mono tracking-normal">{label}</span>
-        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 print:hidden">
           {!ready && (
             <>
               <span id={wrapLabelId} className="sr-only">
@@ -151,7 +151,7 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
               setIsWrapped((prev) => !prev)
             }}
             className={cn(
-              "focus-ring inline-flex min-w-[5.25rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium transition-colors duration-150 hover:text-foreground [@media(pointer:coarse)]:min-h-11",
+              "focus-ring inline-flex min-w-[5.25rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium transition-colors duration-150 hover:text-foreground [@media(pointer:coarse)]:min-h-11 print:hidden",
               isWrapped ? "bg-background text-foreground" : "text-muted-foreground",
             )}
           >
@@ -171,7 +171,7 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
             aria-label={ready ? copyActionLabel : undefined}
             aria-labelledby={ready ? undefined : copyLabelId}
             className={cn(
-              "focus-ring inline-flex min-w-[5rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-11",
+              "focus-ring inline-flex min-w-[5rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-11 print:hidden",
               copyStatus === "copied"
                 ? "bg-background text-accent-ink ring-1 ring-inset ring-accent-ink/30"
                 : copyStatus === "error"
