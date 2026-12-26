@@ -4551,21 +4551,61 @@ async function main() {
       await blogCuePage.keyboard.press('Enter')
       await expect(mdCard.locator('[data-copy-feedback="copied"]')).toBeVisible()
 
-      // Infographic lightbox opens via keyboard, toggles zoom via keyboard, closes on Escape, restores focus, and dims in dark mode
+      // Infographic lightbox opens via keyboard, locks scroll, blurs/darkens backdrop, toggles zoom via keyboard, closes on Escape & Close button with focus restore, shows alt + bilingual cue without floating badge, and dims in dark mode
       await expect(
         blogCuePage.locator('article p figure, article p dialog, article a figure, article a button, article a dialog'),
       ).toHaveCount(0)
-      const figureImg = blogCuePage.locator('article figure img[src="/blog/blog1.webp"]').first()
+      const figure = blogCuePage.locator('article figure').first()
+      const figureImg = figure.locator('img[src="/blog/blog1.webp"]').first()
       if (colorScheme === 'dark' && forcedColors === 'none') {
         const imgFilter = await figureImg.evaluate((el) => getComputedStyle(el).filter)
         assert.match(imgFilter, /brightness/, `${scenarioName}: infographic applies brightness filter to prevent white-box glare`)
       }
-      const lightboxTrigger = blogCuePage.locator('article figure button').first()
+      const lightboxTrigger = figure.locator('button').first()
+      await expect(lightboxTrigger.locator('> span, > svg')).toHaveCount(0)
+      const figcaption = figure.locator('figcaption').first()
+      await expect(figcaption).toBeVisible()
+      await expect(figcaption).toContainText('Codex APP 远程连接HPC指南全文总结')
+      const expectedZoomCue = await blogCuePage.evaluate(() =>
+        document.documentElement.lang === 'zh-CN' ? '点击放大' : 'Click to zoom',
+      )
+      await expect(figcaption).toContainText(expectedZoomCue)
+      await expect(figcaption.locator('svg[aria-hidden="true"]')).toHaveCount(1)
+
       await lightboxTrigger.scrollIntoViewIfNeeded()
       await lightboxTrigger.focus()
+      const scrollYBeforeOpen = await blogCuePage.evaluate(() => window.scrollY)
       await blogCuePage.keyboard.press('Enter')
       const dialog = blogCuePage.locator('article figure dialog[open]').first()
       await expect(dialog).toBeVisible()
+
+      // Verify scroll lock, overscroll containment, and zero background scroll bleed on wheel scroll
+      const openState = await dialog.evaluate((el) => {
+        const backdropStyle = getComputedStyle(el, '::backdrop')
+        const viewportEl = el.querySelector('img')?.parentElement
+        return {
+          htmlOverflow: document.documentElement.style.overflow,
+          bodyOverflow: document.body.style.overflow,
+          overscrollBehavior: viewportEl ? getComputedStyle(viewportEl).overscrollBehavior : null,
+          backdropBg: backdropStyle.backgroundColor,
+          backdropFilter: backdropStyle.backdropFilter,
+        }
+      })
+      assert.equal(openState.htmlOverflow, 'hidden', `${scenarioName}: html overflow must be locked while lightbox is open`)
+      assert.equal(openState.bodyOverflow, 'hidden', `${scenarioName}: body overflow must be locked while lightbox is open`)
+      assert.equal(openState.overscrollBehavior, 'contain', `${scenarioName}: dialog image viewport must set overscroll-behavior: contain`)
+      assert.match(openState.backdropFilter, /blur\(/, `${scenarioName}: dialog::backdrop must apply blur filter, got ${openState.backdropFilter}`)
+      if (forcedColors === 'none') {
+        const parsedBackdrop = parseRgba(openState.backdropBg)
+        assert.ok(parsedBackdrop, `${scenarioName}: failed to parse dialog::backdrop color ${openState.backdropBg}`)
+        assert.ok(parsedBackdrop[3] >= 0.9, `${scenarioName}: dialog::backdrop alpha ${parsedBackdrop[3]} must be >= 0.9`)
+      }
+      await blogCuePage.mouse.move(Math.floor(viewport.width / 2), Math.floor(viewport.height / 2))
+      await blogCuePage.mouse.wheel(0, 600)
+      await blogCuePage.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      const scrollYWhileOpen = await blogCuePage.evaluate(() => window.scrollY)
+      assert.equal(scrollYWhileOpen, scrollYBeforeOpen, `${scenarioName}: background window.scrollY must not move while lightbox is open`)
+
       const dialogZoomBtn = dialog.locator('button[aria-pressed]')
       await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
       await dialogZoomBtn.focus()
@@ -4587,6 +4627,25 @@ async function main() {
       await blogCuePage.keyboard.press('Escape')
       await expect(dialog).toHaveCount(0)
       await expect(lightboxTrigger).toBeFocused()
+      const overflowAfterEscape = await blogCuePage.evaluate(() => ({
+        htmlOverflow: document.documentElement.style.overflow,
+        bodyOverflow: document.body.style.overflow,
+      }))
+      assert.equal(overflowAfterEscape.htmlOverflow, '', `${scenarioName}: html overflow must be restored after Escape`)
+      assert.equal(overflowAfterEscape.bodyOverflow, '', `${scenarioName}: body overflow must be restored after Escape`)
+
+      // Re-open and dismiss via Close button to verify post-close focus restoration and overflow cleanup
+      await lightboxTrigger.click()
+      await expect(dialog).toBeVisible()
+      await dialog.locator('button').last().click()
+      await expect(dialog).toHaveCount(0)
+      await expect(lightboxTrigger).toBeFocused()
+      const overflowAfterCloseBtn = await blogCuePage.evaluate(() => ({
+        htmlOverflow: document.documentElement.style.overflow,
+        bodyOverflow: document.body.style.overflow,
+      }))
+      assert.equal(overflowAfterCloseBtn.htmlOverflow, '', `${scenarioName}: html overflow must be restored after Close button`)
+      assert.equal(overflowAfterCloseBtn.bodyOverflow, '', `${scenarioName}: body overflow must be restored after Close button`)
 
       // The TOC and icon controls are intentionally absent; original heading
       // IDs remain valid incoming fragment targets with the same scroll margin.

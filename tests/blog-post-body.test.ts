@@ -1595,6 +1595,35 @@ test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote ID
   }
 })
 
+test("BlogPostBody renders standalone lightbox figcaption with alt text and bilingual zoom cue, without a floating badge overlay", () => {
+  const withAltHtml = renderBody("![Codex APP 远程连接HPC指南全文总结](/blog/blog1.webp)")
+  const buttonMatch = withAltHtml.match(/<button\b[^>]*>([\s\S]*?)<\/button>/)
+  assert.ok(buttonMatch, `expected figure trigger button: ${withAltHtml}`)
+  assert.doesNotMatch(buttonMatch[1], /<span\b|<svg\b/, `figure trigger button must not overlay a floating badge on the image: ${buttonMatch[1]}`)
+
+  const figcaptionMatch = withAltHtml.match(/<figcaption\b([^>]*)>([\s\S]*?)<\/figcaption>/)
+  assert.ok(figcaptionMatch, `expected figcaption: ${withAltHtml}`)
+  assert.doesNotMatch(figcaptionMatch[1], /\blang=/, `pre-hydration figcaption must omit hardcoded lang: ${figcaptionMatch[1]}`)
+  assert.match(figcaptionMatch[1], /\bjustify-between\b/)
+  assert.match(figcaptionMatch[2], /Codex APP 远程连接HPC指南全文总结/)
+  assert.match(figcaptionMatch[2], /<svg\b[^>]*aria-hidden="true"/)
+  assert.match(
+    figcaptionMatch[2],
+    /<span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span>/,
+  )
+
+  const emptyAltHtml = renderBody("![](/blog/blog1.webp)")
+  const emptyFigcaptionMatch = emptyAltHtml.match(/<figcaption\b([^>]*)>([\s\S]*?)<\/figcaption>/)
+  assert.ok(emptyFigcaptionMatch, `expected figcaption for empty alt: ${emptyAltHtml}`)
+  assert.match(emptyFigcaptionMatch[1], /\bjustify-center\b/)
+  assert.doesNotMatch(emptyFigcaptionMatch[1], /\bjustify-between\b/)
+  assert.doesNotMatch(emptyFigcaptionMatch[2], /\btruncate\b/)
+  assert.match(
+    emptyFigcaptionMatch[2],
+    /<span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span>/,
+  )
+})
+
 test("BlogPostBody applies dark-mode brightness and contrast filter utilities to Markdown images", () => {
   const html = renderBody("![Remote workflow diagram](/blog/blog1.webp)")
   const imgMatch = html.match(/<img\b([^>]*)>/)
