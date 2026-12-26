@@ -1,0 +1,42 @@
+{
+  "source": {
+    "package": "@fontsource-variable/inter",
+    "version": "5.3.0",
+    "file": "node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
+    "bytes": 48256,
+    "sha256": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62",
+    "license": "OFL-1.1"
+  },
+  "tools": {
+    "fonttools": "4.69.1",
+    "brotli": "1.2.1",
+    "requirementsFile": "scripts/font-subset-requirements.txt"
+  },
+  "subset": {
+    "weightRange": "400:700",
+    "unicodeRange": "U+0020-007E,U+00A9,U+00B7,U+2013-2014,U+2019,U+201C-201D",
+    "nonAsciiCodepoints": [
+      "U+00A9",
+      "U+00B7",
+      "U+2013",
+      "U+2014",
+      "U+2019",
+      "U+201C",
+      "U+201D"
+    ]
+  },
+  "outputs": {
+    "subsetWoff2": {
+      "path": "app/fonts/inter-latin-subset-wght-normal.woff2",
+      "bytes": 21292,
+      "sha256": "02792897d0827e01ee70979f34126bd786a55891f39b55b7a938c401b3d41cd4",
+      "cmapCodepoints": 102,
+      "weightAxis": {
+        "isVariable": true,
+        "minWeight": 400,
+        "defaultWeight": 400,
+        "maxWeight": 700
+      }
+    }
+  }
+}

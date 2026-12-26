@@ -13,6 +13,14 @@ const {
   readWoff2WeightAxis,
   sha256File,
 } = require('../scripts/cjk-font-utils.cjs')
+const {
+  INTER_MANIFEST_REL,
+  INTER_MAX_WEIGHT,
+  INTER_MIN_WEIGHT,
+  INTER_SUBSET_REL,
+  MAX_INTER_SUBSET_BYTES,
+  collectSiteInterCodepoints,
+} = require('../scripts/inter-font-utils.cjs')
 
 const MAX_TOTAL_RAW_CSS_BYTES = 55_000
 const MAX_TOTAL_GZIP_CSS_BYTES = 12 * 1024
@@ -476,6 +484,96 @@ function assertBlogLeadImagePolicy(rootDir) {
   )
 }
 
+function assertInterFontSubsetBudgetAndCoverage(rootDir) {
+  const outDir = path.join(rootDir, 'out')
+  const checkedInSubsetPath = path.join(rootDir, INTER_SUBSET_REL)
+  const manifestPath = path.join(rootDir, INTER_MANIFEST_REL)
+  assert.ok(
+    fs.existsSync(checkedInSubsetPath),
+    `missing ${INTER_SUBSET_REL}; run "npm run font:subset:inter"`,
+  )
+  assert.ok(
+    fs.existsSync(manifestPath),
+    `missing ${INTER_MANIFEST_REL}; run "npm run font:subset:inter"`,
+  )
+
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+  const checkedInSha = sha256File(checkedInSubsetPath)
+  assert.equal(
+    checkedInSha,
+    manifest.outputs?.subsetWoff2?.sha256,
+    `${INTER_SUBSET_REL} SHA-256 does not match ${INTER_MANIFEST_REL}; run "npm run font:subset:inter"`,
+  )
+
+  const preloadedHrefs = new Set()
+  for (const relHtml of ['index.html', path.join('blogs', 'codex-remote-guide.html')]) {
+    const htmlPath = path.join(outDir, relHtml)
+    const html = fs.readFileSync(htmlPath, 'utf8')
+    const fontPreloads = (html.match(/<link\b[^>]*>/gi) ?? []).filter(
+      (tag) => /\brel="preload"/i.test(tag) && /\bas="font"/i.test(tag),
+    )
+    assert.ok(
+      fontPreloads.length >= 1,
+      `${relHtml}: expected at least one preloaded Inter font link`,
+    )
+    for (const tag of fontPreloads) {
+      const hrefMatch = /\bhref="([^"]+)"/i.exec(tag)
+      assert.ok(hrefMatch, `${relHtml}: font preload tag missing href: ${tag}`)
+      preloadedHrefs.add(hrefMatch[1])
+    }
+  }
+
+  assert.equal(
+    preloadedHrefs.size,
+    1,
+    `expected a single shared preloaded Inter WOFF2 across routes, found ${JSON.stringify(Array.from(preloadedHrefs))}`,
+  )
+
+  const [preloadedHref] = Array.from(preloadedHrefs)
+  const preloadedFontPath = path.join(outDir, preloadedHref.replace(/^\//, ''))
+  assert.ok(
+    fs.existsSync(preloadedFontPath),
+    `expected preloaded Inter font asset at ${preloadedFontPath}`,
+  )
+
+  const preloadedBytes = fs.statSync(preloadedFontPath).size
+  assert.ok(
+    preloadedBytes <= MAX_INTER_SUBSET_BYTES,
+    `preloaded Inter WOFF2 (${preloadedHref}) is ${preloadedBytes} B, exceeding the ${MAX_INTER_SUBSET_BYTES} B (25 KiB) budget`,
+  )
+  assert.equal(
+    sha256File(preloadedFontPath),
+    checkedInSha,
+    `preloaded Inter WOFF2 (${preloadedHref}) must match checked-in ${INTER_SUBSET_REL}`,
+  )
+
+  const weightAxis = readWoff2WeightAxis(preloadedFontPath)
+  assert.ok(
+    weightAxis.isVariable &&
+      weightAxis.minWeight === INTER_MIN_WEIGHT &&
+      weightAxis.maxWeight === INTER_MAX_WEIGHT,
+    `preloaded Inter WOFF2 must have variable wght axis ${INTER_MIN_WEIGHT}..${INTER_MAX_WEIGHT}, got ${JSON.stringify(weightAxis)}`,
+  )
+
+  const { files, codepoints, nonAsciiCodepoints } = collectSiteInterCodepoints(rootDir)
+  const cmap = readWoff2CmapCodepoints(preloadedFontPath)
+  const missingFromCmap = []
+  for (const cp of codepoints) {
+    if (!cmap.has(cp)) {
+      missingFromCmap.push(`U+${formatHex(cp)} (${String.fromCodePoint(cp)})`)
+    }
+  }
+  assert.deepEqual(
+    missingFromCmap,
+    [],
+    `Latin/punctuation characters missing from preloaded Inter WOFF2 cmap (run "npm run font:subset:inter"): ${missingFromCmap.join(', ')}`,
+  )
+
+  console.log(
+    `PASS preloaded Inter WOFF2 (${preloadedHref}, ${preloadedBytes} B <= ${MAX_INTER_SUBSET_BYTES} B, wght ${weightAxis.minWeight}..${weightAxis.maxWeight}) covers all ${codepoints.length} required codepoints (${nonAsciiCodepoints.length} non-ASCII) across ${files.length} files`,
+  )
+}
+
 try {
   const { rootDir, jsFiles } = loadClientChunkFiles()
   assertClientChunksExcludeArticleMarkdown(rootDir, jsFiles)
@@ -486,6 +584,7 @@ try {
   assertExportedOflNotice(rootDir)
   assertStaticSeoOutputs(rootDir)
   assertBlogLeadImagePolicy(rootDir)
+  assertInterFontSubsetBudgetAndCoverage(rootDir)
 } catch (error) {
   if (process.env.GITHUB_ACTIONS === 'true') {
     const message = error.message

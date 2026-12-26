@@ -16,8 +16,8 @@ import {
 } from "@/lib/site-metadata"
 
 const inter = localFont({
-  src: "../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
-  weight: "100 900",
+  src: "./fonts/inter-latin-subset-wght-normal.woff2",
+  weight: "400 700",
   style: "normal",
   display: "swap",
   adjustFontFallback: "Arial",
