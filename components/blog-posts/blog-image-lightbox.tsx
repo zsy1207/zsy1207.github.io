@@ -169,7 +169,7 @@ export function BlogImageLightbox({
         lang={ready ? langTag : undefined}
         className={cn(
           "flex items-center gap-3 border-t border-rule bg-secondary px-4 py-2 text-xs text-muted-foreground",
-          captionText ? "justify-between" : "justify-center",
+          captionText ? "justify-between" : "justify-center print:hidden",
         )}
       >
         {captionText && (
@@ -177,7 +177,7 @@ export function BlogImageLightbox({
             {captionText}
           </span>
         )}
-        <span className="inline-flex shrink-0 items-center gap-1">
+        <span className="inline-flex shrink-0 items-center gap-1 print:hidden">
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -207,7 +207,7 @@ export function BlogImageLightbox({
         }}
         onClose={handleDialogClose}
         onClick={handleBackdropClick}
-        className="h-full w-full text-foreground"
+        className="h-full w-full text-foreground print:hidden"
         style={{ margin: 0, padding: 0, maxWidth: "none", maxHeight: "none", background: "transparent" }}
       >
         {isOpen && (
