@@ -1,5 +1,3 @@
-"use client"
-
 import { Bilingual } from "@/components/bilingual"
 import { ContentLanguageBoundary } from "@/components/content-language-boundary"
 import { EmptyList } from "@/components/list-entry"

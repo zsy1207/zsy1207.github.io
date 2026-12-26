@@ -26,17 +26,21 @@ const MAX_TOTAL_RAW_CSS_BYTES = 55_000
 const MAX_TOTAL_GZIP_CSS_BYTES = 12 * 1024
 const MAX_SINGLE_FALLBACK_SHARD_BYTES = 500 * 1024
 
-function listJsFiles(directory) {
+function listFilesByExtension(directory, extension) {
   const files = []
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     const fullPath = path.join(directory, entry.name)
     if (entry.isDirectory()) {
-      files.push(...listJsFiles(fullPath))
-    } else if (entry.isFile() && entry.name.endsWith('.js')) {
+      files.push(...listFilesByExtension(fullPath, extension))
+    } else if (entry.isFile() && entry.name.endsWith(extension)) {
       files.push(fullPath)
     }
   }
   return files
+}
+
+function listJsFiles(directory) {
+  return listFilesByExtension(directory, '.js')
 }
 
 function loadClientChunkFiles() {
@@ -130,6 +134,73 @@ function assertClientChunksExcludeRadixAndCva(rootDir, jsFiles) {
     `client JS chunks must not bundle @radix-ui/react-slot, @radix-ui/react-avatar, or class-variance-authority: ${JSON.stringify(leaks)}`,
   )
   console.log(`PASS built client JS chunks exclude @radix-ui/react-slot, @radix-ui/react-avatar, and class-variance-authority (${jsFiles.length} chunks scanned)`)
+}
+
+function assertNotFoundChunkIsMinimal(rootDir, jsFiles) {
+  const notFoundChunks = jsFiles.filter((file) => /\/app\/not-found-[^/]+\.js$/i.test(file.replaceAll('\\', '/')))
+  const forbiddenNotFoundSnippets = [
+    'The page you are looking for does not exist or has moved.',
+    'Back to all posts',
+    '返回所有文章',
+    'Back to home',
+    '返回首页',
+    'buttonVariants',
+    'ArrowLeft',
+    'm12 19-7-7 7-7',
+  ]
+
+  const leaks = []
+  for (const file of notFoundChunks) {
+    const content = fs.readFileSync(file, 'utf8')
+    const matched = forbiddenNotFoundSnippets.filter((snippet) => content.includes(snippet))
+    if (matched.length > 0) {
+      leaks.push({ file: path.relative(rootDir, file), matched })
+    }
+  }
+  assert.deepEqual(
+    leaks,
+    [],
+    `app/not-found-*.js must only contain the minimal NotFoundActions client leaf, not NotFoundPage copy, icons, or buttonVariants: ${JSON.stringify(leaks)}`,
+  )
+  console.log(`PASS app/not-found-*.js (${notFoundChunks.length} chunk(s)) excludes NotFoundPage copy, icons, and buttonVariants`)
+}
+
+function assertClientChunksExcludeStaticPageContent(rootDir, jsFiles) {
+  const staticPageSnippets = [
+    'plainCitation',
+    '@article{',
+    'xiao2026climate',
+    'wang2026sequential',
+    'xiao2026seasonal',
+    'The page you are looking for does not exist or has moved.',
+    'Back to all posts',
+    'A dry linear baroclinic model for atmospheric research',
+    'A browser viewer for live forecast models',
+    'Teleconnection Between Northwest Pacific Convection',
+    'Based on NASA GIMMS LAI data',
+    'Born in Wulian County, Rizhao City',
+    'Resigned from Jinan Tianyu Agricultural Technology',
+    'M12 24a7 7 0 1 1 0-14 7 7 0 0 1 0 14z',
+    'M19.586 0c-.818 0-1.508.19-2.073.565',
+    'M18.223 3.086a1.25 1.25 0 0 1 0 1.768',
+    'ocean-ice-atmosphere interactions, climate dynamics, monsoons, and extreme weather',
+  ]
+
+  const leaks = []
+  for (const file of jsFiles) {
+    const content = fs.readFileSync(file, 'utf8')
+    const matched = staticPageSnippets.filter((snippet) => content.includes(snippet))
+    if (matched.length > 0) {
+      leaks.push({ file: path.relative(rootDir, file), matched })
+    }
+  }
+
+  assert.deepEqual(
+    leaks,
+    [],
+    `client JS chunks must not bundle static page content, BRAND_ICON_PATHS, plainCitation, or BibTeX: ${JSON.stringify(leaks)}`,
+  )
+  console.log(`PASS built client JS chunks exclude static page content, BRAND_ICON_PATHS, plainCitation, and BibTeX (${jsFiles.length} chunks scanned)`)
 }
 
 function assertCssAndNotoFontBudget(rootDir) {
@@ -604,6 +675,8 @@ try {
   assertClientChunksExcludeArticleMarkdown(rootDir, jsFiles)
   assertClientChunksExcludeTailwindMerge(rootDir, jsFiles)
   assertClientChunksExcludeRadixAndCva(rootDir, jsFiles)
+  assertNotFoundChunkIsMinimal(rootDir, jsFiles)
+  assertClientChunksExcludeStaticPageContent(rootDir, jsFiles)
   const builtFonts = assertCssAndNotoFontBudget(rootDir)
   assertCjkSubsetAndFallbackCmap(rootDir, builtFonts)
   assertExportedOflNotice(rootDir)

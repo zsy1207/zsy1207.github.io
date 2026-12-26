@@ -1,5 +1,3 @@
-"use client"
-
 import { PROJECTS } from "@/content/projects"
 import { Bilingual } from "@/components/bilingual"
 import { ListEntry } from "@/components/list-entry"

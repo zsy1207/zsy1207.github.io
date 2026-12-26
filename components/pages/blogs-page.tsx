@@ -32,7 +32,18 @@ function formatPostCount(count: number, language: Language) {
   return count === 1 ? "1 post" : `${count} posts`
 }
 
-export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
+export function BlogsPage({
+  posts,
+  header = (
+    <PageHeader
+      title={<Bilingual en="Blogs" zh="博客" />}
+      description={<Bilingual en="Writing, notes, and practical guides." zh="记录阅读、思考与实践经验。" />}
+    />
+  ),
+}: {
+  posts: Omit<BlogPost, "markdown">[]
+  header?: React.ReactNode
+}) {
   const { language } = useLanguage()
   const ready = useLanguageReady()
   const filterGroupLabelId = useId()
@@ -57,10 +68,7 @@ export function BlogsPage({ posts }: { posts: Omit<BlogPost, "markdown">[] }) {
 
   return (
     <>
-      <PageHeader
-        title={<Bilingual en="Blogs" zh="博客" />}
-        description={<Bilingual en="Writing, notes, and practical guides." zh="记录阅读、思考与实践经验。" />}
-      />
+      {header}
 
       {showFilters ? (
         <div

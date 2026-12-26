@@ -4077,6 +4077,41 @@ async function main() {
     assert.equal(missing.status(), 404)
     pass('unknown article returns 404')
 
+    for (const lang of ['en', 'zh']) {
+      const notFoundContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+      await notFoundContext.addInitScript((savedLang) => {
+        window.localStorage.setItem('language', savedLang)
+      }, lang)
+      const notFoundPage = await newPage(notFoundContext)
+      collectBrowserErrors(notFoundPage, errors)
+
+      const blogMissing = await notFoundPage.goto(`${baseURL}/blogs/does-not-exist`, { waitUntil: 'networkidle' })
+      assert.equal(blogMissing.status(), 404, `[${lang}] /blogs/does-not-exist must return HTTP 404`)
+      const blogRecoveryLinks = await notFoundPage.locator('main a').evaluateAll((els) =>
+        els.map((a) => ({ href: a.getAttribute('href'), text: a.innerText.trim() })),
+      )
+      assert.deepEqual(blogRecoveryLinks, [
+        { href: '/blogs', text: lang === 'en' ? 'Back to all posts' : '返回所有文章' },
+        { href: '/', text: lang === 'en' ? 'Back to home' : '返回首页' },
+      ])
+      await notFoundPage.locator('main a[href="/blogs"]').click()
+      await notFoundPage.waitForURL('**/blogs')
+
+      const genericMissing = await notFoundPage.goto(`${baseURL}/unknown-page`, { waitUntil: 'networkidle' })
+      assert.equal(genericMissing.status(), 404, `[${lang}] /unknown-page must return HTTP 404`)
+      const genericRecoveryLinks = await notFoundPage.locator('main a').evaluateAll((els) =>
+        els.map((a) => ({ href: a.getAttribute('href'), text: a.innerText.trim() })),
+      )
+      assert.deepEqual(genericRecoveryLinks, [
+        { href: '/', text: lang === 'en' ? 'Back to home' : '返回首页' },
+      ])
+      await notFoundPage.locator('main a[href="/"]').click()
+      await notFoundPage.waitForURL(`${baseURL}/`)
+
+      await notFoundContext.close()
+    }
+    pass('bilingual blog-specific and generic 404 pages return HTTP 404 with contextual recovery links')
+
     const blockedStorage = await browser.newContext({ colorScheme: 'light' })
     await blockedStorage.addInitScript(() => {
       for (const method of ['getItem', 'setItem']) {

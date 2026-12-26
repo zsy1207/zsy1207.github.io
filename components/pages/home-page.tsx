@@ -1,48 +1,16 @@
-"use client"
-
-import { useId } from "react"
 import { Mail, Github } from "lucide-react"
-import { useLanguage, useLanguageReady } from "@/context/language-context"
 import { Bilingual } from "@/components/bilingual"
-import { Avatar } from "@/components/ui/avatar"
+import { HomeAvatar } from "@/components/home-avatar"
 import { getSocialLinkLabel, SOCIAL_LINKS, type SocialLink } from "@/content/home"
 
 const BIO_LINK = "interactive-link focus-ring rounded-sm"
 const EMPHASIS = "font-medium text-foreground"
 
 export function HomePage() {
-  const { language } = useLanguage()
-  const ready = useLanguageReady()
-  const avatarLabelId = useId()
-
   return (
     <div className="flex min-h-[calc(100dvh-15rem)] items-center justify-center py-2 sm:py-4">
       <div className="flex w-full flex-col items-center gap-5 sm:gap-8 md:flex-row md:items-center md:justify-center md:gap-14">
-        <Avatar
-          sizeClassName="h-28 w-28 sm:h-44 sm:w-44 md:h-52 md:w-52"
-          className="ring-1 ring-rule-strong ring-offset-4 ring-offset-background shadow-avatar"
-        >
-          {!ready && (
-            <span id={avatarLabelId} className="sr-only">
-              <Bilingual en="Shiyang Zhou" zh="周世扬" />
-            </span>
-          )}
-          <img
-            src="/photo.webp"
-            alt={ready ? (language === "en" ? "Shiyang Zhou" : "周世扬") : ""}
-            role={ready ? undefined : "img"}
-            aria-labelledby={ready ? undefined : avatarLabelId}
-            width={224}
-            height={224}
-            fetchPriority="high"
-            decoding="async"
-            className="h-full w-full object-cover dark:brightness-[0.94] dark:contrast-[1.02]"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-full dark:shadow-[inset_0_0_24px_rgb(0_0_0/0.24)]"
-          />
-        </Avatar>
+        <HomeAvatar />
         <div className="w-full max-w-[36rem]">
           <h1 className="text-center text-balance text-2xl font-semibold leading-display tracking-display text-foreground sm:text-[3rem] md:text-left">
             <Bilingual en="Shiyang (Zephyr) Zhou" zh="周世扬" />
