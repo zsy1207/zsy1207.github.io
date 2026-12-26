@@ -6441,6 +6441,175 @@ async function main() {
     }
     pass('saved language and theme preserve proportional pre-hydration switch geometry and immediate Chinese visibility with client bundles blocked at 100% and 200% text-only zoom')
 
+    // Harmonized cross-page separators, hover surfaces, lightbox corners, mobile badge alignment, and resume alignment
+    {
+      const visualContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+      const visualPage = await newPage(visualContext)
+      collectBrowserErrors(visualPage, errors)
+
+      // 1. Blog post middots and rounded inline lightbox image across light and dark modes
+      for (const theme of ['light', 'dark']) {
+        await visualPage.addInitScript((saved) => {
+          localStorage.setItem('theme', saved)
+          localStorage.setItem('language', 'en')
+        }, theme)
+        await visualPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'load' })
+        await visualPage.waitForSelector('article figure img')
+
+        const postMetrics = await visualPage.evaluate(() => {
+          const middots = Array.from(document.querySelectorAll('article > p span[aria-hidden="true"]'))
+            .filter((el) => el.textContent === '·')
+            .map((el) => {
+              const cs = getComputedStyle(el)
+              const bodyBg = getComputedStyle(document.body).backgroundColor
+              return {
+                className: el.className,
+                color: cs.color,
+                bg: bodyBg,
+              }
+            })
+
+          const figure = document.querySelector('article figure')
+          const trigger = figure?.querySelector('button[type="button"]')
+          const img = trigger?.querySelector('img')
+          const zoomBadge = trigger?.querySelector(':scope > span[aria-hidden="true"]')
+          const triggerCs = trigger ? getComputedStyle(trigger) : null
+          const imgCs = img ? getComputedStyle(img) : null
+          const imgRect = img ? img.getBoundingClientRect() : null
+          const badgeRect = zoomBadge ? zoomBadge.getBoundingClientRect() : null
+
+          return {
+            middots,
+            triggerPadding: triggerCs ? [triggerCs.paddingTop, triggerCs.paddingRight, triggerCs.paddingBottom, triggerCs.paddingLeft] : null,
+            imgPadding: imgCs ? [imgCs.paddingTop, imgCs.paddingRight, imgCs.paddingBottom, imgCs.paddingLeft] : null,
+            imgBorderRadius: imgCs ? parseFloat(imgCs.borderTopLeftRadius) : 0,
+            imgRect: imgRect ? { left: imgRect.left, right: imgRect.right, top: imgRect.top, bottom: imgRect.bottom } : null,
+            badgeRect: badgeRect ? { left: badgeRect.left, right: badgeRect.right, top: badgeRect.top, bottom: badgeRect.bottom } : null,
+          }
+        })
+
+        assert.ok(postMetrics.middots.length >= 1, `expected metadata middots on /blogs/codex-remote-guide (${theme})`)
+        for (const m of postMetrics.middots) {
+          assert.match(m.className, /\btext-muted-foreground\/50\b/, `middot must use text-muted-foreground/50 (${theme})`)
+          assert.doesNotMatch(m.className, /\btext-border\b/, `middot must not use text-border (${theme})`)
+          const { ratio } = computeCompositedContrast(m.color, [m.bg])
+          assert.ok(ratio >= 2.0, `middot contrast in ${theme} expected >= 2.0, got ${ratio.toFixed(2)}`)
+        }
+
+        assert.deepEqual(postMetrics.triggerPadding, ['8px', '8px', '8px', '8px'], `lightbox trigger button must have 8px padding (${theme})`)
+        assert.deepEqual(postMetrics.imgPadding, ['0px', '0px', '0px', '0px'], `lightbox inline img must have 0px padding (${theme})`)
+        assert.equal(postMetrics.imgBorderRadius, 8, `lightbox inline img must have 8px rounded-lg radius (${theme})`)
+        assert.ok(
+          postMetrics.badgeRect &&
+          postMetrics.imgRect &&
+          postMetrics.badgeRect.left >= postMetrics.imgRect.left &&
+          postMetrics.badgeRect.right <= postMetrics.imgRect.right &&
+          postMetrics.badgeRect.top >= postMetrics.imgRect.top &&
+          postMetrics.badgeRect.bottom <= postMetrics.imgRect.bottom,
+          `Zoom badge must sit inside the inline image bounds (${theme})`,
+        )
+      }
+
+      // 2. ListEntry hover-gated classes and rounded-lg radius on /blogs and /projects
+      for (const route of ['/blogs', '/projects']) {
+        await visualPage.goto(`${baseURL}${route}`, { waitUntil: 'load' })
+        const entryStyles = await visualPage.evaluate(() => {
+          return Array.from(document.querySelectorAll('main ul li > a')).map((a) => {
+            const cs = getComputedStyle(a)
+            return {
+              className: a.className,
+              borderRadius: parseFloat(cs.borderTopLeftRadius),
+              transitionDuration: cs.transitionDuration,
+            }
+          })
+        })
+        assert.ok(entryStyles.length >= 1, `expected ListEntry links on ${route}`)
+        for (const entry of entryStyles) {
+          assert.equal(entry.borderRadius, 8, `ListEntry on ${route} must have 8px (rounded-lg) radius`)
+          assert.equal(entry.transitionDuration, '0.15s', `ListEntry on ${route} must use 150ms transition`)
+          assert.ok(
+            entry.className.includes('[@media(hover:hover)]:hover:bg-secondary/50'),
+            `ListEntry on ${route} must gate hover surface with [@media(hover:hover)]`,
+          )
+        }
+      }
+
+      // 3. Resume Honors weight hierarchy and Skills baseline alignment
+      await visualPage.goto(`${baseURL}/resume`, { waitUntil: 'load' })
+      const resumeMetrics = await visualPage.evaluate(() => {
+        const honorItems = Array.from(document.querySelectorAll('main section ul li')).filter((li) => li.querySelector('h3'))
+        const honors = honorItems.map((li) => {
+          const h3 = li.querySelector('h3')
+          const p = li.querySelector('p')
+          return {
+            titleWeight: h3 ? getComputedStyle(h3).fontWeight : null,
+            distinctionWeight: p ? getComputedStyle(p).fontWeight : null,
+          }
+        })
+        const skillRows = Array.from(document.querySelectorAll('main dl > div')).map((row) => ({
+          alignItems: getComputedStyle(row).alignItems,
+        }))
+        return { honors, skillRows }
+      })
+      assert.ok(resumeMetrics.honors.length >= 1, 'expected Honors rows on /resume')
+      for (const honor of resumeMetrics.honors) {
+        assert.equal(honor.titleWeight, '500', 'Honor heading must have font-weight 500 (font-medium)')
+        if (honor.distinctionWeight !== null) {
+          assert.equal(honor.distinctionWeight, '400', 'Honor distinction must have font-weight 400 (normal)')
+        }
+      }
+      assert.ok(resumeMetrics.skillRows.length >= 1, 'expected Skills rows on /resume')
+      for (const row of resumeMetrics.skillRows) {
+        assert.equal(row.alignItems, 'baseline', 'Skills grid row must use align-items: baseline')
+      }
+
+      await visualContext.close()
+
+      // 4. Mobile 390x844 wrapped badge alignment on /blogs
+      const mobileBadgeContext = await browser.newContext({ viewport: { width: 390, height: 844 } })
+      await mobileBadgeContext.addInitScript(() => {
+        localStorage.setItem('language', 'en')
+      })
+      const mobileBadgePage = await newPage(mobileBadgeContext)
+      collectBrowserErrors(mobileBadgePage, errors)
+      await mobileBadgePage.goto(`${baseURL}/blogs`, { waitUntil: 'load' })
+      await mobileBadgePage.waitForSelector('#blogs-results time')
+
+      const mobileBadgeMetrics = await mobileBadgePage.evaluate(() => {
+        const entry = document.querySelector('#blogs-results li a')
+        const time = entry?.querySelector('time')
+        const badge = Array.from(entry?.querySelectorAll('span') || []).find((el) => el.textContent?.trim() === 'Chinese only')
+        if (!time || !badge) return null
+        const timeRect = time.getBoundingClientRect()
+        const badgeRect = badge.getBoundingClientRect()
+        const badgeCs = getComputedStyle(badge)
+        return {
+          timeLeft: timeRect.left,
+          badgeLeft: badgeRect.left,
+          badgeTop: badgeRect.top,
+          timeBottom: timeRect.bottom,
+          badgeMarginLeft: parseFloat(badgeCs.marginLeft),
+          badgePaddingTop: parseFloat(badgeCs.paddingTop),
+          badgePaddingBottom: parseFloat(badgeCs.paddingBottom),
+          badgeScrollHeight: badge.scrollHeight,
+          badgeClientHeight: badge.clientHeight,
+        }
+      })
+      assert.ok(mobileBadgeMetrics, 'expected Chinese only badge on /blogs at 390px')
+      assert.equal(mobileBadgeMetrics.badgeMarginLeft, 0, 'mobile language badge must not have left margin')
+      assert.ok(mobileBadgeMetrics.badgePaddingTop >= 4 && mobileBadgeMetrics.badgePaddingBottom >= 4, 'mobile language badge must have >= 4px vertical padding (py-1)')
+      assert.ok(mobileBadgeMetrics.badgeScrollHeight <= mobileBadgeMetrics.badgeClientHeight + 1, 'mobile language badge text must not clip vertically')
+      if (mobileBadgeMetrics.badgeTop >= mobileBadgeMetrics.timeBottom - 1) {
+        assert.ok(
+          Math.abs(mobileBadgeMetrics.badgeLeft - mobileBadgeMetrics.timeLeft) <= 1,
+          `wrapped mobile language badge left (${mobileBadgeMetrics.badgeLeft}) must align with date column (${mobileBadgeMetrics.timeLeft})`,
+        )
+      }
+
+      await mobileBadgeContext.close()
+    }
+    pass('cross-page middots, rounded lightbox images, hover-gated list rows, wrapped mobile badges, and resume typography/baseline alignment are harmonized')
+
     // Mobile homepage fold checks: 390x844 and 375x812 in EN and ZH must fit with 0px vertical overflow,
     // 100% visible footer text, single-line EN heading, and >=44px social link touch targets on coarse pointers.
     for (const viewport of [
