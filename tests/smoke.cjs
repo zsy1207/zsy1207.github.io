@@ -4760,8 +4760,8 @@ async function main() {
       }
       const lightboxTrigger = blogCuePage.locator('article figure button').first()
       for (const locale of [
-        { code: 'en', zoomName: 'Zoom' },
-        { code: 'zh', zoomName: '放大' },
+        { code: 'en', zoomName: 'Zoom', viewportLabelPattern: /^Scrollable zoomed image/ },
+        { code: 'zh', zoomName: '放大', viewportLabelPattern: /^可滚动的放大图片/ },
       ]) {
         if (locale.code === 'zh') {
           await languageControls(blogCuePage).zh.click()
@@ -4773,8 +4773,12 @@ async function main() {
         const dialog = blogCuePage.locator('article figure dialog[open]').first()
         await expect(dialog).toBeVisible()
         const dialogZoomBtn = dialog.locator('button[aria-pressed]')
+        const dialogCloseBtn = dialog.locator('button:not([aria-pressed])')
+        const dialogViewport = dialog.locator('> div > div').nth(1)
         await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
         await expect(dialog.getByRole('button', { name: locale.zoomName, exact: true })).toBeVisible()
+        await expect(dialogViewport).not.toHaveAttribute('tabindex', '0')
+        await expect(dialogViewport).not.toHaveAttribute('role', 'region')
         const zoomUnpressed = await readToggleSnapshot(dialogZoomBtn)
         assert.equal(zoomUnpressed.ariaLabel, null, `${scenarioName} (${locale.code}): lightbox zoom button must not override aria-label`)
         assert.equal(zoomUnpressed.visibleText, locale.zoomName, `${scenarioName} (${locale.code}): lightbox zoom static visible label`)
@@ -4783,6 +4787,15 @@ async function main() {
         await blogCuePage.keyboard.press('Enter')
         await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'true')
         await expect(dialog.getByRole('button', { name: locale.zoomName, exact: true })).toBeVisible()
+        await expect(dialogViewport).toHaveAttribute('tabindex', '0')
+        await expect(dialogViewport).toHaveAttribute('role', 'region')
+        const zoomedAriaLabel = await dialogViewport.getAttribute('aria-label')
+        assert.ok(
+          zoomedAriaLabel && locale.viewportLabelPattern.test(zoomedAriaLabel),
+          `${scenarioName} (${locale.code}): zoomed lightbox viewport must have a localized aria-label, got ${JSON.stringify(zoomedAriaLabel)}`,
+        )
+        await expect(dialogViewport).toHaveClass(/\bfocus-ring\b/)
+        await expect(dialogViewport).toHaveClass(/\bfocus-ring-inset\b/)
         const zoomPressed = await readToggleSnapshot(dialogZoomBtn)
         assert.equal(zoomPressed.ariaLabel, null, `${scenarioName} (${locale.code}): pressed lightbox zoom button must not override aria-label`)
         assert.equal(zoomPressed.visibleText, locale.zoomName, `${scenarioName} (${locale.code}): lightbox zoom visible label stays static when pressed`)
@@ -4808,13 +4821,105 @@ async function main() {
             assert.ok(lum < 0.1, `${scenarioName}: expanded lightbox image shadow ${color} has luminance ${lum.toFixed(3)} >= 0.1`)
           }
         }
+
+        if (locale.code === 'en') {
+          // Tab from Zoom button -> Close button -> zoomed viewport and pan via keyboard arrows
+          await blogCuePage.keyboard.press('Tab')
+          await expect(dialogCloseBtn).toBeFocused()
+          await blogCuePage.keyboard.press('Tab')
+          await expect(dialogViewport).toBeFocused()
+          if (forcedColors === 'none') {
+            const viewportFocusStyle = await dialogViewport.evaluate((el) => {
+              const style = getComputedStyle(el)
+              return { outlineStyle: style.outlineStyle, outlineOffset: style.outlineOffset }
+            })
+            assert.notEqual(
+              viewportFocusStyle.outlineStyle,
+              'none',
+              `${scenarioName}: zoomed lightbox viewport must show a visible focus ring`,
+            )
+            assert.equal(
+              viewportFocusStyle.outlineOffset,
+              '-2px',
+              `${scenarioName}: zoomed lightbox viewport focus ring should be inset (-2px)`,
+            )
+          }
+          await blogCuePage.keyboard.press('ArrowDown')
+          await blogCuePage.keyboard.press('ArrowRight')
+          await expect.poll(async () => dialogViewport.evaluate((el) => el.scrollTop > 0 || el.scrollLeft > 0)).toBe(true)
+          await dialogZoomBtn.focus()
+        }
+
+        // Toggling zoom off resets scroll position and removes region/tabindex attributes
         await blogCuePage.keyboard.press('Enter')
         await expect(dialogZoomBtn).toHaveAttribute('aria-pressed', 'false')
         await expect(dialog.getByRole('button', { name: locale.zoomName, exact: true })).toBeVisible()
+        await expect(dialogViewport).not.toHaveAttribute('tabindex', '0')
+        await expect(dialogViewport).not.toHaveAttribute('role', 'region')
+        const resetScroll = await dialogViewport.evaluate((el) => ({ scrollTop: el.scrollTop, scrollLeft: el.scrollLeft }))
+        assert.deepEqual(resetScroll, { scrollTop: 0, scrollLeft: 0 }, `${scenarioName} (${locale.code}): toggling zoom off resets viewport scroll`)
 
-        await blogCuePage.keyboard.press('Escape')
-        await expect(dialog).toHaveCount(0)
-        await expect(lightboxTrigger).toBeFocused()
+        if (locale.code === 'en') {
+          // Spy on trigger.focus() to verify dialog.open is already false when focus restoration runs
+          await blogCuePage.evaluate(() => {
+            const trigger = document.querySelector('article figure button')
+            const dlg = document.querySelector('article figure dialog')
+            if (!trigger || !dlg) return
+            const origFocus = trigger.focus.bind(trigger)
+            window.__lightboxFocusCalls = []
+            trigger.focus = function (options) {
+              const dialogOpenDuringCall = dlg.open
+              origFocus(options)
+              window.__lightboxFocusCalls.push({
+                dialogOpenDuringCall,
+                afterActiveIsTrigger: document.activeElement === trigger,
+              })
+            }
+          })
+          await blogCuePage.keyboard.press('Escape')
+          await expect(dialog).toHaveCount(0)
+          await expect(lightboxTrigger).toBeFocused()
+          const escapeFocusCalls = await blogCuePage.evaluate(() => window.__lightboxFocusCalls)
+          assert.ok(escapeFocusCalls && escapeFocusCalls.length >= 1, `${scenarioName}: expected trigger.focus() call on Escape close`)
+          assert.equal(
+            escapeFocusCalls[escapeFocusCalls.length - 1].dialogOpenDuringCall,
+            false,
+            `${scenarioName}: dialog.open must be false before trigger.focus() runs on Escape`,
+          )
+          assert.equal(
+            escapeFocusCalls[escapeFocusCalls.length - 1].afterActiveIsTrigger,
+            true,
+            `${scenarioName}: trigger.focus() must succeed immediately on Escape`,
+          )
+
+          // Reopen lightbox and verify Close button dismissal also closes dialog before restoring focus
+          await blogCuePage.keyboard.press('Enter')
+          await expect(dialog).toBeVisible()
+          await dialogCloseBtn.focus()
+          await blogCuePage.keyboard.press('Enter')
+          await expect(dialog).toHaveCount(0)
+          await expect(lightboxTrigger).toBeFocused()
+          const closeBtnFocusCalls = await blogCuePage.evaluate(() => window.__lightboxFocusCalls)
+          assert.ok(closeBtnFocusCalls && closeBtnFocusCalls.length >= 2, `${scenarioName}: expected trigger.focus() call on Close button dismissal`)
+          assert.equal(
+            closeBtnFocusCalls[closeBtnFocusCalls.length - 1].dialogOpenDuringCall,
+            false,
+            `${scenarioName}: dialog.open must be false before trigger.focus() runs on Close button`,
+          )
+          assert.equal(
+            closeBtnFocusCalls[closeBtnFocusCalls.length - 1].afterActiveIsTrigger,
+            true,
+            `${scenarioName}: trigger.focus() must succeed immediately on Close button`,
+          )
+          await blogCuePage.evaluate(() => {
+            const trigger = document.querySelector('article figure button')
+            if (trigger) delete trigger.focus
+          })
+        } else {
+          await blogCuePage.keyboard.press('Escape')
+          await expect(dialog).toHaveCount(0)
+          await expect(lightboxTrigger).toBeFocused()
+        }
       }
       await languageControls(blogCuePage).en.click()
       await expect(languageControls(blogCuePage).en).toHaveAttribute('aria-pressed', 'true')
