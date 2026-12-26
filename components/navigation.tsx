@@ -41,16 +41,26 @@ export function Navigation() {
   }, [])
 
   useEffect(() => {
-    const desktop = window.matchMedia("(min-width: 1024px)")
+    const desktop = window.matchMedia("(min-width: 64em)")
     function closeOnDesktop() {
-      if (!desktop.matches) return
+      const node = header.current
+      if (!node) return
+      const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+      if (node.getBoundingClientRect().width < 64 * rootFontSize) return
       if (mobileMenu.current?.contains(document.activeElement) || document.activeElement === menuButton.current) {
         document.getElementById("main-content")?.focus({ preventScroll: true })
       }
       setMobileMenuOpen(false)
     }
     desktop.addEventListener("change", closeOnDesktop)
-    return () => desktop.removeEventListener("change", closeOnDesktop)
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(closeOnDesktop) : null
+    if (observer && header.current) {
+      observer.observe(header.current)
+    }
+    return () => {
+      desktop.removeEventListener("change", closeOnDesktop)
+      observer?.disconnect()
+    }
   }, [])
 
   useEffect(() => {
@@ -90,13 +100,13 @@ export function Navigation() {
       <header
         ref={header}
         className={cn(
-          "sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur-md transition-[border-color,box-shadow,background-color] duration-200 supports-[backdrop-filter]:bg-background/85 print:hidden",
+          "site-header sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur-md transition-[border-color,box-shadow,background-color] duration-200 supports-[backdrop-filter]:bg-background/85 print:hidden",
           scrolled
             ? "border-border shadow-header"
             : "border-rule",
         )}
       >
-        <div className="site-container flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2 lg:grid lg:min-h-16 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-x-4 lg:gap-y-0 lg:py-0">
+        <div className="site-container site-header-bar flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2">
           <Link
             href="/"
             prefetch={false}
@@ -105,7 +115,7 @@ export function Navigation() {
             <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center", enabled && "brand-icon-motion")}>
               <img src="/weather-icons-59-svgrepo-com.svg" alt="" width={26} height={26} decoding="async" className="dark:invert" />
             </span>
-            <span className="text-[15px] font-semibold leading-snug tracking-tight text-foreground sm:text-[17px] lg:whitespace-nowrap">
+            <span className="site-header-brand text-[15px] font-semibold leading-snug tracking-tight text-foreground sm:text-[17px]">
               <Bilingual
                 en="Shiyang Zhou"
                 zh={
@@ -123,7 +133,7 @@ export function Navigation() {
           <nav
             aria-label={ready ? (language === "en" ? "Main navigation" : "主导航") : undefined}
             aria-labelledby={ready ? undefined : mainNavLabelId}
-            className="hidden min-w-0 flex-wrap items-center justify-center gap-x-6 gap-y-0 text-sm lg:flex"
+            className="site-header-nav hidden min-w-0 flex-wrap items-center justify-center gap-x-6 gap-y-0 text-sm"
           >
             {!ready && (
               <span id={mainNavLabelId} className="sr-only">
@@ -145,7 +155,7 @@ export function Navigation() {
               </Link>
             ))}
           </nav>
-          <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-1 sm:gap-x-2.5 lg:ml-0 lg:flex-nowrap">
+          <div className="site-header-controls ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-1 sm:gap-x-2.5">
             <ThemeToggle />
             <LanguageSwitcher />
             <button
@@ -158,7 +168,7 @@ export function Navigation() {
                 if (!ready) return
                 setMobileMenuOpen((previous) => !previous)
               }}
-              className="focus-ring -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-body-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground active:bg-accent lg:hidden"
+              className="site-header-menu-toggle focus-ring -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-body-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground active:bg-accent"
               aria-label={
                 ready
                   ? language === "en"
@@ -181,7 +191,7 @@ export function Navigation() {
           ref={(node) => { mobileMenu.current = node; if (node) node.inert = !mobileMenuOpen }}
           data-state={mobileMenuOpen ? "open" : "closed"}
           aria-hidden={!mobileMenuOpen}
-          className="mobile-navigation data-[state=open]:shadow-drawer lg:hidden"
+          className="mobile-navigation data-[state=open]:shadow-drawer"
         >
           <div className="min-h-0 overflow-hidden">
             <div className="border-t border-rule bg-background/[0.98] backdrop-blur-md">

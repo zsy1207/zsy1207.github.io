@@ -118,7 +118,7 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
     <div className="my-5 max-w-full overflow-hidden rounded-xl border border-rule-strong bg-card/85 shadow-surface dark:bg-card/95">
       <div className="flex items-center justify-between gap-3 border-b border-rule bg-secondary/80 px-4 py-2 text-xs text-muted-foreground dark:bg-secondary/55">
         <span className="min-w-0 select-none truncate font-mono tracking-normal">{label}</span>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5 print:hidden">
           {copyStatus !== "idle" && (
             <span
               aria-hidden="true"
@@ -161,7 +161,7 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
               if (!ready) return
               setIsWrapped((prev) => !prev)
             }}
-            className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded border px-2 py-1 text-xs font-medium transition-colors duration-150"
+            className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded border px-2 py-1 text-xs font-medium transition-colors duration-150 print:hidden"
             pressedClassName="border-control-border bg-background text-foreground shadow-control-subtle forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]"
             unpressedClassName="border-transparent text-muted-foreground hover:text-foreground"
           />
@@ -172,7 +172,7 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
             onClick={handleCopy}
             aria-label={ready ? copyActionLabel : undefined}
             aria-labelledby={ready ? undefined : copyLabelId}
-            className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground"
+            className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground print:hidden"
           >
             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
             <span><Bilingual en="Copy" zh="复制" /></span>

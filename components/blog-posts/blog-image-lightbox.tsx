@@ -119,7 +119,7 @@ export function BlogImageLightbox({
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-control-subtle"
+            className="pointer-events-none absolute z-10 inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-control-subtle print:hidden"
             style={{ right: 12, top: 12 }}
           >
             <svg
@@ -156,7 +156,7 @@ export function BlogImageLightbox({
       </div>
       <figcaption
         lang={ready ? langTag : undefined}
-        className="border-t border-rule bg-secondary px-4 py-2 text-center text-xs text-muted-foreground"
+        className="border-t border-rule bg-secondary px-4 py-2 text-center text-xs text-muted-foreground print:hidden"
       >
         <Bilingual en="Click image to zoom" zh="点击图片放大查看" />
       </figcaption>
@@ -170,7 +170,7 @@ export function BlogImageLightbox({
           closeLightbox()
         }}
         onClick={handleBackdropClick}
-        className="h-full w-full text-foreground"
+        className="h-full w-full text-foreground print:hidden"
         style={{ margin: 0, padding: 0, maxWidth: "none", maxHeight: "none", background: "transparent" }}
       >
         {isOpen && (
