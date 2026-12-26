@@ -4054,6 +4054,63 @@ async function main() {
       return style
     }
 
+    async function assertPillFocusOutline(targetPage, buttonLocator, ringLocator, label, { forcedColors = false } = {}) {
+      await targetPage.keyboard.press('Tab')
+      await buttonLocator.focus()
+      const metrics = await buttonLocator.evaluate((button, { forced }) => {
+        const ring = button.querySelector(':scope > span')
+        const header = button.closest('header')
+        const btnStyle = getComputedStyle(button)
+        const ringStyle = ring ? getComputedStyle(ring) : null
+        const btnRect = button.getBoundingClientRect()
+        const ringRect = ring ? ring.getBoundingClientRect() : null
+        const headerRect = header ? header.getBoundingClientRect() : null
+        let highlightColor = null
+        if (forced) {
+          const probe = document.createElement('span')
+          probe.style.outline = '2px solid Highlight'
+          document.body.appendChild(probe)
+          highlightColor = getComputedStyle(probe).outlineColor
+          probe.remove()
+        }
+        return {
+          focusVisible: button.matches(':focus-visible'),
+          btnOutlineStyle: btnStyle.outlineStyle,
+          btnHeight: btnRect.height,
+          btnWidth: btnRect.width,
+          ringOutlineStyle: ringStyle ? ringStyle.outlineStyle : null,
+          ringOutlineWidth: ringStyle ? ringStyle.outlineWidth : null,
+          ringOutlineOffset: ringStyle ? ringStyle.outlineOffset : null,
+          ringOutlineColor: ringStyle ? ringStyle.outlineColor : null,
+          ringBorderRadius: ringStyle ? ringStyle.borderRadius : null,
+          ringHeight: ringRect ? ringRect.height : null,
+          ringTop: ringRect ? ringRect.top : null,
+          ringBottom: ringRect ? ringRect.bottom : null,
+          headerTop: headerRect ? headerRect.top : null,
+          headerBottom: headerRect ? headerRect.bottom : null,
+          highlightColor,
+        }
+      }, { forced: forcedColors })
+      const innerCount = await ringLocator.count()
+      assert.equal(innerCount, 1, `${label}: expected inner 28px pill ring element`)
+      assert.equal(metrics.focusVisible, true, `${label}: button matches :focus-visible on keyboard focus`)
+      assert.equal(metrics.btnOutlineStyle, 'none', `${label}: outer 44px button suppresses focus outline`)
+      assert.ok(metrics.btnHeight >= 44, `${label}: button preserves >= 44px height (got ${metrics.btnHeight})`)
+      assert.ok(metrics.btnWidth >= 44, `${label}: button preserves >= 44px width (got ${metrics.btnWidth})`)
+      assert.equal(metrics.ringOutlineStyle, 'solid', `${label}: inner pill renders solid focus outline`)
+      assert.equal(metrics.ringOutlineWidth, '2px', `${label}: inner pill renders 2px focus outline`)
+      assert.equal(metrics.ringOutlineOffset, '2px', `${label}: inner pill renders 2px outline offset`)
+      assert.ok(Math.abs(metrics.ringHeight - 28) <= 1, `${label}: inner pill ring height matches 28px track (got ${metrics.ringHeight})`)
+      assert.ok(
+        metrics.ringTop - 4 >= metrics.headerTop && metrics.ringBottom + 4 <= metrics.headerBottom,
+        `${label}: pill focus ring (${metrics.ringTop - 4}..${metrics.ringBottom + 4}) stays clear of header border (${metrics.headerTop}..${metrics.headerBottom})`,
+      )
+      if (forcedColors) {
+        assert.equal(metrics.ringOutlineColor, metrics.highlightColor, `${label}: forced-colors outline uses system Highlight color`)
+      }
+      return metrics
+    }
+
     async function assertCodeBlockFocusOutline(targetPage, label) {
       await targetPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
       const pre = targetPage.locator('main pre[tabindex="0"]').first()
@@ -4142,15 +4199,20 @@ async function main() {
       // Pointer click on an unfocused button should not activate :focus-visible
       await focusLang.zh.click()
       await expect(focusLang.zh).toHaveAttribute('aria-pressed', 'true')
-      const langAfterClick = await focusLang.zh.evaluate((el) => ({
-        focusVisible: el.matches(':focus-visible'),
-        outlineStyle: getComputedStyle(el).outlineStyle,
-      }))
+      const langAfterClick = await focusLang.zh.evaluate((el) => {
+        const inner = el.querySelector(':scope > span')
+        return {
+          focusVisible: el.matches(':focus-visible'),
+          outlineStyle: getComputedStyle(el).outlineStyle,
+          innerOutlineStyle: inner ? getComputedStyle(inner).outlineStyle : null,
+        }
+      })
       assert.equal(langAfterClick.focusVisible, false, `${colorScheme} LanguageSwitcher: pointer click does not trigger :focus-visible`)
       assert.equal(langAfterClick.outlineStyle, 'none', `${colorScheme} LanguageSwitcher: no outline on pointer click`)
-      await assertKeyboardFocusOutline(focusPage, themeBtn, `${colorScheme} ThemeToggle`)
-      await assertKeyboardFocusOutline(focusPage, focusLang.en, `${colorScheme} LanguageSwitcher EN`)
-      await assertKeyboardFocusOutline(focusPage, focusLang.zh, `${colorScheme} LanguageSwitcher ZH`)
+      assert.equal(langAfterClick.innerOutlineStyle, 'none', `${colorScheme} LanguageSwitcher: no inner pill outline on pointer click`)
+      await assertPillFocusOutline(focusPage, themeBtn, themeBtn.locator('> span').first(), `${colorScheme} ThemeToggle`)
+      await assertPillFocusOutline(focusPage, focusLang.en, focusLang.en.locator('> span').first(), `${colorScheme} LanguageSwitcher EN`)
+      await assertPillFocusOutline(focusPage, focusLang.zh, focusLang.zh.locator('> span').first(), `${colorScheme} LanguageSwitcher ZH`)
 
       await focusPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
       await assertKeyboardFocusOutline(focusPage, focusPage.locator('main a[href="/blogs"]').first(), `${colorScheme} blog back link`)
@@ -4161,7 +4223,7 @@ async function main() {
       await assertCodeBlockFocusOutline(focusPage, `${colorScheme} CodeBlock pre`)
       await focusContext.close()
     }
-    pass('Buttons, blog tag filters, and language and theme controls use 2px solid 3px-offset .focus-ring and CodeBlock pre uses unclipped 2px inset outline in light and dark modes')
+    pass('Buttons and blog links use 2px solid 3px-offset .focus-ring, language and theme pills delegate 2px solid 2px-offset focus rings to their 28px tracks/segments, and CodeBlock pre uses unclipped 2px inset outline in light and dark modes')
 
     async function measureLinkUnderlineContrast(locator) {
       return locator.evaluate((el) => {
@@ -4386,9 +4448,9 @@ async function main() {
       await forcedLang.en.click()
       await expect(forcedLang.en).toHaveAttribute('aria-pressed', 'true')
 
-      await assertKeyboardFocusOutline(forcedColorsPage, forcedThemeBtn, `forced-colors ${colorScheme} ThemeToggle`)
-      await assertKeyboardFocusOutline(forcedColorsPage, forcedLang.en, `forced-colors ${colorScheme} LanguageSwitcher EN`)
-      await assertKeyboardFocusOutline(forcedColorsPage, forcedLang.zh, `forced-colors ${colorScheme} LanguageSwitcher ZH`)
+      await assertPillFocusOutline(forcedColorsPage, forcedThemeBtn, forcedThemeBtn.locator('> span').first(), `forced-colors ${colorScheme} ThemeToggle`, { forcedColors: true })
+      await assertPillFocusOutline(forcedColorsPage, forcedLang.en, forcedLang.en.locator('> span').first(), `forced-colors ${colorScheme} LanguageSwitcher EN`, { forcedColors: true })
+      await assertPillFocusOutline(forcedColorsPage, forcedLang.zh, forcedLang.zh.locator('> span').first(), `forced-colors ${colorScheme} LanguageSwitcher ZH`, { forcedColors: true })
 
       await forcedColorsPage.goto(`${baseURL}/blogs`, { waitUntil: 'networkidle' })
       await assertDesktopActiveNavIndicator(forcedColorsPage, '/blogs', colorScheme)

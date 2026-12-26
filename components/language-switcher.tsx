@@ -8,7 +8,9 @@ import { SWITCH_THUMB, SWITCH_TRACK } from "@/components/theme-toggle"
 import { cn } from "@/lib/utils"
 
 const LANGUAGE_BUTTON =
-  "focus-ring relative inline-flex h-11 min-w-11 items-center justify-center rounded-full tracking-normal transition-colors duration-150 focus-visible:z-10"
+  "group relative inline-flex h-11 min-w-11 items-center justify-center rounded-full tracking-normal transition-colors duration-150 focus-visible:z-10 focus-visible:[outline:none]"
+const LANGUAGE_SEGMENT =
+  "inline-flex h-7 w-full items-center justify-center rounded-full group-focus-visible:[outline:2px_solid_hsl(var(--ring))] group-focus-visible:outline-offset-2 group-focus-visible:forced-colors:[outline-color:Highlight]"
 
 /** Two-option language toggle group matching the theme toggle pill aesthetic. */
 export function LanguageSwitcher() {
@@ -77,7 +79,7 @@ export function LanguageSwitcher() {
             : "hover:text-foreground forced-colors:text-[ButtonText]",
         )}
       >
-        EN
+        <span className={LANGUAGE_SEGMENT}>EN</span>
       </button>
       <button
         type="button"
@@ -98,7 +100,7 @@ export function LanguageSwitcher() {
             : "hover:text-foreground forced-colors:text-[ButtonText]",
         )}
       >
-        中文
+        <span className={LANGUAGE_SEGMENT}>中文</span>
       </button>
     </div>
   )
