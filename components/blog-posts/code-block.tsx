@@ -102,8 +102,8 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
         : `已复制 ${label} 代码`
       : copyStatus === "error"
         ? uiLanguage === "en"
-          ? `Copy failed for ${label} code`
-          : `复制失败 ${label} 代码`
+          ? `Failed to copy ${label} code`
+          : `失败：复制 ${label} 代码`
         : uiLanguage === "en"
           ? `Copy ${label} code`
           : `复制 ${label} 代码`
@@ -190,7 +190,7 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
               {copyStatus === "copied" ? (
                 <Bilingual en="Copied" zh="已复制" />
               ) : copyStatus === "error" ? (
-                <Bilingual en="Copy failed" zh="复制失败" />
+                <Bilingual en="Failed" zh="失败" />
               ) : (
                 <Bilingual en="Copy" zh="复制" />
               )}
