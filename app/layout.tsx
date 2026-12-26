@@ -16,8 +16,8 @@ import {
 } from "@/lib/site-metadata"
 
 const inter = localFont({
-  src: "../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
-  weight: "100 900",
+  src: "./fonts/inter-latin-subset-wght-normal.woff2",
+  weight: "400 700",
   style: "normal",
   display: "swap",
   adjustFontFallback: "Arial",
@@ -72,7 +72,7 @@ export default function RootLayout({
             <AnimationProvider>
               <div className="flex min-h-screen flex-col">
                 <Navigation />
-                <main id="main-content" tabIndex={-1} className="site-container flex-1 py-8 outline-none sm:py-12">
+                <main id="main-content" tabIndex={-1} className="site-container flex-1 py-6 outline-none sm:py-12">
                   {children}
                 </main>
                 <Footer />

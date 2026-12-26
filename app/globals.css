@@ -100,12 +100,14 @@
     --tracking-tight: -0.02em;
     --tracking-display: -0.035em;
     --leading-body: 1.72;
+    --leading-display: 1.12;
   }
   :where([lang="zh-CN"]) {
     --tracking-body: 0em;
     --tracking-tight: 0em;
     --tracking-display: 0em;
     --leading-body: 1.84;
+    --leading-display: 1.28;
   }
   :where([lang="en"]:not(.lang-en), [lang="zh-CN"]:not(.lang-zh)) {
     letter-spacing: var(--tracking-body);

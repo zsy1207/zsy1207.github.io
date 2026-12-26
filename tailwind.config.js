@@ -23,6 +23,10 @@ module.exports = {
         tight: "var(--tracking-tight)",
         display: "var(--tracking-display)",
       },
+      // Latin display headings can stay tight; CJK display headings need extra leading when wrapped.
+      lineHeight: {
+        display: "var(--leading-display)",
+      },
       colors: {
         border: "hsl(var(--border))",
         rule: {

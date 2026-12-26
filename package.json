@@ -10,6 +10,7 @@
     "deploy": "next build && echo \"\" > out/.nojekyll && gh-pages -d out -t true",
     "typecheck": "tsc --noEmit --incremental false",
     "font:subset": "node scripts/build-cjk-font-subset.mjs",
+    "font:subset:inter": "node scripts/build-inter-font-subset.mjs",
     "test:bundle": "node tests/bundle-audit.cjs",
     "test:e2e": "node tests/smoke.cjs",
     "test": "tsx --test tests/*.test.ts"

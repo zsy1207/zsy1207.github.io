@@ -189,6 +189,7 @@ test("tailwind.config.js exposes body-foreground and rule semantic tokens under 
     theme?: {
       extend?: {
         colors?: Record<string, unknown>
+        lineHeight?: Record<string, unknown>
       }
     }
   }
@@ -200,6 +201,22 @@ test("tailwind.config.js exposes body-foreground and rule semantic tokens under 
     subtle: "hsl(var(--rule-subtle))",
     strong: "hsl(var(--rule-strong))",
   })
+  assert.equal(
+    config.theme?.extend?.lineHeight?.display,
+    "var(--leading-display)",
+    "Expected theme.extend.lineHeight.display to reference --leading-display",
+  )
+})
+
+test("app/globals.css defines language-aware --leading-display token for English and Chinese", () => {
+  const cssPath = path.resolve(__dirname, "..", "app", "globals.css")
+  const css = fs.readFileSync(cssPath, "utf8")
+
+  const enTokens = extractBlockTokens(css, /:where\(:root,\s*\[lang="en"\]\)\s*\{([^}]*)\}/)
+  const zhTokens = extractBlockTokens(css, /:where\(\[lang="zh-CN"\]\)\s*\{([^}]*)\}/)
+
+  assert.equal(enTokens["--leading-display"], "1.12")
+  assert.equal(zhTokens["--leading-display"], "1.28")
 })
 
 test("app/, components/, and content/ contain no untokenized opacity modifiers on foreground ink or border/divide/ring rules", () => {
