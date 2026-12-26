@@ -2882,6 +2882,149 @@ async function main() {
       )
     }
     pass('1024px/1440px lg desktop header keeps top nav centered and visible, menu hidden, unclipped brands, zero collisions across normal/WCAG spacing, and clears anchor targets')
+
+    for (const viewport of [
+      { width: 1024, height: 768 },
+      { width: 1280, height: 800 },
+      { width: 1440, height: 900 },
+    ]) {
+      await desktopBreakpointPage.setViewportSize(viewport)
+      await desktopBreakpointPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+      await desktopBreakpointPage.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+      for (const language of ['en', 'zh']) {
+        await desktopBreakpointLang[language].click()
+        await expect(desktopBreakpointPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+        await desktopBreakpointPage.evaluate(() => document.fonts.ready)
+
+        const label = `${viewport.width}x${viewport.height} ${language} (200% text resize)`
+        const navLabel = language === 'en' ? 'Main navigation' : '主导航'
+        const navLocator = desktopBreakpointPage.locator(`header nav[aria-label="${navLabel}"]`)
+        const menuBtnLocator = desktopBreakpointPage.locator('button[aria-controls="mobile-navigation"]')
+        await expect(navLocator).toBeHidden()
+        await expect(menuBtnLocator).toBeVisible()
+
+        const metrics = await desktopBreakpointPage.evaluate(() => {
+          const header = document.querySelector('header')
+          const brandLink = document.querySelector('header > div > a')
+          const brandSpan = brandLink.querySelectorAll('span')[1]
+          const controls = Array.from(
+            document.querySelectorAll('header > div > a, header > div > div > button, header > div > div > [role="group"] button'),
+          ).map((el) => {
+            const r = el.getBoundingClientRect()
+            return {
+              name: el.getAttribute('aria-label') || el.innerText.trim(),
+              left: r.left,
+              right: r.right,
+              top: r.top,
+              bottom: r.bottom,
+              width: r.width,
+              height: r.height,
+            }
+          })
+          return {
+            docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+            innerWidth: window.innerWidth,
+            headerHeight: header.getBoundingClientRect().height,
+            scrollPaddingTop: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
+            brandScrollWidth: brandSpan.scrollWidth,
+            brandClientWidth: brandSpan.clientWidth,
+            brandScrollHeight: brandSpan.scrollHeight,
+            brandClientHeight: brandSpan.clientHeight,
+            controls,
+          }
+        })
+
+        assert.ok(metrics.docOverflow <= 1, `${label}: horizontal overflow ${JSON.stringify(metrics)}`)
+        assert.ok(
+          metrics.brandScrollWidth <= metrics.brandClientWidth + 1 && metrics.brandScrollHeight <= metrics.brandClientHeight + 1,
+          `${label}: brand label clipped ${JSON.stringify(metrics)}`,
+        )
+        assert.ok(
+          metrics.scrollPaddingTop >= metrics.headerHeight,
+          `${label}: scroll-padding-top should clear sticky header ${JSON.stringify(metrics)}`,
+        )
+        for (const control of metrics.controls) {
+          assert.ok(
+            control.width >= 44 && control.height >= 44 && control.left >= -1 && control.right <= metrics.innerWidth + 1,
+            `${label} ${control.name}: control out of bounds or below 44px ${JSON.stringify(control)}`,
+          )
+        }
+        for (let i = 0; i < metrics.controls.length; i += 1) {
+          for (let j = i + 1; j < metrics.controls.length; j += 1) {
+            const a = metrics.controls[i]
+            const b = metrics.controls[j]
+            const overlapsX = a.left < b.right - 1 && a.right > b.left + 1
+            const overlapsY = a.top < b.bottom - 1 && a.bottom > b.top + 1
+            assert.ok(
+              !(overlapsX && overlapsY),
+              `${label}: header controls overlap (${a.name} vs ${b.name}): ${JSON.stringify({ a, b })}`,
+            )
+          }
+        }
+
+        await menuBtnLocator.click()
+        await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
+        await expect.poll(() => desktopBreakpointPage.evaluate(() => document.getElementById('mobile-navigation').getBoundingClientRect().height)).toBeGreaterThan(0)
+        const drawerMetrics = await desktopBreakpointPage.evaluate(() => {
+          const headerBar = document.querySelector('header > div')
+          const drawer = document.getElementById('mobile-navigation')
+          const links = Array.from(drawer.querySelectorAll('a')).map((a) => {
+            const r = a.getBoundingClientRect()
+            return { text: a.innerText.trim(), top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }
+          })
+          return {
+            headerBarBottom: headerBar.getBoundingClientRect().bottom,
+            drawerTop: drawer.getBoundingClientRect().top,
+            drawerHeight: drawer.getBoundingClientRect().height,
+            linkCount: links.length,
+            links,
+          }
+        })
+        assert.ok(
+          drawerMetrics.drawerTop >= drawerMetrics.headerBarBottom - 1 && drawerMetrics.drawerHeight > 0 && drawerMetrics.linkCount === 5,
+          `${label}: #mobile-navigation drawer should open cleanly below header bar ${JSON.stringify(drawerMetrics)}`,
+        )
+        await desktopBreakpointPage.keyboard.press('Escape')
+        await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
+      }
+
+      await desktopBreakpointPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+      await desktopBreakpointPage.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+      const zoomScrollCheck = await desktopBreakpointPage.evaluate(() => {
+        const header = document.querySelector('header')
+        const main = document.getElementById('main-content')
+        const scrollPaddingTop = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+        window.scrollTo(0, 600)
+        main.scrollIntoView()
+        return {
+          headerHeight: header.getBoundingClientRect().height,
+          headerBottom: header.getBoundingClientRect().bottom,
+          mainTop: main.getBoundingClientRect().top,
+          scrollPaddingTop,
+        }
+      })
+      assert.ok(
+        zoomScrollCheck.scrollPaddingTop >= zoomScrollCheck.headerHeight,
+        `${viewport.width}x${viewport.height} (200% text resize) scroll-padding-top should clear sticky header: ${JSON.stringify(zoomScrollCheck)}`,
+      )
+      assert.ok(
+        zoomScrollCheck.mainTop >= zoomScrollCheck.headerBottom - 1,
+        `${viewport.width}x${viewport.height} (200% text resize) #main-content should stay below sticky header bottom edge: ${JSON.stringify(zoomScrollCheck)}`,
+      )
+    }
+
+    await desktopBreakpointPage.setViewportSize({ width: 1280, height: 800 })
+    await desktopBreakpointPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    const zoomStyleHandle = await desktopBreakpointPage.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    const resizeMenuBtn = desktopBreakpointPage.locator('button[aria-controls="mobile-navigation"]')
+    await expect(resizeMenuBtn).toBeVisible()
+    await resizeMenuBtn.click()
+    await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
+    await zoomStyleHandle.evaluate((el) => el.remove())
+    await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
+    await expect(resizeMenuBtn).toBeHidden()
+    await expect(desktopBreakpointPage.locator('header > div > nav')).toBeVisible()
+    pass('1024x768, 1280x800, and 1440x900 viewports at 200% text resize fall back to mobile drawer without overlap or overflow and close on return to 100%')
     await desktopBreakpointContext.close()
 
     const initialThemeContext = await browser.newContext({ colorScheme: 'light' })
