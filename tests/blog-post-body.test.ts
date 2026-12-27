@@ -1605,36 +1605,59 @@ test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote ID
   }
 })
 
-test("BlogPostBody renders standalone lightbox figcaption with alt text and bilingual zoom cue, without a floating badge overlay", () => {
+test("BlogPostBody renders standalone lightbox figcaption with alt text, wrapping caption, and interactive bilingual zoom cue without a floating badge overlay", () => {
   const withAltHtml = renderBody("![Codex APP 远程连接HPC指南全文总结](/blog/blog1.webp)")
-  const buttonMatch = withAltHtml.match(/<button\b[^>]*>([\s\S]*?)<\/button>/)
+  const figureMatch = withAltHtml.match(/<figure\b([^>]*)>/)
+  assert.ok(figureMatch, `expected figure wrapper: ${withAltHtml}`)
+  assert.match(figureMatch[1], /\bgroup\b/)
+  assert.match(figureMatch[1], /\bhover:border-accent-ink\/40\b/)
+  assert.match(figureMatch[1], /\bfocus-within:border-accent-ink\/40\b/)
+  assert.match(figureMatch[1], /\btransition-colors\b/)
+
+  const buttonMatch = withAltHtml.match(/<button\b([^>]*)>([\s\S]*?)<\/button>/)
   assert.ok(buttonMatch, `expected figure trigger button: ${withAltHtml}`)
-  assert.doesNotMatch(buttonMatch[1], /<span\b|<svg\b/, `figure trigger button must not overlay a floating badge on the image: ${buttonMatch[1]}`)
+  assert.match(buttonMatch[1], /\bcursor-zoom-in\b/)
+  assert.doesNotMatch(buttonMatch[2], /<span\b|<svg\b/, `figure trigger button must not overlay a floating badge on the image: ${buttonMatch[2]}`)
+  assert.match(buttonMatch[2], /\bcursor-zoom-in\b/)
+  assert.match(buttonMatch[2], /\bgroup-hover:opacity-95\b/)
 
   const figcaptionMatch = withAltHtml.match(/<figcaption\b([^>]*)>([\s\S]*?)<\/figcaption>/)
   assert.ok(figcaptionMatch, `expected figcaption: ${withAltHtml}`)
   assert.doesNotMatch(figcaptionMatch[1], /\blang=/, `figcaption must not carry lang attribute: ${figcaptionMatch[1]}`)
+  assert.match(figcaptionMatch[1], /\bflex-wrap\b/)
+  assert.match(figcaptionMatch[1], /\bgap-x-3\b/)
+  assert.match(figcaptionMatch[1], /\bgap-y-1\b/)
   assert.match(figcaptionMatch[1], /\bjustify-between\b/)
   const captionSpanMatch = figcaptionMatch[2].match(/<span\b([^>]*)>Codex APP 远程连接HPC指南全文总结<\/span>/)
   assert.ok(captionSpanMatch, `expected source caption span: ${figcaptionMatch[2]}`)
   assert.doesNotMatch(captionSpanMatch[1], /\blang=/, `source caption span must inherit content language: ${captionSpanMatch[1]}`)
-  assert.match(figcaptionMatch[2], /<svg\b[^>]*aria-hidden="true"/)
-  assert.match(
-    figcaptionMatch[2],
-    /<span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span>/,
+  assert.match(captionSpanMatch[1], /\bbreak-words\b/)
+  assert.doesNotMatch(captionSpanMatch[1], /\btruncate\b/)
+  const cueButtonMatch = figcaptionMatch[2].match(
+    /<button\b([^>]*)><svg\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg><span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span><\/button>/,
   )
+  assert.ok(cueButtonMatch, `expected interactive zoom cue button: ${figcaptionMatch[2]}`)
+  assert.match(cueButtonMatch[1], /\btype="button"/)
+  assert.match(cueButtonMatch[1], /\btabindex="-1"/)
+  assert.match(cueButtonMatch[1], /\baria-hidden="true"/)
+  assert.match(cueButtonMatch[1], /\bcursor-zoom-in\b/)
+  assert.match(cueButtonMatch[1], /\bgroup-hover:text-accent-ink\b/)
+  assert.match(cueButtonMatch[1], /\bprint:hidden\b/)
+  assert.match(cueButtonMatch[1], /\bml-auto\b/)
 
   const emptyAltHtml = renderBody("![](/blog/blog1.webp)")
   const emptyFigcaptionMatch = emptyAltHtml.match(/<figcaption\b([^>]*)>([\s\S]*?)<\/figcaption>/)
   assert.ok(emptyFigcaptionMatch, `expected figcaption for empty alt: ${emptyAltHtml}`)
   assert.doesNotMatch(emptyFigcaptionMatch[1], /\blang=/, `empty-alt figcaption must not carry lang attribute: ${emptyFigcaptionMatch[1]}`)
   assert.match(emptyFigcaptionMatch[1], /\bjustify-center\b/)
+  assert.match(emptyFigcaptionMatch[1], /\bprint:hidden\b/)
   assert.doesNotMatch(emptyFigcaptionMatch[1], /\bjustify-between\b/)
   assert.doesNotMatch(emptyFigcaptionMatch[2], /\btruncate\b/)
-  assert.match(
-    emptyFigcaptionMatch[2],
-    /<span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span>/,
+  const emptyCueButtonMatch = emptyFigcaptionMatch[2].match(
+    /<button\b([^>]*)><svg\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg><span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span><\/button>/,
   )
+  assert.ok(emptyCueButtonMatch, `expected interactive zoom cue button for empty alt: ${emptyFigcaptionMatch[2]}`)
+  assert.doesNotMatch(emptyCueButtonMatch[1], /\bml-auto\b/)
 })
 
 test("BlogPostRoute preserves source image caption language inside bilingual articles while tagging only the zoom cue with UI language", () => {
@@ -1705,9 +1728,11 @@ test("BlogPostRoute preserves source image caption language inside bilingual art
       )
 
       const zoomCueMatch = figcaptionMatch[2].match(
-        /<span\b([^>]*\bprint:hidden\b[^>]*)><svg\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg><span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span><\/span>/,
+        /<button\b([^>]*\bprint:hidden\b[^>]*)><svg\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg><span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span><\/button>/,
       )
-      assert.ok(zoomCueMatch, `expected localized print:hidden zoom-cue span for ${tc.slug}: ${figcaptionMatch[2]}`)
+      assert.ok(zoomCueMatch, `expected localized print:hidden zoom-cue button for ${tc.slug}: ${figcaptionMatch[2]}`)
+      assert.match(zoomCueMatch[1], /\btabindex="-1"/)
+      assert.match(zoomCueMatch[1], /\baria-hidden="true"/)
       assert.doesNotMatch(
         zoomCueMatch[1],
         /\blang=/,

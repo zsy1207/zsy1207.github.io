@@ -158,7 +158,7 @@ export function BlogImageLightbox({
   const zoomedViewportLabel = getZoomedImageViewportLabel(uiLanguage, alt)
 
   return (
-    <figure className="my-6 overflow-hidden rounded-xl border border-rule-strong bg-card shadow-media">
+    <figure className="group my-6 overflow-hidden rounded-xl border border-rule-strong bg-card shadow-media transition-colors duration-150 hover:border-accent-ink/40 focus-within:border-accent-ink/40">
       <div className="relative bg-secondary">
         {!ready && (
           <span id={triggerLabelId} className="sr-only">
@@ -176,7 +176,7 @@ export function BlogImageLightbox({
           onClick={openLightbox}
           aria-label={ready ? triggerAriaLabel : undefined}
           aria-labelledby={ready ? undefined : triggerLabelId}
-          className="focus-ring focus-ring-inset group relative block w-full p-2"
+          className="focus-ring focus-ring-inset relative block w-full cursor-zoom-in p-2"
           style={{ textAlign: "left" }}
         >
           <img
@@ -189,24 +189,31 @@ export function BlogImageLightbox({
             loading={resolvedLoading === "lazy" ? "lazy" : undefined}
             decoding="async"
             alt={alt}
-            className="block h-auto w-full rounded-lg object-cover dark:brightness-[0.9] dark:contrast-[1.03]"
+            className="block h-auto w-full cursor-zoom-in rounded-lg object-cover transition-opacity duration-150 group-hover:opacity-95 dark:brightness-[0.9] dark:contrast-[1.03]"
           />
         </button>
       </div>
       <figcaption
         className={cn(
-          "flex items-center gap-3 border-t border-rule bg-secondary px-4 py-2 text-xs text-muted-foreground",
+          "flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule bg-secondary px-4 py-2 text-xs text-muted-foreground",
           captionText ? "justify-between" : "justify-center print:hidden",
         )}
       >
         {captionText && (
-          <span className="min-w-0 truncate text-left">
+          <span className="min-w-0 break-words text-left">
             {captionText}
           </span>
         )}
-        <span
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
           lang={ready ? langTag : undefined}
-          className="inline-flex shrink-0 items-center gap-1 print:hidden"
+          onClick={openLightbox}
+          className={cn(
+            "inline-flex shrink-0 cursor-zoom-in items-center gap-1 font-medium text-muted-foreground transition-colors duration-150 group-hover:text-accent-ink group-focus-within:text-accent-ink print:hidden",
+            captionText && "ml-auto",
+          )}
         >
           <svg
             viewBox="0 0 24 24"
@@ -224,7 +231,7 @@ export function BlogImageLightbox({
             <line x1="8" x2="14" y1="11" y2="11" />
           </svg>
           <Bilingual en="Click to zoom" zh="点击放大" />
-        </span>
+        </button>
       </figcaption>
 
       <dialog
