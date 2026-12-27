@@ -11,9 +11,9 @@ export function ResumePage() {
     <>
       <div
         data-testid="resume-print-header"
-        className="mb-6 hidden border-b border-rule pb-4 print:block"
+        className="hidden pb-6 print:block"
       >
-        <p className="text-2xl font-semibold tracking-display text-foreground">
+        <p className="text-[1.75rem] font-semibold leading-display tracking-display text-foreground">
           <Bilingual en="Shiyang (Zephyr) Zhou" zh="周世扬" />
         </p>
         <p className="mt-1 text-sm text-body-foreground">
@@ -28,7 +28,10 @@ export function ResumePage() {
             return (
               <li key={link.icon} className="break-all">
                 <span className="font-medium text-body-foreground">
-                  <Bilingual en={getSocialLinkLabel(link, "en")} zh={getSocialLinkLabel(link, "zh")} />:{" "}
+                  <Bilingual
+                    en={`${getSocialLinkLabel(link, "en")}: `}
+                    zh={`${getSocialLinkLabel(link, "zh")}：`}
+                  />
                 </span>
                 <a href={link.href} className="text-muted-foreground no-underline">
                   {displayValue}
@@ -39,7 +42,10 @@ export function ResumePage() {
         </ul>
       </div>
 
-      <PageHeader title={<Bilingual en={RESUME_COPY.title.en} zh={RESUME_COPY.title.zh} />}>
+      <PageHeader
+        title={<Bilingual en={RESUME_COPY.title.en} zh={RESUME_COPY.title.zh} />}
+        className="print:hidden"
+      >
         <a
           href="/周世扬_复旦大学_简历.pdf"
           download

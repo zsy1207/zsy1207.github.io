@@ -5974,6 +5974,8 @@ async function main() {
           const footer = document.querySelector('footer')
           const downloadBtn = document.querySelector('main a[download]')
           const printHeader = document.querySelector('[data-testid="resume-print-header"]')
+          const pageHeader = document.querySelector('main h1')?.parentElement?.parentElement ?? null
+          const printHeaderName = printHeader?.querySelector('p') ?? null
           const firstSection = document.querySelector('main section')
           const bodyForegroundColors = Array.from(document.querySelectorAll('main .text-body-foreground')).map(
             (el) => getComputedStyle(el).color,
@@ -6003,7 +6005,10 @@ async function main() {
               ruleStrong: rootStyle.getPropertyValue('--rule-strong').trim(),
             },
             bodyForegroundColors,
-            printHeaderBorderColor: printHeader ? getComputedStyle(printHeader).borderBottomColor : null,
+            printHeaderBorderWidth: printHeader ? getComputedStyle(printHeader).borderBottomWidth : null,
+            printHeaderNameFontSize: printHeaderName ? getComputedStyle(printHeaderName).fontSize : null,
+            pageHeaderDisplay: pageHeader ? getComputedStyle(pageHeader).display : null,
+            sectionRuleWidth: firstSection ? getComputedStyle(firstSection).borderTopWidth : null,
             sectionRuleColor: firstSection ? getComputedStyle(firstSection).borderTopColor : null,
             skipLinkDisplay: skipLink ? getComputedStyle(skipLink).display : null,
             headerDisplay: header ? getComputedStyle(header).display : null,
@@ -6043,17 +6048,35 @@ async function main() {
             `print /resume (${theme}/${language}): .text-body-foreground (${color}) must have dark-ink contrast on white, got ${ratio.toFixed(2)}:1`,
           )
         }
-        for (const [label, borderColor] of [
-          ['print header border-rule', resumePrintMetrics.printHeaderBorderColor],
-          ['section border-rule', resumePrintMetrics.sectionRuleColor],
-        ]) {
-          assert.ok(borderColor, `print /resume (${theme}/${language}): expected ${label} color`)
-          const [r, g, b] = parseRgba(borderColor)
-          assert.ok(
-            r >= 200 && g >= 200 && b >= 200,
-            `print /resume (${theme}/${language}): ${label} (${borderColor}) must resolve to a light hairline color`,
-          )
-        }
+        assert.equal(
+          resumePrintMetrics.printHeaderBorderWidth,
+          '0px',
+          `print /resume (${theme}/${language}): print header must not render a duplicate bottom border`,
+        )
+        assert.equal(
+          resumePrintMetrics.printHeaderNameFontSize,
+          '28px',
+          `print /resume (${theme}/${language}): candidate name must scale to 1.75rem (28px)`,
+        )
+        assert.equal(
+          resumePrintMetrics.pageHeaderDisplay,
+          'none',
+          `print /resume (${theme}/${language}): web PageHeader must be hidden in print`,
+        )
+        assert.equal(
+          resumePrintMetrics.sectionRuleWidth,
+          '1px',
+          `print /resume (${theme}/${language}): first section must provide the single divider rule`,
+        )
+        assert.ok(
+          resumePrintMetrics.sectionRuleColor,
+          `print /resume (${theme}/${language}): expected section border-rule color`,
+        )
+        const [ruleR, ruleG, ruleB] = parseRgba(resumePrintMetrics.sectionRuleColor)
+        assert.ok(
+          ruleR >= 200 && ruleG >= 200 && ruleB >= 200,
+          `print /resume (${theme}/${language}): section border-rule (${resumePrintMetrics.sectionRuleColor}) must resolve to a light hairline color`,
+        )
         assert.equal(resumePrintMetrics.skipLinkDisplay, 'none', `print /resume (${theme}/${language}): skip link hidden`)
         assert.equal(resumePrintMetrics.headerDisplay, 'none', `print /resume (${theme}/${language}): header hidden`)
         assert.equal(resumePrintMetrics.footerDisplay, 'none', `print /resume (${theme}/${language}): footer hidden`)
@@ -6068,7 +6091,7 @@ async function main() {
           `print /resume (${theme}/${language}): identity header includes Fudan University affiliation`,
         )
         assert.ok(
-          resumePrintMetrics.printHeaderText.includes(language === 'en' ? 'Email: zhoushiyang1207@outlook.com' : '邮箱: zhoushiyang1207@outlook.com'),
+          resumePrintMetrics.printHeaderText.includes(language === 'en' ? 'Email: zhoushiyang1207@outlook.com' : '邮箱：zhoushiyang1207@outlook.com'),
           `print /resume (${theme}/${language}): identity header includes localized Email label and plain-text email`,
         )
         assert.ok(
