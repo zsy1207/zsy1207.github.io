@@ -2282,7 +2282,7 @@ async function main() {
     pass('mobile menu closes after navigation')
 
     await menuButton.click()
-    await page.locator('main h1').click()
+    await page.locator('.mobile-navigation-scrim').click({ position: { x: 10, y: 700 } })
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
     pass('mobile menu closes on outside pointer interaction')
 
@@ -5196,12 +5196,16 @@ async function main() {
       const mobileCanvasBg = await mobileForcedPage.evaluate(() => getComputedStyle(document.body).backgroundColor)
       const mobileActiveStyle = await mobileForcedPage.locator('#mobile-navigation a[aria-current="page"]').evaluate((el) => {
         const computed = getComputedStyle(el)
+        const before = getComputedStyle(el, '::before')
         return {
           borderTopWidth: computed.borderTopWidth,
           borderTopStyle: computed.borderTopStyle,
           borderTopColor: computed.borderTopColor,
           backgroundColor: computed.backgroundColor,
           color: computed.color,
+          cueBorderLeftWidth: before.borderLeftWidth,
+          cueBorderLeftStyle: before.borderLeftStyle,
+          cueBorderLeftColor: before.borderLeftColor,
         }
       })
       const mobileInactiveStyle = await mobileForcedPage.locator('#mobile-navigation a:not([aria-current="page"])').first().evaluate((el) => {
@@ -5217,6 +5221,9 @@ async function main() {
       assert.equal(mobileActiveStyle.borderTopWidth, '2px', `forced-colors ${colorScheme} mobile nav: active link has 2px border`)
       assert.equal(mobileActiveStyle.borderTopStyle, 'solid', `forced-colors ${colorScheme} mobile nav: active link has solid border`)
       assert.notEqual(mobileActiveStyle.borderTopColor, mobileInactiveStyle.borderTopColor, `forced-colors ${colorScheme} mobile nav: active link border color differs from inactive link`)
+      assert.equal(mobileActiveStyle.cueBorderLeftWidth, '2px', `forced-colors ${colorScheme} mobile nav: active cue has 2px left bar`)
+      assert.equal(mobileActiveStyle.cueBorderLeftStyle, 'solid', `forced-colors ${colorScheme} mobile nav: active cue has solid left bar`)
+      assert.equal(mobileActiveStyle.cueBorderLeftColor, mobileActiveStyle.borderTopColor, `forced-colors ${colorScheme} mobile nav: active cue maps to Highlight`)
       const mobileActiveContrast = computeForcedColorsContrast(mobileActiveStyle.color, mobileActiveStyle.backgroundColor, mobileCanvasBg)
       assert.ok(
         mobileActiveContrast >= 4.5,
@@ -7131,6 +7138,132 @@ async function main() {
     )
     await desktopFoldContext.close()
     pass('mobile homepage fits above the fold at 390x844 and 375x812 in EN and ZH with 100% visible footer, 44px coarse social targets, and unchanged 1280x800 desktop layout')
+
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+    ]) {
+      for (const theme of ['light', 'dark']) {
+        const drawerCtx = await browser.newContext({ viewport, colorScheme: theme })
+        await drawerCtx.addInitScript((savedTheme) => {
+          localStorage.setItem('theme', savedTheme)
+          localStorage.setItem('language', 'en')
+        }, theme)
+        const drawerPage = await newPage(drawerCtx)
+        collectBrowserErrors(drawerPage, errors)
+        await drawerPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+        if (theme === 'dark') {
+          await expect(drawerPage.locator('html')).toHaveClass(/\bdark\b/)
+        } else {
+          await expect(drawerPage.locator('html')).not.toHaveClass(/\bdark\b/)
+        }
+
+        const label = `mobile drawer ${viewport.width}x${viewport.height} ${theme}`
+        const openBtn = drawerPage.getByRole('button', { name: 'Open menu', exact: true })
+        const drawer = drawerPage.locator('#mobile-navigation')
+        const scrim = drawerPage.locator('.mobile-navigation-scrim')
+
+        await expect(drawer).toHaveAttribute('data-state', 'closed')
+        await expect(scrim).toHaveAttribute('data-state', 'closed')
+        await expect(scrim).toHaveAttribute('aria-hidden', 'true')
+
+        await openBtn.click()
+        await expect(drawer).toHaveAttribute('data-state', 'open')
+        await expect(scrim).toHaveAttribute('data-state', 'open')
+        await expect.poll(() => drawerPage.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.mobile-navigation-scrim')).opacity))).toBe(1)
+
+        const metrics = await drawerPage.evaluate(() => {
+          const probe = (colorExpr) => {
+            const el = document.createElement('span')
+            el.style.color = colorExpr
+            document.body.appendChild(el)
+            const resolved = getComputedStyle(el).color
+            el.remove()
+            return resolved
+          }
+          const headerEl = document.querySelector('header.site-header')
+          const surfaceEl = document.querySelector('#mobile-navigation > div > div')
+          const scrimEl = document.querySelector('.mobile-navigation-scrim')
+          const activeLink = document.querySelector('#mobile-navigation a[aria-current="page"]')
+          const inactiveLink = document.querySelector('#mobile-navigation a:not([aria-current="page"])')
+          const headerStyle = getComputedStyle(headerEl)
+          const surfaceStyle = getComputedStyle(surfaceEl)
+          const scrimStyle = getComputedStyle(scrimEl)
+          const activeBefore = getComputedStyle(activeLink, '::before')
+          const inactiveBefore = getComputedStyle(inactiveLink, '::before')
+          return {
+            bodyBg: getComputedStyle(document.body).backgroundColor,
+            surfaceBg: surfaceStyle.backgroundColor,
+            surfaceBorderBottomWidth: surfaceStyle.borderBottomWidth,
+            surfaceBorderBottomStyle: surfaceStyle.borderBottomStyle,
+            surfaceBorderBottomColor: surfaceStyle.borderBottomColor,
+            expectedPopover: probe('hsl(var(--popover) / 0.98)'),
+            expectedRuleStrong: probe('hsl(var(--rule-strong))'),
+            expectedAccentInk: probe('hsl(var(--accent-ink))'),
+            headerZIndex: Number(headerStyle.zIndex),
+            scrimZIndex: Number(scrimStyle.zIndex),
+            scrimPosition: scrimStyle.position,
+            scrimBg: scrimStyle.backgroundColor,
+            scrimVisibility: scrimStyle.visibility,
+            scrimPointerEvents: scrimStyle.pointerEvents,
+            scrimTabIndex: scrimEl.tabIndex,
+            drawerBottom: document.getElementById('mobile-navigation').getBoundingClientRect().bottom,
+            activeCueContent: activeBefore.content,
+            activeCueWidth: activeBefore.borderLeftWidth,
+            activeCueStyle: activeBefore.borderLeftStyle,
+            activeCueColor: activeBefore.borderLeftColor,
+            inactiveCueContent: inactiveBefore.content,
+          }
+        })
+
+        assert.equal(metrics.surfaceBg, metrics.expectedPopover, `${label}: drawer surface should use --popover/[0.98], got ${metrics.surfaceBg}`)
+        if (theme === 'dark') {
+          assert.notEqual(metrics.surfaceBg, metrics.bodyBg, `${label}: dark drawer surface should elevate above --background`)
+        }
+        assert.equal(metrics.surfaceBorderBottomWidth, '1px', `${label}: drawer bottom border width`)
+        assert.equal(metrics.surfaceBorderBottomStyle, 'solid', `${label}: drawer bottom border style`)
+        assert.equal(metrics.surfaceBorderBottomColor, metrics.expectedRuleStrong, `${label}: drawer bottom border should use --rule-strong`)
+        assert.equal(metrics.scrimPosition, 'fixed', `${label}: scrim position`)
+        assert.ok(metrics.scrimZIndex < metrics.headerZIndex, `${label}: scrim z-index (${metrics.scrimZIndex}) must sit below header (${metrics.headerZIndex})`)
+        assert.equal(metrics.scrimVisibility, 'visible', `${label}: scrim visible when open`)
+        assert.equal(metrics.scrimPointerEvents, 'auto', `${label}: scrim interactive when open`)
+        assert.ok(metrics.scrimTabIndex < 0, `${label}: scrim must not be keyboard focusable`)
+        const scrimRgba = parseRgba(metrics.scrimBg)
+        assert.ok(scrimRgba && scrimRgba[3] > 0 && scrimRgba[3] < 1, `${label}: scrim background should be semi-transparent, got ${metrics.scrimBg}`)
+        assert.notEqual(metrics.activeCueContent, 'none', `${label}: active mobile link should render ::before cue`)
+        assert.equal(metrics.activeCueWidth, '2px', `${label}: active mobile link cue should be 2px wide`)
+        assert.equal(metrics.activeCueStyle, 'solid', `${label}: active mobile link cue should be solid`)
+        assert.equal(metrics.activeCueColor, metrics.expectedAccentInk, `${label}: active mobile link cue should use --accent-ink`)
+        assert.equal(metrics.inactiveCueContent, 'none', `${label}: inactive mobile link should not render ::before cue`)
+
+        const clickY = Math.min(viewport.height - 20, Math.ceil(metrics.drawerBottom) + 40)
+        await scrim.click({ position: { x: 20, y: clickY } })
+        await expect(drawer).toHaveAttribute('data-state', 'closed')
+        await expect(scrim).toHaveAttribute('data-state', 'closed')
+
+        await openBtn.click()
+        await expect(drawer).toHaveAttribute('data-state', 'open')
+        await drawerPage.keyboard.press('Escape')
+        await expect(drawer).toHaveAttribute('data-state', 'closed')
+        await expect(scrim).toHaveAttribute('data-state', 'closed')
+        await expect(openBtn).toBeFocused()
+
+        await openBtn.click()
+        await expect(scrim).toHaveAttribute('data-state', 'open')
+        await drawerPage.emulateMedia({ media: 'print' })
+        const printScrimDisplay = await scrim.evaluate((el) => getComputedStyle(el).display)
+        assert.equal(printScrimDisplay, 'none', `${label}: scrim must be hidden in print media`)
+        await drawerPage.emulateMedia({ media: 'screen' })
+
+        await drawerPage.setViewportSize({ width: 1024, height: 800 })
+        await expect(drawer).toHaveAttribute('data-state', 'closed')
+        const desktopScrimDisplay = await scrim.evaluate((el) => getComputedStyle(el).display)
+        assert.equal(desktopScrimDisplay, 'none', `${label}: scrim must be hidden at min-width 64rem (1024px)`)
+
+        await drawerCtx.close()
+      }
+    }
+    pass('mobile drawer uses elevated --popover surface, --rule-strong bottom border, z-40 backdrop scrim, and 2px --accent-ink active cue at 390x844 and 768x1024 in light and dark modes')
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')

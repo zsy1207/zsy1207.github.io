@@ -194,7 +194,7 @@ export function Navigation() {
           className="mobile-navigation data-[state=open]:shadow-drawer"
         >
           <div className="min-h-0 overflow-hidden">
-            <div className="border-t border-rule bg-background/[0.98] backdrop-blur-md">
+            <div className="border-t border-t-rule border-b border-b-rule-strong bg-popover/[0.98] backdrop-blur-md">
               <nav
                 aria-label={ready ? (language === "en" ? "Mobile navigation" : "移动导航") : undefined}
                 aria-labelledby={ready ? undefined : mobileNavLabelId}
@@ -214,7 +214,7 @@ export function Navigation() {
                     tabIndex={mobileMenuOpen ? undefined : -1}
                     aria-current={isNavItemActive(pathname, item.href) ? "page" : undefined}
                     className={cn(
-                      "focus-ring flex min-h-11 items-center rounded-md border border-transparent px-3 py-2 text-sm font-medium transition-colors duration-150 hover:bg-accent/70",
+                      "focus-ring mobile-nav-link relative flex min-h-11 items-center rounded-md border border-transparent px-3.5 py-2 text-sm font-medium transition-colors duration-150 hover:bg-accent/70",
                       isNavItemActive(pathname, item.href)
                         ? "bg-accent text-foreground forced-colors:border-2 forced-colors:border-[Highlight] forced-colors:bg-[Canvas] forced-colors:text-[CanvasText]"
                         : "text-muted-foreground hover:text-foreground",
@@ -228,6 +228,12 @@ export function Navigation() {
           </div>
         </div>
       </header>
+      <div
+        aria-hidden="true"
+        data-state={mobileMenuOpen ? "open" : "closed"}
+        onClick={() => setMobileMenuOpen(false)}
+        className="mobile-navigation-scrim fixed inset-0 z-40 print:hidden"
+      />
     </>
   )
 }
