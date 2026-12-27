@@ -3681,7 +3681,13 @@ async function main() {
     const preHydrationEnBlogState = await enBlogPage.evaluate(() => {
       const contentBoundary = document.querySelector('article > div[lang]')
       const codeBlockZhSpans = Array.from(document.querySelectorAll('article button .lang-zh'))
-      const lightboxCaptionZh = document.querySelector('figure figcaption .lang-zh')
+      const lightboxFigure = document.querySelector('article figure')
+      const lightboxTrigger = lightboxFigure?.querySelector('button')
+      const lightboxFigcaption = lightboxFigure?.querySelector('figcaption')
+      const lightboxSourceCaption = lightboxFigcaption?.querySelector(':scope > span')
+      const captionRect = lightboxSourceCaption?.getBoundingClientRect()
+      const figureStyle = lightboxFigure ? getComputedStyle(lightboxFigure) : null
+      const triggerStyle = lightboxTrigger ? getComputedStyle(lightboxTrigger) : null
       const hiddenEnSpans = Array.from(document.querySelectorAll('article .lang-en'))
       window.__preHydrationCopyButton = document.activeElement
       return {
@@ -3693,9 +3699,17 @@ async function main() {
         codeBlockZhAllVisible: codeBlockZhSpans.length > 0 && codeBlockZhSpans.every((el) => getComputedStyle(el).display !== 'none'),
         codeBlockZhAllLangZh: codeBlockZhSpans.length > 0 && codeBlockZhSpans.every((el) => el.closest('[lang]')?.getAttribute('lang') === 'zh-CN'),
         codeBlockZhParentNotLangEn: codeBlockZhSpans.length > 0 && codeBlockZhSpans.every((el) => el.closest('button')?.getAttribute('lang') !== 'en'),
-        lightboxCaptionDisplay: lightboxCaptionZh ? getComputedStyle(lightboxCaptionZh).display : null,
-        lightboxCaptionLang: lightboxCaptionZh ? lightboxCaptionZh.closest('[lang]')?.getAttribute('lang') : null,
-        lightboxFigcaptionAttrLang: lightboxCaptionZh?.closest('figcaption')?.getAttribute('lang') ?? null,
+        lightboxCaptionVisible: Boolean(lightboxSourceCaption && captionRect && captionRect.width > 0 && captionRect.height > 0 && getComputedStyle(lightboxSourceCaption).display !== 'none' && getComputedStyle(lightboxSourceCaption).visibility !== 'hidden'),
+        lightboxCaptionText: lightboxFigcaption?.textContent?.trim() ?? null,
+        lightboxCaptionLang: lightboxSourceCaption?.closest('[lang]')?.getAttribute('lang') ?? null,
+        lightboxCaptionAttrLang: lightboxSourceCaption ? lightboxSourceCaption.getAttribute('lang') : 'missing',
+        lightboxFigcaptionAttrLang: lightboxFigcaption ? lightboxFigcaption.getAttribute('lang') : 'missing',
+        lightboxCaptionHasCue: Boolean(lightboxFigcaption?.querySelector('svg, .lang-en, .lang-zh') || /Click to zoom|点击放大/.test(lightboxFigcaption?.textContent || '')),
+        lightboxImageAlt: lightboxTrigger?.querySelector('img')?.getAttribute('alt') ?? null,
+        lightboxFigureBorders: figureStyle ? [figureStyle.borderTopWidth, figureStyle.borderRightWidth, figureStyle.borderBottomWidth, figureStyle.borderLeftWidth] : null,
+        lightboxFigureShadow: figureStyle?.boxShadow ?? null,
+        lightboxFigureBackground: figureStyle?.backgroundColor ?? null,
+        lightboxTriggerPadding: triggerStyle ? [triggerStyle.paddingTop, triggerStyle.paddingRight, triggerStyle.paddingBottom, triggerStyle.paddingLeft] : null,
         allEnHidden: hiddenEnSpans.length > 0 && hiddenEnSpans.every((el) => getComputedStyle(el).display === 'none'),
       }
     })
@@ -3706,9 +3720,17 @@ async function main() {
     assert.equal(preHydrationEnBlogState.codeBlockZhAllVisible, true, `CodeBlock/Lightbox Chinese labels must be visible before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
     assert.equal(preHydrationEnBlogState.codeBlockZhAllLangZh, true, `CodeBlock/Lightbox Chinese labels must resolve lang='zh-CN': ${JSON.stringify(preHydrationEnBlogState)}`)
     assert.equal(preHydrationEnBlogState.codeBlockZhParentNotLangEn, true, `CodeBlock/Lightbox buttons must not wrap Bilingual Chinese labels in lang='en' before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
-    assert.notEqual(preHydrationEnBlogState.lightboxCaptionDisplay, 'none', `Lightbox Chinese figcaption must be visible before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
-    assert.equal(preHydrationEnBlogState.lightboxCaptionLang, 'zh-CN', `Lightbox Chinese figcaption label must resolve lang='zh-CN': ${JSON.stringify(preHydrationEnBlogState)}`)
-    assert.equal(preHydrationEnBlogState.lightboxFigcaptionAttrLang, null, `Lightbox figcaption must not carry hardcoded lang='en' before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxCaptionVisible, true, `English source figcaption must remain visible before hydration with zh UI: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxCaptionText, 'English diagram', `Figcaption must contain only the original source caption: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxImageAlt, 'English diagram', `Lightbox image must preserve the source alt text: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxCaptionLang, 'en', `English source caption must inherit the English article language in zh UI: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxCaptionAttrLang, null, `Source caption must not override article language: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxFigcaptionAttrLang, null, `Lightbox figcaption must not override article language before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxCaptionHasCue, false, `No localized zoom cue or icon may be rendered in the source figcaption: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.deepEqual(preHydrationEnBlogState.lightboxFigureBorders, ['0px', '0px', '0px', '0px'], `Lightbox figure must not have an outer border: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxFigureShadow, 'none', `Lightbox figure must not have an outer shadow: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxFigureBackground, 'rgba(0, 0, 0, 0)', `Lightbox figure must not have an outer background frame: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.deepEqual(preHydrationEnBlogState.lightboxTriggerPadding, ['0px', '0px', '0px', '0px'], `Lightbox trigger must not introduce image inset padding: ${JSON.stringify(preHydrationEnBlogState)}`)
     assert.equal(preHydrationEnBlogState.allEnHidden, true, `English bilingual UI variants must be display:none before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
 
     // Hydrate the English-only blog fixture and verify focus preservation, explicit lang='en', and zero warnings.
