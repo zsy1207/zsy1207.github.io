@@ -5466,6 +5466,7 @@ async function main() {
           const scrollYWhileOpen = await blogCuePage.evaluate(() => window.scrollY)
           assert.equal(scrollYWhileOpen, scrollYBeforeOpen, `${scenarioName}: background window.scrollY must not move while lightbox is open`)
         }
+        const dialogHeader = dialog.locator('> div > div').first()
         const dialogZoomBtn = dialog.locator('button[aria-pressed]')
         const dialogCloseBtn = dialog.locator('button:not([aria-pressed])')
         const dialogViewport = dialog.locator('> div > div').nth(1)
@@ -5476,6 +5477,32 @@ async function main() {
         const zoomUnpressed = await readToggleSnapshot(dialogZoomBtn)
         assert.equal(zoomUnpressed.ariaLabel, null, `${scenarioName} (${locale.code}): lightbox zoom button must not override aria-label`)
         assert.equal(zoomUnpressed.visibleText, locale.zoomName, `${scenarioName} (${locale.code}): lightbox zoom static visible label`)
+
+        if (forcedColors === 'none') {
+          const headerBg = await dialogHeader.evaluate((el) => getComputedStyle(el).backgroundColor)
+          const closeResting = await readToggleSnapshot(dialogCloseBtn)
+          for (const [label, btn, resting] of [
+            ['zoom', dialogZoomBtn, zoomUnpressed],
+            ['close', dialogCloseBtn, closeResting],
+          ]) {
+            const borderContrast = computeCompositedContrast(resting.borderTopColor, [headerBg])
+            assert.ok(
+              borderContrast.ratio >= 3,
+              `${scenarioName} (${locale.code}): unpressed lightbox ${label} button border (${resting.borderTopColor}) contrast ${borderContrast.ratio}:1 against header (${headerBg}) must be >= 3:1`,
+            )
+            await btn.hover()
+            await expect.poll(async () => {
+              const hovered = await readToggleSnapshot(btn)
+              return (
+                hovered.borderTopColor !== resting.borderTopColor ||
+                hovered.backgroundColor !== resting.backgroundColor
+              )
+            }, {
+              message: `${scenarioName} (${locale.code}): lightbox ${label} button hover must update border or background color`,
+            }).toBe(true)
+          }
+          await blogCuePage.mouse.move(0, 0)
+        }
 
         await dialogZoomBtn.focus()
         await blogCuePage.keyboard.press('Enter')

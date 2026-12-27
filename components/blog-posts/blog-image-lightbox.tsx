@@ -20,6 +20,12 @@ interface BlogImageLightboxProps {
   alt: string
 }
 
+const LIGHTBOX_HEADER_BUTTON_BASE =
+  "focus-ring inline-flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-[background-color,border-color,box-shadow,color] duration-150 ease-out motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+
+const LIGHTBOX_HEADER_CONTROL_SURFACE =
+  "border-control-border bg-card text-foreground shadow-control-outline hover:border-foreground/60 hover:bg-secondary/70 active:bg-secondary"
+
 export function getZoomedImageViewportLabel(language: Language, alt?: string): string {
   const trimmedAlt = alt?.trim()
   if (language === "en") {
@@ -258,14 +264,14 @@ export function BlogImageLightbox({
                     )
                   }
                   onClick={() => setIsZoomed((prev) => !prev)}
-                  className="focus-ring inline-flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+                  className={LIGHTBOX_HEADER_BUTTON_BASE}
                   pressedClassName="border-primary bg-primary text-primary-foreground shadow-control-subtle forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]"
-                  unpressedClassName="border-border bg-secondary text-foreground hover:text-accent-ink"
+                  unpressedClassName={LIGHTBOX_HEADER_CONTROL_SURFACE}
                 />
                 <button
                   type="button"
                   onClick={closeLightbox}
-                  className="focus-ring inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:text-accent-ink [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+                  className={cn(LIGHTBOX_HEADER_BUTTON_BASE, LIGHTBOX_HEADER_CONTROL_SURFACE)}
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{closeLabel}</span>
