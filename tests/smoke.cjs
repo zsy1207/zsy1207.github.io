@@ -2678,9 +2678,15 @@ async function main() {
         })
         assert.equal(
           brandMetrics.text,
-          language === 'en' ? 'Shiyang Zhou' : '周世扬',
+          language === 'en' ? 'S. Zhou' : '周世扬',
           `${label}: unexpected brand text ${JSON.stringify(brandMetrics)}`,
         )
+        await expect(
+          narrowPage.getByRole('link', {
+            name: language === 'en' ? 'S. Zhou — Home' : '周世扬 — 首页',
+            exact: true,
+          }),
+        ).toHaveCount(1)
         assert.ok(
           brandMetrics.scrollWidth <= brandMetrics.clientWidth + 1,
           `${label}: brand label horizontally clipped ${JSON.stringify(brandMetrics)}`,
@@ -2834,8 +2840,152 @@ async function main() {
       scrollOffsetCheck.mainTop >= scrollOffsetCheck.headerBottom - 1,
       `320x568 #main-content should stay below sticky header bottom edge: ${JSON.stringify(scrollOffsetCheck)}`,
     )
+    await narrowLang.en.click()
+    await expect(narrowPage.locator('html')).toHaveAttribute('lang', 'en')
+    await narrowPage.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    for (const enlargedViewport of [
+      { width: 320, height: 568 },
+      { width: 370, height: 800 },
+    ]) {
+      await narrowPage.setViewportSize(enlargedViewport)
+      await narrowPage.evaluate(() => document.fonts.ready)
+      await narrowPage.evaluate(() => {
+        if (window.location.hash) {
+          history.replaceState(null, '', window.location.pathname + window.location.search)
+        }
+        window.scrollTo(0, 600)
+      })
+      const skipLink = narrowPage.locator('a.skip-link')
+      await skipLink.focus()
+      await narrowPage.keyboard.press('Enter')
+      const enlargedAnchorCheck = await narrowPage.evaluate(() => {
+        const header = document.querySelector('header')
+        const main = document.getElementById('main-content')
+        const rootStyle = getComputedStyle(document.documentElement)
+        return {
+          rootFontSize: parseFloat(rootStyle.fontSize),
+          scrollPaddingTop: parseFloat(rootStyle.scrollPaddingTop),
+          headerHeight: Math.round(header.getBoundingClientRect().height),
+          mainTop: main.getBoundingClientRect().top,
+          scrollY: window.scrollY,
+          hash: window.location.hash,
+        }
+      })
+      const label = `${enlargedViewport.width}x${enlargedViewport.height} /resume en (200% root font size)`
+      assert.equal(
+        enlargedAnchorCheck.rootFontSize,
+        32,
+        `${label}: enlarged 200% root font size must remain active when exercising #main-content ${JSON.stringify(enlargedAnchorCheck)}`,
+      )
+      assert.equal(
+        enlargedAnchorCheck.hash,
+        '#main-content',
+        `${label}: skip link should activate #main-content without renavigating ${JSON.stringify(enlargedAnchorCheck)}`,
+      )
+      assert.ok(
+        enlargedAnchorCheck.scrollPaddingTop >= 272 - 1,
+        `${label}: narrow 8.5rem scroll-padding-top protection (272px) must be preserved ${JSON.stringify(enlargedAnchorCheck)}`,
+      )
+      assert.ok(
+        enlargedAnchorCheck.mainTop >= enlargedAnchorCheck.scrollPaddingTop - 1,
+        `${label}: #main-content anchor offset must preserve 272px scroll-padding-top ${JSON.stringify(enlargedAnchorCheck)}`,
+      )
+    }
     pass('320px narrow mobile header reflows cleanly in EN/ZH across normal, WCAG 1.4.12 spacing, and 200% text-only zoom without horizontal overflow')
     await narrowContext.close()
+
+    const compactHeaderContext = await browser.newContext({ viewport: { width: 320, height: 568 } })
+    const compactHeaderPage = await newPage(compactHeaderContext)
+    collectBrowserErrors(compactHeaderPage, errors)
+    const compactHeaderLang = languageControls(compactHeaderPage)
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 360, height: 800 },
+      { width: 370, height: 800 },
+    ]) {
+      await compactHeaderPage.setViewportSize(viewport)
+      for (const route of ['/', '/publications', '/blogs/codex-remote-guide']) {
+        await compactHeaderPage.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
+        const heights = {}
+        for (const language of ['en', 'zh']) {
+          await compactHeaderLang[language].click()
+          await expect(compactHeaderPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+          await compactHeaderPage.evaluate(() => document.fonts.ready)
+          const label = `${viewport.width}x${viewport.height} ${route} ${language}`
+          const metrics = await compactHeaderPage.evaluate(() => {
+            const header = document.querySelector('header')
+            const brandSpan = document.querySelector('header > div > a > span:nth-of-type(2)')
+            return {
+              headerHeight: Math.round(header.getBoundingClientRect().height),
+              scrollWidth: document.documentElement.scrollWidth,
+              innerWidth: window.innerWidth,
+              brandText: brandSpan.innerText.trim(),
+            }
+          })
+          heights[language] = metrics.headerHeight
+          assert.equal(
+            metrics.headerHeight,
+            65,
+            `${label}: sticky header should stay single-row 65px tall ${JSON.stringify(metrics)}`,
+          )
+          assert.ok(
+            metrics.scrollWidth <= metrics.innerWidth + 1,
+            `${label}: horizontal overflow ${JSON.stringify(metrics)}`,
+          )
+          assert.equal(
+            metrics.brandText,
+            language === 'en' ? 'S. Zhou' : '周世扬',
+            `${label}: unexpected narrow brand label ${JSON.stringify(metrics)}`,
+          )
+          await expect(
+            compactHeaderPage.getByRole('link', {
+              name: language === 'en' ? 'S. Zhou — Home' : '周世扬 — 首页',
+              exact: true,
+            }),
+          ).toHaveCount(1)
+        }
+        if (viewport.width === 360) {
+          await compactHeaderLang.en.click()
+          await expect(compactHeaderPage.locator('html')).toHaveAttribute('lang', 'en')
+          const enReturnHeight = await compactHeaderPage.evaluate(() => Math.round(document.querySelector('header').getBoundingClientRect().height))
+          assert.equal(heights.en, heights.zh, `360px ${route}: toggling EN -> ZH shifted header height (${heights.en} -> ${heights.zh})`)
+          assert.equal(enReturnHeight, heights.zh, `360px ${route}: toggling ZH -> EN shifted header height (${heights.zh} -> ${enReturnHeight})`)
+        }
+      }
+    }
+    await compactHeaderPage.setViewportSize({ width: 384, height: 800 })
+    await compactHeaderPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    for (const language of ['en', 'zh']) {
+      await compactHeaderLang[language].click()
+      await expect(compactHeaderPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+      await compactHeaderPage.evaluate(() => document.fonts.ready)
+      const label = `384x800 ${language}`
+      const restoredMetrics = await compactHeaderPage.evaluate(() => {
+        const header = document.querySelector('header')
+        const brandSpan = document.querySelector('header > div > a > span:nth-of-type(2)')
+        return {
+          headerHeight: Math.round(header.getBoundingClientRect().height),
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          brandText: brandSpan.innerText.trim(),
+        }
+      })
+      assert.equal(restoredMetrics.headerHeight, 65, `${label}: sticky header should stay 65px tall ${JSON.stringify(restoredMetrics)}`)
+      assert.ok(restoredMetrics.scrollWidth <= restoredMetrics.innerWidth + 1, `${label}: horizontal overflow ${JSON.stringify(restoredMetrics)}`)
+      assert.equal(
+        restoredMetrics.brandText,
+        language === 'en' ? 'Shiyang Zhou' : '周世扬',
+        `${label}: unexpected brand label at 24rem ${JSON.stringify(restoredMetrics)}`,
+      )
+      await expect(
+        compactHeaderPage.getByRole('link', {
+          name: language === 'en' ? 'Shiyang Zhou — Home' : '周世扬 — 首页',
+          exact: true,
+        }),
+      ).toHaveCount(1)
+    }
+    pass('320px/360px/370px headers stay 65px tall with zero overflow, matching visible/accessible brand names across EN/ZH and restoring full brand at 384px')
+    await compactHeaderContext.close()
 
     const desktopBreakpointContext = await browser.newContext({ viewport: { width: 1024, height: 900 } })
     const desktopBreakpointPage = await newPage(desktopBreakpointContext)
@@ -2901,6 +3051,12 @@ async function main() {
           language === 'en' ? 'Shiyang Zhou' : 'Shiyang Zhou（周世扬）',
           `${label}: unexpected brand text ${JSON.stringify(metrics)}`,
         )
+        await expect(
+          desktopBreakpointPage.getByRole('link', {
+            name: language === 'en' ? 'Shiyang Zhou — Home' : 'Shiyang Zhou（周世扬） — 首页',
+            exact: true,
+          }),
+        ).toHaveCount(1)
         assert.ok(
           metrics.brandScrollWidth <= metrics.brandClientWidth + 1 && metrics.brandScrollHeight <= metrics.brandClientHeight + 1,
           `${label}: brand label clipped ${JSON.stringify(metrics)}`,
@@ -7497,6 +7653,300 @@ async function main() {
       }
     }
     pass('mobile drawer uses elevated --popover surface, --rule-strong bottom border, z-40 backdrop scrim, and 2px --accent-ink active cue at 390x844 and 768x1024 in light and dark modes')
+
+    // Responsive Section h2 hierarchy on /resume and /research across 390x844 (mobile),
+    // 360x800 (narrow mobile overflow/wrapping), and 1280x800 (desktop left rail) in light/dark and EN/ZH.
+    for (const theme of ['light', 'dark']) {
+      for (const viewport of [
+        { name: 'mobile', width: 390, height: 844 },
+        { name: 'desktop', width: 1280, height: 800 },
+      ]) {
+        const sectionContext = await browser.newContext({
+          viewport: { width: viewport.width, height: viewport.height },
+          colorScheme: theme,
+        })
+        await sectionContext.addInitScript((savedTheme) => {
+          localStorage.setItem('theme', savedTheme)
+        }, theme)
+        const sectionPage = await newPage(sectionContext)
+        collectBrowserErrors(sectionPage, errors)
+
+        for (const route of ['/resume', '/research']) {
+          await sectionPage.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
+          const langToggle = languageControls(sectionPage)
+
+          for (const language of ['en', 'zh']) {
+            await langToggle[language].click()
+            await expect(sectionPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+            if (theme === 'dark') {
+              await expect(sectionPage.locator('html')).toHaveClass(/\bdark\b/)
+            } else {
+              await expect(sectionPage.locator('html')).not.toHaveClass(/\bdark\b/)
+            }
+            await sectionPage.evaluate(() => document.fonts.ready)
+
+            const label = `section-hierarchy${route}/${viewport.name}/${theme}/${language}`
+            const metrics = await sectionPage.evaluate(() => {
+              const probe = (className) => {
+                const el = document.createElement('span')
+                el.className = className
+                el.style.position = 'absolute'
+                el.style.visibility = 'hidden'
+                document.body.appendChild(el)
+                const color = getComputedStyle(el).color
+                el.remove()
+                return color
+              }
+              const foregroundColor = probe('text-foreground')
+              const mutedColor = probe('text-muted-foreground')
+              const sections = Array.from(document.querySelectorAll('main section')).map((section) => {
+                const h2 = section.querySelector(':scope > h2')
+                const content = section.querySelector(':scope > div')
+                const h3s = Array.from(section.querySelectorAll('h3')).map((h3) => {
+                  const cs = getComputedStyle(h3)
+                  return { fontSize: parseFloat(cs.fontSize), fontWeight: cs.fontWeight }
+                })
+                const dts = Array.from(section.querySelectorAll('dt')).map((dt) => {
+                  const cs = getComputedStyle(dt)
+                  return {
+                    fontSize: parseFloat(cs.fontSize),
+                    fontWeight: cs.fontWeight,
+                    color: cs.color,
+                  }
+                })
+                const sectionCs = getComputedStyle(section)
+                const h2Cs = h2 ? getComputedStyle(h2) : null
+                const h2Rect = h2 ? h2.getBoundingClientRect() : null
+                const contentRect = content ? content.getBoundingClientRect() : null
+                return {
+                  headingText: (h2?.textContent || '').trim(),
+                  rowGap: parseFloat(sectionCs.rowGap),
+                  h2FontSize: h2Cs ? parseFloat(h2Cs.fontSize) : 0,
+                  h2FontWeight: h2Cs ? h2Cs.fontWeight : null,
+                  h2Color: h2Cs ? h2Cs.color : null,
+                  h2Rect: h2Rect
+                    ? { top: h2Rect.top, bottom: h2Rect.bottom, left: h2Rect.left, right: h2Rect.right, height: h2Rect.height }
+                    : null,
+                  contentRect: contentRect
+                    ? { top: contentRect.top, bottom: contentRect.bottom, left: contentRect.left, right: contentRect.right }
+                    : null,
+                  h3s,
+                  dts,
+                }
+              })
+              return {
+                innerWidth: window.innerWidth,
+                scrollWidth: document.documentElement.scrollWidth,
+                foregroundColor,
+                mutedColor,
+                sections,
+              }
+            })
+
+            assert.ok(
+              metrics.scrollWidth <= metrics.innerWidth + 1,
+              `${label}: unexpected horizontal overflow (${metrics.scrollWidth} > ${metrics.innerWidth})`,
+            )
+            assert.notEqual(
+              metrics.foregroundColor,
+              metrics.mutedColor,
+              `${label}: foreground and muted-foreground tokens must be distinct`,
+            )
+            const expectedCount = route === '/resume' ? 4 : 1
+            assert.equal(metrics.sections.length, expectedCount, `${label}: expected ${expectedCount} Section blocks`)
+
+            for (const section of metrics.sections) {
+              assert.ok(section.h2Rect && section.contentRect, `${label}: missing h2 or content container for "${section.headingText}"`)
+              if (viewport.name === 'mobile') {
+                assert.equal(section.rowGap, 20, `${label}: "${section.headingText}" mobile rowGap expected 20px (gap-y-5), got ${section.rowGap}`)
+                assert.equal(section.h2FontSize, 18, `${label}: "${section.headingText}" mobile h2 fontSize expected 18px (text-lg), got ${section.h2FontSize}`)
+                assert.equal(section.h2FontWeight, '600', `${label}: "${section.headingText}" mobile h2 fontWeight expected 600 (font-semibold), got ${section.h2FontWeight}`)
+                assert.equal(section.h2Color, metrics.foregroundColor, `${label}: "${section.headingText}" mobile h2 must use foreground ink`)
+                assert.ok(
+                  section.contentRect.top >= section.h2Rect.bottom + 18,
+                  `${label}: "${section.headingText}" mobile h2 must stack above content with ~20px gap (h2.bottom=${section.h2Rect.bottom}, content.top=${section.contentRect.top})`,
+                )
+                for (const h3 of section.h3s) {
+                  assert.ok(
+                    section.h2FontSize > h3.fontSize,
+                    `${label}: "${section.headingText}" mobile h2 (${section.h2FontSize}px) must exceed h3 (${h3.fontSize}px)`,
+                  )
+                }
+                for (const dt of section.dts) {
+                  assert.ok(
+                    section.h2FontSize > dt.fontSize,
+                    `${label}: "${section.headingText}" mobile h2 (${section.h2FontSize}px) must exceed Skills dt (${dt.fontSize}px)`,
+                  )
+                  assert.equal(dt.fontSize, 14, `${label}: Skills dt fontSize expected 14px, got ${dt.fontSize}`)
+                  assert.equal(dt.color, metrics.mutedColor, `${label}: Skills dt must remain muted-foreground`)
+                }
+              } else {
+                assert.equal(section.h2FontSize, 14, `${label}: "${section.headingText}" desktop h2 fontSize expected 14px (md:text-sm), got ${section.h2FontSize}`)
+                assert.equal(section.h2FontWeight, '500', `${label}: "${section.headingText}" desktop h2 fontWeight expected 500 (md:font-medium), got ${section.h2FontWeight}`)
+                assert.equal(section.h2Color, metrics.mutedColor, `${label}: "${section.headingText}" desktop h2 must stay muted-foreground in the left rail`)
+                assert.ok(
+                  section.h2Rect.right <= section.contentRect.left + 1,
+                  `${label}: "${section.headingText}" desktop h2 must sit in left rail (h2.right=${section.h2Rect.right}, content.left=${section.contentRect.left})`,
+                )
+              }
+            }
+          }
+        }
+
+        await sectionContext.close()
+      }
+    }
+
+    // Narrow 360px mobile check: ensure long headings like "Research Experience" do not overflow or wrap awkwardly.
+    const narrowSectionContext = await browser.newContext({ viewport: { width: 360, height: 800 } })
+    const narrowSectionPage = await newPage(narrowSectionContext)
+    collectBrowserErrors(narrowSectionPage, errors)
+    await narrowSectionPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+    await narrowSectionPage.evaluate(() => document.fonts.ready)
+    const narrowResumeMetrics = await narrowSectionPage.evaluate(() => {
+      const headings = Array.from(document.querySelectorAll('main section > h2')).map((h2) => {
+        const r = h2.getBoundingClientRect()
+        const cs = getComputedStyle(h2)
+        return {
+          text: (h2.textContent || '').trim(),
+          height: r.height,
+          lineHeight: parseFloat(cs.lineHeight),
+          left: r.left,
+          right: r.right,
+        }
+      })
+      return {
+        innerWidth: window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        headings,
+      }
+    })
+    assert.ok(
+      narrowResumeMetrics.scrollWidth <= narrowResumeMetrics.innerWidth + 1,
+      `360px /resume: horizontal overflow (${narrowResumeMetrics.scrollWidth} > ${narrowResumeMetrics.innerWidth})`,
+    )
+    for (const h of narrowResumeMetrics.headings) {
+      assert.ok(
+        h.height <= h.lineHeight * 1.5,
+        `360px /resume: section heading "${h.text}" wrapped unexpectedly (height=${h.height}, lineHeight=${h.lineHeight})`,
+      )
+    }
+    await narrowSectionContext.close()
+    pass('Section h2 headings are promoted on mobile (18px semibold foreground, 20px gap) and preserved in the 14px muted left rail on desktop across /resume and /research in light/dark and EN/ZH')
+
+    // BlogPostBody mixed nested-list marker contrast in both light and dark themes
+    {
+      const repoRoot = path.resolve(__dirname, '..')
+      const tsxBin = path.join(repoRoot, 'node_modules', '.bin', 'tsx')
+      const mixedListHtml = execFileSync(
+        tsxBin,
+        [
+          '-e',
+          `
+            import React from "react"
+            import { renderToStaticMarkup } from "react-dom/server"
+            import { renderBlogPostBody } from "./components/blog-posts/blog-post-body"
+            globalThis.React = React
+            const markdown = [
+              "1. Standalone ordered item",
+              "",
+              "- Unordered parent",
+              "  1. Ordered nested under unordered",
+              "",
+              "1. Ordered parent",
+              "   - Unordered nested under ordered",
+              "",
+              "- Standalone unordered item",
+            ].join("\\n")
+            process.stdout.write(renderToStaticMarkup(renderBlogPostBody(markdown).content))
+          `,
+        ],
+        { cwd: repoRoot, encoding: 'utf8' },
+      )
+
+      for (const theme of ['light', 'dark']) {
+        const listContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+        const listPage = await newPage(listContext)
+        collectBrowserErrors(listPage, errors)
+        await listPage.addInitScript((savedTheme) => {
+          localStorage.setItem('theme', savedTheme)
+          localStorage.setItem('language', 'en')
+        }, theme)
+        await listPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'load' })
+
+        const metrics = await listPage.evaluate((fixtureHtml) => {
+          const article = document.querySelector('article')
+          if (!article) throw new Error('expected <article> on /blogs/codex-remote-guide')
+          const container = document.createElement('div')
+          container.setAttribute('data-mixed-list-fixture', 'true')
+          container.innerHTML = fixtureHtml
+          article.appendChild(container)
+
+          const findLi = (needle) =>
+            Array.from(container.querySelectorAll('li')).find((li) =>
+              Array.from(li.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.includes(needle)),
+            )
+
+          const standaloneOlLi = findLi('Standalone ordered item')
+          const nestedOlInUlLi = findLi('Ordered nested under unordered')
+          const nestedUlInOlLi = findLi('Unordered nested under ordered')
+          const standaloneUlLi = findLi('Standalone unordered item')
+
+          return {
+            isDark: document.documentElement.classList.contains('dark'),
+            bodyBg: getComputedStyle(document.body).backgroundColor,
+            standaloneOl: standaloneOlLi ? getComputedStyle(standaloneOlLi, '::marker').color : null,
+            nestedOlInUl: nestedOlInUlLi ? getComputedStyle(nestedOlInUlLi, '::marker').color : null,
+            nestedUlInOl: nestedUlInOlLi ? getComputedStyle(nestedUlInOlLi, '::marker').color : null,
+            standaloneUl: standaloneUlLi ? getComputedStyle(standaloneUlLi, '::marker').color : null,
+          }
+        }, mixedListHtml)
+
+        assert.equal(metrics.isDark, theme === 'dark', `mixed nested-list (${theme}): expected dark class=${theme === 'dark'}`)
+        assert.ok(metrics.standaloneOl && metrics.nestedOlInUl && metrics.nestedUlInOl && metrics.standaloneUl, `mixed nested-list (${theme}): expected all list markers ${JSON.stringify(metrics)}`)
+
+        const standaloneOlRgba = parseRgba(metrics.standaloneOl)
+        const nestedOlInUlRgba = parseRgba(metrics.nestedOlInUl)
+        const standaloneUlRgba = parseRgba(metrics.standaloneUl)
+        const nestedUlInOlRgba = parseRgba(metrics.nestedUlInOl)
+
+        assert.equal(standaloneOlRgba[3], 1, `mixed nested-list (${theme}): standalone <ol> marker must be 100% opaque, got ${metrics.standaloneOl}`)
+        assert.equal(nestedOlInUlRgba[3], 1, `mixed nested-list (${theme}): <ul> > <ol> nested marker must be 100% opaque, got ${metrics.nestedOlInUl}`)
+        assert.equal(
+          metrics.nestedOlInUl,
+          metrics.standaloneOl,
+          `mixed nested-list (${theme}): <ul> > <ol> nested marker color (${metrics.nestedOlInUl}) must match standalone <ol> (${metrics.standaloneOl})`,
+        )
+
+        const standaloneOlContrast = computeCompositedContrast(metrics.standaloneOl, [metrics.bodyBg]).ratio
+        const nestedOlInUlContrast = computeCompositedContrast(metrics.nestedOlInUl, [metrics.bodyBg]).ratio
+        assert.ok(
+          standaloneOlContrast >= 4.5,
+          `mixed nested-list (${theme}): standalone <ol> marker contrast ${standaloneOlContrast} < 4.5`,
+        )
+        assert.ok(
+          nestedOlInUlContrast >= 4.5,
+          `mixed nested-list (${theme}): <ul> > <ol> nested marker contrast ${nestedOlInUlContrast} < 4.5`,
+        )
+
+        assert.ok(
+          Math.abs(standaloneUlRgba[3] - 0.6) < 0.02,
+          `mixed nested-list (${theme}): standalone <ul> marker must stay at 60% opacity, got ${metrics.standaloneUl}`,
+        )
+        assert.ok(
+          Math.abs(nestedUlInOlRgba[3] - 0.6) < 0.02,
+          `mixed nested-list (${theme}): <ol> > <ul> nested marker must stay at 60% opacity, got ${metrics.nestedUlInOl}`,
+        )
+        assert.equal(
+          metrics.nestedUlInOl,
+          metrics.standaloneUl,
+          `mixed nested-list (${theme}): <ol> > <ul> nested marker color (${metrics.nestedUlInOl}) must match standalone <ul> (${metrics.standaloneUl})`,
+        )
+
+        await listContext.close()
+      }
+    }
+    pass('BlogPostBody mixed nested-list markers keep full-opacity WCAG AA contrast on ul>ol and 60% opacity on ol>ul in light and dark themes')
 
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')

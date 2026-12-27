@@ -1860,3 +1860,33 @@ test("BlogPostBody uses bilingual display leading, stepped heading scale, tighte
   assert.match(parentLi[1], /\[(?:&amp;|&)(?:&gt;|>)ul\]:mt-1\.5/)
   assert.match(parentLi[1], /\[(?:&amp;|&)(?:&gt;|>)ol\]:mt-1\.5/)
 })
+
+test("BlogPostBody scopes ordered and unordered list markers to direct list-item markers across standalone and mixed nested lists", () => {
+  const markdown = [
+    "1. First step",
+    "2. Second step",
+    "   1. Nested ordered step",
+    "   - Nested bullet under ordered",
+    "",
+    "- Bullet parent",
+    "  1. Nested ordered under bullet",
+    "  - Nested bullet under bullet",
+  ].join("\n")
+
+  const html = renderBody(markdown)
+
+  const olMatches = Array.from(html.matchAll(/<ol\b([^>]*)>/g))
+  assert.equal(olMatches.length, 3, `expected standalone, ol-nested, and ul-nested <ol> elements: ${html}`)
+  for (const [, attrs] of olMatches) {
+    assert.match(attrs, /\[(?:&amp;|&)(?:&gt;|>)li::marker\]:text-muted-foreground(?:\s|")/)
+    assert.doesNotMatch(attrs, /text-muted-foreground\//)
+    assert.doesNotMatch(attrs, /(?:^|[\s"])marker:/)
+  }
+
+  const ulMatches = Array.from(html.matchAll(/<ul\b([^>]*)>/g))
+  assert.equal(ulMatches.length, 3, `expected standalone, ul-nested, and ol-nested <ul> elements: ${html}`)
+  for (const [, attrs] of ulMatches) {
+    assert.match(attrs, /\[(?:&amp;|&)(?:&gt;|>)li::marker\]:text-muted-foreground\/60(?:\s|")/)
+    assert.doesNotMatch(attrs, /(?:^|[\s"])marker:/)
+  }
+})

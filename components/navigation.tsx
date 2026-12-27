@@ -101,7 +101,7 @@ export function Navigation() {
       <header
         ref={header}
         className={cn(
-          "site-header sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur-md transition-[border-color,box-shadow,background-color] duration-200 supports-[backdrop-filter]:bg-background/85 print:hidden",
+          "site-header sticky top-0 z-50 w-full border-b bg-background/95 supports-[backdrop-filter]:bg-background/85 print:hidden",
           scrolled
             ? "border-border shadow-header"
             : "border-rule",
@@ -118,7 +118,12 @@ export function Navigation() {
             </span>
             <span className="site-header-brand text-[15px] font-semibold leading-snug tracking-tight text-foreground sm:text-[17px]">
               <Bilingual
-                en="Shiyang Zhou"
+                en={
+                  <>
+                    <span className="site-header-brand-compact whitespace-nowrap">S. Zhou</span>
+                    <span className="site-header-brand-full">Shiyang Zhou</span>
+                  </>
+                }
                 zh={
                   <>
                     <span className="sm:hidden">周世扬</span>
@@ -192,10 +197,10 @@ export function Navigation() {
           ref={(node) => { mobileMenu.current = node; if (node) node.inert = !mobileMenuOpen }}
           data-state={mobileMenuOpen ? "open" : "closed"}
           aria-hidden={!mobileMenuOpen}
-          className="mobile-navigation data-[state=open]:shadow-drawer"
+          className="mobile-navigation"
         >
           <div className="min-h-0 overflow-hidden">
-            <div className="border-t border-t-rule border-b border-b-rule-strong bg-popover/[0.98] backdrop-blur-md">
+            <div className="border-t border-b border-rule-strong">
               <nav
                 aria-label={ready ? (language === "en" ? "Mobile navigation" : "移动导航") : undefined}
                 aria-labelledby={ready ? undefined : mobileNavLabelId}
@@ -234,7 +239,7 @@ export function Navigation() {
         aria-hidden="true"
         data-state={mobileMenuOpen ? "open" : "closed"}
         onClick={() => setMobileMenuOpen(false)}
-        className="mobile-navigation-scrim fixed inset-0 z-40 print:hidden"
+        className="mobile-navigation-scrim fixed inset-0 print:hidden"
       />
     </>
   )
