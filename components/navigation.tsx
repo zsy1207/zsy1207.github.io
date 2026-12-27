@@ -27,6 +27,7 @@ export function Navigation() {
   const [scrolled, setScrolled] = useState(false)
   const menuButton = useRef<HTMLButtonElement>(null)
   const header = useRef<HTMLElement>(null)
+  const headerBar = useRef<HTMLDivElement>(null)
   const mobileMenu = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => { setMobileMenuOpen(false) }, [pathname])
@@ -38,6 +39,33 @@ export function Navigation() {
     onScroll()
     window.addEventListener("scroll", onScroll, { passive: true })
     return () => window.removeEventListener("scroll", onScroll)
+  }, [])
+
+  useEffect(() => {
+    const barNode = headerBar.current
+    const headerNode = header.current
+    if (!barNode || !headerNode) return
+
+    function syncHeaderHeight() {
+      const bar = headerBar.current
+      const rootHeader = header.current
+      if (!bar || !rootHeader) return
+      const borderBottom = parseFloat(getComputedStyle(rootHeader).borderBottomWidth) || 0
+      const renderedHeight = Math.ceil(bar.getBoundingClientRect().height + borderBottom)
+      if (renderedHeight > 0) {
+        document.documentElement.style.setProperty("--site-header-height", `${renderedHeight}px`)
+      }
+    }
+
+    syncHeaderHeight()
+    window.addEventListener("resize", syncHeaderHeight, { passive: true })
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncHeaderHeight) : null
+    observer?.observe(barNode)
+    return () => {
+      window.removeEventListener("resize", syncHeaderHeight)
+      observer?.disconnect()
+      document.documentElement.style.removeProperty("--site-header-height")
+    }
   }, [])
 
   useEffect(() => {
@@ -106,7 +134,7 @@ export function Navigation() {
             : "border-rule",
         )}
       >
-        <div className="site-container site-header-bar flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2">
+        <div ref={headerBar} className="site-container site-header-bar flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2">
           <Link
             href="/"
             prefetch={false}

@@ -2840,56 +2840,75 @@ async function main() {
       scrollOffsetCheck.mainTop >= scrollOffsetCheck.headerBottom - 1,
       `320x568 #main-content should stay below sticky header bottom edge: ${JSON.stringify(scrollOffsetCheck)}`,
     )
-    await narrowLang.en.click()
-    await expect(narrowPage.locator('html')).toHaveAttribute('lang', 'en')
-    await narrowPage.addStyleTag({ content: 'html { font-size: 200% !important; }' })
-    for (const enlargedViewport of [
-      { width: 320, height: 568 },
-      { width: 370, height: 800 },
-    ]) {
-      await narrowPage.setViewportSize(enlargedViewport)
-      await narrowPage.evaluate(() => document.fonts.ready)
-      await narrowPage.evaluate(() => {
-        if (window.location.hash) {
-          history.replaceState(null, '', window.location.pathname + window.location.search)
+    for (const enlargedRoute of ['/resume', '/research']) {
+      await narrowPage.goto(`${baseURL}${enlargedRoute}`, { waitUntil: 'networkidle' })
+      await narrowPage.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+      for (const enlargedLang of ['en', 'zh']) {
+        await narrowLang[enlargedLang].click()
+        await expect(narrowPage.locator('html')).toHaveAttribute('lang', enlargedLang === 'en' ? 'en' : 'zh-CN')
+        for (const enlargedViewport of [
+          { width: 320, height: 568 },
+          { width: 370, height: 800 },
+          { width: 420, height: 800 },
+        ]) {
+          await narrowPage.setViewportSize(enlargedViewport)
+          await narrowPage.evaluate(async () => {
+            await document.fonts.ready
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            if (window.location.hash) {
+              history.replaceState(null, '', window.location.pathname + window.location.search)
+            }
+            window.scrollTo(0, 600)
+          })
+          const skipLink = narrowPage.locator('a.skip-link')
+          await skipLink.focus()
+          await narrowPage.keyboard.press('Enter')
+          const enlargedAnchorCheck = await narrowPage.evaluate(() => {
+            const header = document.querySelector('header')
+            const main = document.getElementById('main-content')
+            const rootStyle = getComputedStyle(document.documentElement)
+            const headerRect = header.getBoundingClientRect()
+            return {
+              rootFontSize: parseFloat(rootStyle.fontSize),
+              scrollPaddingTop: parseFloat(rootStyle.scrollPaddingTop),
+              headerHeight: headerRect.height,
+              headerBottom: headerRect.bottom,
+              mainTop: main.getBoundingClientRect().top,
+              scrollY: window.scrollY,
+              hash: window.location.hash,
+            }
+          })
+          const label = `${enlargedViewport.width}x${enlargedViewport.height} ${enlargedRoute} ${enlargedLang} (200% root font size)`
+          assert.equal(
+            enlargedAnchorCheck.rootFontSize,
+            32,
+            `${label}: enlarged 200% root font size must remain active when exercising #main-content ${JSON.stringify(enlargedAnchorCheck)}`,
+          )
+          assert.equal(
+            enlargedAnchorCheck.hash,
+            '#main-content',
+            `${label}: skip link should activate #main-content without renavigating ${JSON.stringify(enlargedAnchorCheck)}`,
+          )
+          assert.ok(
+            enlargedAnchorCheck.scrollPaddingTop >= enlargedAnchorCheck.headerHeight - 1,
+            `${label}: scroll-padding-top must clear rendered sticky header height ${JSON.stringify(enlargedAnchorCheck)}`,
+          )
+          if (enlargedViewport.width <= 416) {
+            assert.ok(
+              enlargedAnchorCheck.scrollPaddingTop >= 272 - 1,
+              `${label}: narrow 8.5rem scroll-padding-top floor (272px) must be preserved ${JSON.stringify(enlargedAnchorCheck)}`,
+            )
+          }
+          assert.ok(
+            enlargedAnchorCheck.mainTop >= enlargedAnchorCheck.headerBottom - 1,
+            `${label}: #main-content must clear the sticky header bottom edge after Enter ${JSON.stringify(enlargedAnchorCheck)}`,
+          )
+          assert.ok(
+            enlargedAnchorCheck.mainTop < enlargedViewport.height,
+            `${label}: #main-content must remain visible inside the viewport after Enter ${JSON.stringify(enlargedAnchorCheck)}`,
+          )
         }
-        window.scrollTo(0, 600)
-      })
-      const skipLink = narrowPage.locator('a.skip-link')
-      await skipLink.focus()
-      await narrowPage.keyboard.press('Enter')
-      const enlargedAnchorCheck = await narrowPage.evaluate(() => {
-        const header = document.querySelector('header')
-        const main = document.getElementById('main-content')
-        const rootStyle = getComputedStyle(document.documentElement)
-        return {
-          rootFontSize: parseFloat(rootStyle.fontSize),
-          scrollPaddingTop: parseFloat(rootStyle.scrollPaddingTop),
-          headerHeight: Math.round(header.getBoundingClientRect().height),
-          mainTop: main.getBoundingClientRect().top,
-          scrollY: window.scrollY,
-          hash: window.location.hash,
-        }
-      })
-      const label = `${enlargedViewport.width}x${enlargedViewport.height} /resume en (200% root font size)`
-      assert.equal(
-        enlargedAnchorCheck.rootFontSize,
-        32,
-        `${label}: enlarged 200% root font size must remain active when exercising #main-content ${JSON.stringify(enlargedAnchorCheck)}`,
-      )
-      assert.equal(
-        enlargedAnchorCheck.hash,
-        '#main-content',
-        `${label}: skip link should activate #main-content without renavigating ${JSON.stringify(enlargedAnchorCheck)}`,
-      )
-      assert.ok(
-        enlargedAnchorCheck.scrollPaddingTop >= 272 - 1,
-        `${label}: narrow 8.5rem scroll-padding-top protection (272px) must be preserved ${JSON.stringify(enlargedAnchorCheck)}`,
-      )
-      assert.ok(
-        enlargedAnchorCheck.mainTop >= enlargedAnchorCheck.scrollPaddingTop - 1,
-        `${label}: #main-content anchor offset must preserve 272px scroll-padding-top ${JSON.stringify(enlargedAnchorCheck)}`,
-      )
+      }
     }
     pass('320px narrow mobile header reflows cleanly in EN/ZH across normal, WCAG 1.4.12 spacing, and 200% text-only zoom without horizontal overflow')
     await narrowContext.close()
