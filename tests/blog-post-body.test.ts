@@ -1873,25 +1873,32 @@ test("BlogPostBody uses bilingual display leading, stepped heading scale, tighte
   assert.match(parentLi[1], /\[(?:&amp;|&)(?:&gt;|>)ol\]:mt-1\.5/)
 })
 
-test("BlogPostBody uses full muted-foreground opacity for ordered list markers while keeping unordered disc bullets at 60%", () => {
+test("BlogPostBody scopes ordered and unordered list markers to direct list-item markers across standalone and mixed nested lists", () => {
   const markdown = [
     "1. First step",
     "2. Second step",
-    "   1. Nested step",
+    "   1. Nested ordered step",
+    "   - Nested bullet under ordered",
     "",
-    "- Bullet item",
+    "- Bullet parent",
+    "  1. Nested ordered under bullet",
+    "  - Nested bullet under bullet",
   ].join("\n")
 
   const html = renderBody(markdown)
 
   const olMatches = Array.from(html.matchAll(/<ol\b([^>]*)>/g))
-  assert.equal(olMatches.length, 2, `expected top-level and nested <ol> elements: ${html}`)
+  assert.equal(olMatches.length, 3, `expected standalone, ol-nested, and ul-nested <ol> elements: ${html}`)
   for (const [, attrs] of olMatches) {
-    assert.match(attrs, /\bmarker:text-muted-foreground(?:\s|")/)
-    assert.doesNotMatch(attrs, /\bmarker:text-muted-foreground\//)
+    assert.match(attrs, /\[(?:&amp;|&)(?:&gt;|>)li::marker\]:text-muted-foreground(?:\s|")/)
+    assert.doesNotMatch(attrs, /text-muted-foreground\//)
+    assert.doesNotMatch(attrs, /(?:^|[\s"])marker:/)
   }
 
-  const ulMatch = html.match(/<ul\b([^>]*)>/)
-  assert.ok(ulMatch, `expected <ul> element: ${html}`)
-  assert.match(ulMatch[1], /\bmarker:text-muted-foreground\/60(?:\s|")/)
+  const ulMatches = Array.from(html.matchAll(/<ul\b([^>]*)>/g))
+  assert.equal(ulMatches.length, 3, `expected standalone, ul-nested, and ol-nested <ul> elements: ${html}`)
+  for (const [, attrs] of ulMatches) {
+    assert.match(attrs, /\[(?:&amp;|&)(?:&gt;|>)li::marker\]:text-muted-foreground\/60(?:\s|")/)
+    assert.doesNotMatch(attrs, /(?:^|[\s"])marker:/)
+  }
 })
