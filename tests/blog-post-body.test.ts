@@ -1638,8 +1638,12 @@ test("BlogPostBody renders standalone lightbox figcaption with alt text, wrappin
   )
   assert.ok(cueButtonMatch, `expected interactive zoom cue button: ${figcaptionMatch[2]}`)
   assert.match(cueButtonMatch[1], /\btype="button"/)
-  assert.match(cueButtonMatch[1], /\btabindex="-1"/)
-  assert.match(cueButtonMatch[1], /\baria-hidden="true"/)
+  assert.match(cueButtonMatch[1], /\baria-disabled="true"/)
+  assert.doesNotMatch(cueButtonMatch[1], /\btabindex="-1"/)
+  assert.doesNotMatch(cueButtonMatch[1], /\baria-hidden="true"/)
+  assert.match(cueButtonMatch[1], /\bfocus-ring\b/)
+  assert.match(cueButtonMatch[1], /\bmin-h-6\b/)
+  assert.match(cueButtonMatch[1], /\[@media\(pointer:coarse\)\]:min-h-11/)
   assert.match(cueButtonMatch[1], /\bcursor-zoom-in\b/)
   assert.match(cueButtonMatch[1], /\bgroup-hover:text-accent-ink\b/)
   assert.match(cueButtonMatch[1], /\bprint:hidden\b/)
@@ -1731,8 +1735,9 @@ test("BlogPostRoute preserves source image caption language inside bilingual art
         /<button\b([^>]*\bprint:hidden\b[^>]*)><svg\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg><span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span><\/button>/,
       )
       assert.ok(zoomCueMatch, `expected localized print:hidden zoom-cue button for ${tc.slug}: ${figcaptionMatch[2]}`)
-      assert.match(zoomCueMatch[1], /\btabindex="-1"/)
-      assert.match(zoomCueMatch[1], /\baria-hidden="true"/)
+      assert.match(zoomCueMatch[1], /\baria-disabled="true"/)
+      assert.doesNotMatch(zoomCueMatch[1], /\btabindex="-1"/)
+      assert.doesNotMatch(zoomCueMatch[1], /\baria-hidden="true"/)
       assert.doesNotMatch(
         zoomCueMatch[1],
         /\blang=/,

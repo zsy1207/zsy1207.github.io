@@ -48,6 +48,7 @@ export function BlogImageLightbox({
   const [isZoomed, setIsZoomed] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const lastTriggerRef = useRef<HTMLButtonElement | null>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
   const restoreFocusRef = useRef(false)
   const pendingCloseEventsRef = useRef(0)
@@ -55,8 +56,11 @@ export function BlogImageLightbox({
   function restoreTriggerFocus() {
     if (!restoreFocusRef.current) return
     restoreFocusRef.current = false
-    if (triggerRef.current && triggerRef.current.isConnected) {
-      triggerRef.current.focus({ preventScroll: true })
+    const focusTarget = lastTriggerRef.current?.isConnected
+      ? lastTriggerRef.current
+      : triggerRef.current
+    if (focusTarget && focusTarget.isConnected) {
+      focusTarget.focus({ preventScroll: true })
     }
   }
 
@@ -96,8 +100,9 @@ export function BlogImageLightbox({
     }
   }, [isOpen, isZoomed])
 
-  function openLightbox() {
+  function openLightbox(triggerElement?: HTMLButtonElement | null) {
     if (!ready) return
+    lastTriggerRef.current = triggerElement ?? triggerRef.current
     restoreFocusRef.current = true
     setIsZoomed(false)
     setIsOpen(true)
@@ -173,7 +178,7 @@ export function BlogImageLightbox({
           type="button"
           lang={ready ? langTag : undefined}
           aria-disabled={!ready || undefined}
-          onClick={openLightbox}
+          onClick={(event) => openLightbox(event.currentTarget)}
           aria-label={ready ? triggerAriaLabel : undefined}
           aria-labelledby={ready ? undefined : triggerLabelId}
           className="focus-ring focus-ring-inset relative block w-full cursor-zoom-in p-2"
@@ -195,7 +200,7 @@ export function BlogImageLightbox({
       </div>
       <figcaption
         className={cn(
-          "flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule bg-secondary px-4 py-2 text-xs text-muted-foreground",
+          "flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule bg-secondary px-4 py-1.5 text-xs text-muted-foreground [@media(pointer:coarse)]:py-1",
           captionText ? "justify-between" : "justify-center print:hidden",
         )}
       >
@@ -206,12 +211,11 @@ export function BlogImageLightbox({
         )}
         <button
           type="button"
-          tabIndex={-1}
-          aria-hidden="true"
           lang={ready ? langTag : undefined}
-          onClick={openLightbox}
+          aria-disabled={!ready || undefined}
+          onClick={(event) => openLightbox(event.currentTarget)}
           className={cn(
-            "inline-flex shrink-0 cursor-zoom-in items-center gap-1 font-medium text-muted-foreground transition-colors duration-150 group-hover:text-accent-ink group-focus-within:text-accent-ink print:hidden",
+            "focus-ring inline-flex min-h-6 shrink-0 cursor-zoom-in items-center gap-1 rounded-md px-2 py-1 font-medium text-muted-foreground transition-colors duration-150 group-hover:text-accent-ink group-focus-within:text-accent-ink [@media(pointer:coarse)]:min-h-11 print:hidden",
             captionText && "ml-auto",
           )}
         >

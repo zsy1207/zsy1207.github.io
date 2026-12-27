@@ -3674,6 +3674,9 @@ async function main() {
     await expect(enBlogPage.getByRole('button', { name: '复制 bash 代码', exact: true })).toBeVisible()
     await expect(enBlogPage.getByRole('group', { name: 'bash 代码块', exact: true })).toBeVisible()
     await expect(enBlogPage.getByRole('button', { name: '放大查看图片：English diagram', exact: true })).toBeVisible()
+    await expect(enBlogPage.getByRole('button', { name: '放大查看图片：English diagram', exact: true })).toHaveAttribute('aria-disabled', 'true')
+    await expect(enBlogPage.getByRole('button', { name: '点击放大', exact: true })).toBeVisible()
+    await expect(enBlogPage.getByRole('button', { name: '点击放大', exact: true })).toHaveAttribute('aria-disabled', 'true')
 
     const enBlogCopyButton = enBlogPage.getByRole('button', { name: '复制 bash 代码', exact: true })
     await expect(enBlogCopyButton).toHaveAttribute('aria-disabled', 'true')
@@ -3734,10 +3737,12 @@ async function main() {
         sourceCaptionAttrLang: sourceCaptionSpan ? sourceCaptionSpan.getAttribute('lang') : 'missing',
         sourceCaptionEffectiveLang: sourceCaptionSpan ? sourceCaptionSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
         zoomCueAttrLang: zoomCueSpan ? zoomCueSpan.getAttribute('lang') : 'missing',
+        zoomCueDisabled: zoomCueSpan ? zoomCueSpan.getAttribute('aria-disabled') : 'missing',
       }
     })
     assert.equal(postHydrationEnBlogState.focusPreserved, true, `English-only blog hydration must preserve focus on the code copy button: ${JSON.stringify(postHydrationEnBlogState)}`)
     assert.equal(postHydrationEnBlogState.copyBtnDisabled, null, 'Copy button must become interactive after hydration')
+    assert.equal(postHydrationEnBlogState.zoomCueDisabled, null, 'Zoom cue button must become interactive after hydration')
     assert.equal(postHydrationEnBlogState.noteCount, 0, 'mismatch notice must remain absent after hydration')
     assert.equal(postHydrationEnBlogState.tocCount, 0, 'TOC must remain absent after hydration')
     assert.equal(postHydrationEnBlogState.contentBoundaryLang, 'en', `English Markdown body must keep lang='en' after hydration in zh mode`)
@@ -5427,6 +5432,7 @@ async function main() {
             cueTagName: cueEl ? cueEl.tagName : null,
             cueTabIndex: cueEl ? cueEl.getAttribute('tabindex') : null,
             cueAriaHidden: cueEl ? cueEl.getAttribute('aria-hidden') : null,
+            cueAriaDisabled: cueEl ? cueEl.getAttribute('aria-disabled') : null,
           }
         })
         assert.equal(figcaptionLangState.figcaptionAttrLang, null, `${scenarioName} (${locale.code}): figcaption must not set lang={uiLanguage}: ${JSON.stringify(figcaptionLangState)}`)
@@ -5434,8 +5440,10 @@ async function main() {
         assert.equal(figcaptionLangState.sourceEffectiveLang, 'zh-CN', `${scenarioName} (${locale.code}): Chinese source image caption must inherit lang='zh-CN' even when UI is ${figcaptionLangState.uiLang}: ${JSON.stringify(figcaptionLangState)}`)
         assert.equal(figcaptionLangState.cueAttrLang, figcaptionLangState.uiLang, `${scenarioName} (${locale.code}): localized zoom-cue button must carry active UI lang: ${JSON.stringify(figcaptionLangState)}`)
         assert.equal(figcaptionLangState.cueTagName, 'BUTTON', `${scenarioName} (${locale.code}): zoom cue must be a button`)
-        assert.equal(figcaptionLangState.cueTabIndex, '-1', `${scenarioName} (${locale.code}): zoom cue must omit extra keyboard tab stop`)
-        assert.equal(figcaptionLangState.cueAriaHidden, 'true', `${scenarioName} (${locale.code}): zoom cue must be aria-hidden to avoid duplicate announcement`)
+        assert.equal(figcaptionLangState.cueTabIndex, null, `${scenarioName} (${locale.code}): zoom cue must remain keyboard-focusable in natural tab order`)
+        assert.equal(figcaptionLangState.cueAriaHidden, null, `${scenarioName} (${locale.code}): zoom cue must remain exposed to assistive technology`)
+        assert.equal(figcaptionLangState.cueAriaDisabled, null, `${scenarioName} (${locale.code}): hydrated zoom cue must not be aria-disabled`)
+        await expect(figcaption.getByRole('button', { name: locale.zoomCue, exact: true })).toBeVisible()
 
         await lightboxTrigger.scrollIntoViewIfNeeded()
         await lightboxTrigger.focus()
@@ -6831,10 +6839,11 @@ async function main() {
             zoomCueCursor: zoomCueCs?.cursor ?? null,
             zoomCueTabIndex: zoomCue?.getAttribute('tabindex') ?? null,
             zoomCueAriaHidden: zoomCue?.getAttribute('aria-hidden') ?? null,
+            zoomCueAriaDisabled: zoomCue?.getAttribute('aria-disabled') ?? null,
             figureRect: figureRect ? { left: figureRect.left, right: figureRect.right, top: figureRect.top, bottom: figureRect.bottom } : null,
             triggerRect: triggerRect ? { left: triggerRect.left, right: triggerRect.right, top: triggerRect.top, bottom: triggerRect.bottom } : null,
             imgRect: imgRect ? { left: imgRect.left, right: imgRect.right, top: imgRect.top, bottom: imgRect.bottom } : null,
-            zoomCueRect: zoomCueRect ? { left: zoomCueRect.left, right: zoomCueRect.right, top: zoomCueRect.top, bottom: zoomCueRect.bottom } : null,
+            zoomCueRect: zoomCueRect ? { left: zoomCueRect.left, right: zoomCueRect.right, top: zoomCueRect.top, bottom: zoomCueRect.bottom, width: zoomCueRect.width, height: zoomCueRect.height } : null,
             zoomCueText: zoomCue?.textContent?.trim() ?? '',
             zoomCueHasIcon: Boolean(zoomCue?.querySelector('svg[aria-hidden="true"]')),
             figcaptionLang: figcaption?.getAttribute('lang') ?? null,
@@ -6884,8 +6893,13 @@ async function main() {
         assert.equal(postMetrics.triggerCursor, 'zoom-in', `lightbox trigger button must use cursor: zoom-in (${theme})`)
         assert.equal(postMetrics.imgCursor, 'zoom-in', `lightbox inline img must use cursor: zoom-in (${theme})`)
         assert.equal(postMetrics.zoomCueCursor, 'zoom-in', `figcaption zoom cue button must use cursor: zoom-in (${theme})`)
-        assert.equal(postMetrics.zoomCueTabIndex, '-1', `figcaption zoom cue button must not add a second tab stop (${theme})`)
-        assert.equal(postMetrics.zoomCueAriaHidden, 'true', `figcaption zoom cue button must be aria-hidden (${theme})`)
+        assert.equal(postMetrics.zoomCueTabIndex, null, `figcaption zoom cue button must be keyboard-focusable (${theme})`)
+        assert.equal(postMetrics.zoomCueAriaHidden, null, `figcaption zoom cue button must not be aria-hidden (${theme})`)
+        assert.equal(postMetrics.zoomCueAriaDisabled, null, `hydrated figcaption zoom cue button must not be aria-disabled (${theme})`)
+        assert.ok(
+          postMetrics.zoomCueRect && postMetrics.zoomCueRect.height >= 24 && postMetrics.zoomCueRect.width >= 24,
+          `figcaption zoom cue button must meet 24x24px minimum target size (${theme}): ${JSON.stringify(postMetrics.zoomCueRect)}`,
+        )
 
         // Verify hover feedback on figure border and zoom cue color
         await visualPage.locator('article figure').first().hover()
@@ -6903,35 +6917,47 @@ async function main() {
           cueColor: postMetrics.zoomCueColorRest,
         })
 
-        // Verify clicking the zoom cue opens the lightbox and closing restores focus to triggerRef
-        await visualPage.locator('article figure figcaption > button.print\\:hidden').first().click()
+        // Verify keyboard activation and clicking on the zoom cue button opens the lightbox and restores focus to the cue button
+        const zoomCueButton = visualPage.locator('article figure figcaption > button.print\\:hidden').first()
+        await zoomCueButton.focus()
+        await visualPage.keyboard.press('Enter')
         const cueOpenedDialog = visualPage.locator('article figure dialog[open]').first()
         await expect(cueOpenedDialog).toBeVisible()
         await visualPage.keyboard.press('Escape')
         await expect(cueOpenedDialog).toHaveCount(0)
-        await expect(visualPage.locator('article figure button[type="button"]').first()).toBeFocused()
+        await expect(zoomCueButton).toBeFocused()
 
-        // Verify 390x844 mobile viewport wraps the full caption without clipping
-        await visualPage.setViewportSize({ width: 390, height: 844 })
-        const mobileCaptionMetrics = await visualPage.evaluate(() => {
-          const span = document.querySelector('article figure figcaption > span')
-          if (!span) return null
-          const cs = getComputedStyle(span)
-          return {
-            text: span.textContent?.trim() ?? '',
-            scrollWidth: span.scrollWidth,
-            clientWidth: span.clientWidth,
-            textOverflow: cs.textOverflow,
-            whiteSpace: cs.whiteSpace,
-          }
-        })
-        assert.ok(mobileCaptionMetrics, `expected caption span on 390x844 mobile (${theme})`)
-        assert.equal(mobileCaptionMetrics.text, 'Codex APP 远程连接HPC指南全文总结')
-        assert.ok(
-          mobileCaptionMetrics.scrollWidth <= mobileCaptionMetrics.clientWidth,
-          `caption must not clip horizontally on 390x844 mobile (${theme}): ${JSON.stringify(mobileCaptionMetrics)}`,
-        )
-        assert.notEqual(mobileCaptionMetrics.textOverflow, 'ellipsis', `caption must not use ellipsis truncation (${theme})`)
+        // Verify 320px and 390x844 mobile viewports wrap the full caption without clipping and keep >=24px cue target height
+        for (const width of [320, 390]) {
+          await visualPage.setViewportSize({ width, height: 844 })
+          const mobileCaptionMetrics = await visualPage.evaluate(() => {
+            const span = document.querySelector('article figure figcaption > span')
+            const cue = document.querySelector('article figure figcaption > button.print\\:hidden')
+            if (!span || !cue) return null
+            const cs = getComputedStyle(span)
+            const cueRect = cue.getBoundingClientRect()
+            return {
+              text: span.textContent?.trim() ?? '',
+              scrollWidth: span.scrollWidth,
+              clientWidth: span.clientWidth,
+              textOverflow: cs.textOverflow,
+              whiteSpace: cs.whiteSpace,
+              cueHeight: cueRect.height,
+              cueWidth: cueRect.width,
+            }
+          })
+          assert.ok(mobileCaptionMetrics, `expected caption span and cue on ${width}x844 mobile (${theme})`)
+          assert.equal(mobileCaptionMetrics.text, 'Codex APP 远程连接HPC指南全文总结')
+          assert.ok(
+            mobileCaptionMetrics.scrollWidth <= mobileCaptionMetrics.clientWidth,
+            `caption must not clip horizontally on ${width}x844 mobile (${theme}): ${JSON.stringify(mobileCaptionMetrics)}`,
+          )
+          assert.notEqual(mobileCaptionMetrics.textOverflow, 'ellipsis', `caption must not use ellipsis truncation (${theme})`)
+          assert.ok(
+            mobileCaptionMetrics.cueHeight >= 24 && mobileCaptionMetrics.cueWidth >= 24,
+            `zoom cue button must meet 24x24px minimum target size at ${width}px (${theme}): ${JSON.stringify(mobileCaptionMetrics)}`,
+          )
+        }
         await visualPage.setViewportSize({ width: 1280, height: 800 })
       }
 
