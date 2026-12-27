@@ -3144,7 +3144,8 @@ async function main() {
         await desktopBreakpointPage.keyboard.press('Escape')
         await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
         await expect(desktopBreakpointPage.locator('.mobile-navigation-scrim')).toHaveAttribute('data-state', 'closed')
-        await expect.poll(() => desktopBreakpointPage.evaluate(() => document.getElementById('mobile-navigation').getBoundingClientRect().height)).toBe(0)
+        // The closed state precedes the end of the grid transition. Measure the next locale only after collapse.
+        await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveCSS('height', '0px')
       }
 
       await desktopBreakpointPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
@@ -3750,7 +3751,13 @@ async function main() {
     const preHydrationEnBlogState = await enBlogPage.evaluate(() => {
       const contentBoundary = document.querySelector('article > div[lang]')
       const codeBlockZhSpans = Array.from(document.querySelectorAll('article button .lang-zh'))
-      const lightboxCaptionZh = document.querySelector('figure figcaption .lang-zh')
+      const lightboxFigure = document.querySelector('article figure')
+      const lightboxTrigger = lightboxFigure?.querySelector('button')
+      const lightboxFigcaption = lightboxFigure?.querySelector('figcaption')
+      const lightboxSourceCaption = lightboxFigcaption?.querySelector(':scope > span')
+      const captionRect = lightboxSourceCaption?.getBoundingClientRect()
+      const figureStyle = lightboxFigure ? getComputedStyle(lightboxFigure) : null
+      const triggerStyle = lightboxTrigger ? getComputedStyle(lightboxTrigger) : null
       const hiddenEnSpans = Array.from(document.querySelectorAll('article .lang-en'))
       window.__preHydrationCopyButton = document.activeElement
       return {
@@ -3762,9 +3769,17 @@ async function main() {
         codeBlockZhAllVisible: codeBlockZhSpans.length > 0 && codeBlockZhSpans.every((el) => getComputedStyle(el).display !== 'none'),
         codeBlockZhAllLangZh: codeBlockZhSpans.length > 0 && codeBlockZhSpans.every((el) => el.closest('[lang]')?.getAttribute('lang') === 'zh-CN'),
         codeBlockZhParentNotLangEn: codeBlockZhSpans.length > 0 && codeBlockZhSpans.every((el) => el.closest('button')?.getAttribute('lang') !== 'en'),
-        lightboxCaptionDisplay: lightboxCaptionZh ? getComputedStyle(lightboxCaptionZh).display : null,
-        lightboxCaptionLang: lightboxCaptionZh ? lightboxCaptionZh.closest('[lang]')?.getAttribute('lang') : null,
-        lightboxFigcaptionAttrLang: lightboxCaptionZh?.closest('figcaption')?.getAttribute('lang') ?? null,
+        lightboxCaptionVisible: Boolean(lightboxSourceCaption && captionRect && captionRect.width > 0 && captionRect.height > 0 && getComputedStyle(lightboxSourceCaption).display !== 'none' && getComputedStyle(lightboxSourceCaption).visibility !== 'hidden'),
+        lightboxCaptionText: lightboxFigcaption?.textContent?.trim() ?? null,
+        lightboxCaptionLang: lightboxSourceCaption?.closest('[lang]')?.getAttribute('lang') ?? null,
+        lightboxCaptionAttrLang: lightboxSourceCaption ? lightboxSourceCaption.getAttribute('lang') : 'missing',
+        lightboxFigcaptionAttrLang: lightboxFigcaption ? lightboxFigcaption.getAttribute('lang') : 'missing',
+        lightboxCaptionHasCue: Boolean(lightboxFigcaption?.querySelector('svg, .lang-en, .lang-zh') || /Click to zoom|点击放大/.test(lightboxFigcaption?.textContent || '')),
+        lightboxImageAlt: lightboxTrigger?.querySelector('img')?.getAttribute('alt') ?? null,
+        lightboxFigureBorders: figureStyle ? [figureStyle.borderTopWidth, figureStyle.borderRightWidth, figureStyle.borderBottomWidth, figureStyle.borderLeftWidth] : null,
+        lightboxFigureShadow: figureStyle?.boxShadow ?? null,
+        lightboxFigureBackground: figureStyle?.backgroundColor ?? null,
+        lightboxTriggerPadding: triggerStyle ? [triggerStyle.paddingTop, triggerStyle.paddingRight, triggerStyle.paddingBottom, triggerStyle.paddingLeft] : null,
         allEnHidden: hiddenEnSpans.length > 0 && hiddenEnSpans.every((el) => getComputedStyle(el).display === 'none'),
       }
     })
@@ -3775,9 +3790,17 @@ async function main() {
     assert.equal(preHydrationEnBlogState.codeBlockZhAllVisible, true, `CodeBlock/Lightbox Chinese labels must be visible before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
     assert.equal(preHydrationEnBlogState.codeBlockZhAllLangZh, true, `CodeBlock/Lightbox Chinese labels must resolve lang='zh-CN': ${JSON.stringify(preHydrationEnBlogState)}`)
     assert.equal(preHydrationEnBlogState.codeBlockZhParentNotLangEn, true, `CodeBlock/Lightbox buttons must not wrap Bilingual Chinese labels in lang='en' before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
-    assert.notEqual(preHydrationEnBlogState.lightboxCaptionDisplay, 'none', `Lightbox Chinese figcaption must be visible before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
-    assert.equal(preHydrationEnBlogState.lightboxCaptionLang, 'zh-CN', `Lightbox Chinese figcaption label must resolve lang='zh-CN': ${JSON.stringify(preHydrationEnBlogState)}`)
-    assert.equal(preHydrationEnBlogState.lightboxFigcaptionAttrLang, null, `Lightbox figcaption must not carry hardcoded lang='en' before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxCaptionVisible, true, `English source figcaption must remain visible before hydration with zh UI: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxCaptionText, 'English diagram', `Figcaption must contain only the original source caption: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxImageAlt, 'English diagram', `Lightbox image must preserve the source alt text: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxCaptionLang, 'en', `English source caption must inherit the English article language in zh UI: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxCaptionAttrLang, null, `Source caption must not override article language: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxFigcaptionAttrLang, null, `Lightbox figcaption must not override article language before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxCaptionHasCue, false, `No localized zoom cue or icon may be rendered in the source figcaption: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.deepEqual(preHydrationEnBlogState.lightboxFigureBorders, ['0px', '0px', '0px', '0px'], `Lightbox figure must not have an outer border: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxFigureShadow, 'none', `Lightbox figure must not have an outer shadow: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.equal(preHydrationEnBlogState.lightboxFigureBackground, 'rgba(0, 0, 0, 0)', `Lightbox figure must not have an outer background frame: ${JSON.stringify(preHydrationEnBlogState)}`)
+    assert.deepEqual(preHydrationEnBlogState.lightboxTriggerPadding, ['0px', '0px', '0px', '0px'], `Lightbox trigger must not introduce image inset padding: ${JSON.stringify(preHydrationEnBlogState)}`)
     assert.equal(preHydrationEnBlogState.allEnHidden, true, `English bilingual UI variants must be display:none before hydration: ${JSON.stringify(preHydrationEnBlogState)}`)
 
     // Hydrate the English-only blog fixture and verify focus preservation, explicit lang='en', and zero warnings.
@@ -3802,7 +3825,7 @@ async function main() {
         figcaptionAttrLang: figcaption ? figcaption.getAttribute('lang') : 'missing',
         sourceCaptionAttrLang: sourceCaptionSpan ? sourceCaptionSpan.getAttribute('lang') : 'missing',
         sourceCaptionEffectiveLang: sourceCaptionSpan ? sourceCaptionSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
-        zoomCueAttrLang: zoomCueSpan ? zoomCueSpan.getAttribute('lang') : 'missing',
+        hasZoomCue: Boolean(zoomCueSpan),
       }
     })
     assert.equal(postHydrationEnBlogState.focusPreserved, true, `English-only blog hydration must preserve focus on the code copy button: ${JSON.stringify(postHydrationEnBlogState)}`)
@@ -3814,7 +3837,7 @@ async function main() {
     assert.equal(postHydrationEnBlogState.figcaptionAttrLang, null, `figcaption must not carry UI lang='zh-CN' on English-source image: ${JSON.stringify(postHydrationEnBlogState)}`)
     assert.equal(postHydrationEnBlogState.sourceCaptionAttrLang, null, `source caption span must omit lang attribute: ${JSON.stringify(postHydrationEnBlogState)}`)
     assert.equal(postHydrationEnBlogState.sourceCaptionEffectiveLang, 'en', `English source caption must inherit lang='en' in zh UI mode: ${JSON.stringify(postHydrationEnBlogState)}`)
-    assert.equal(postHydrationEnBlogState.zoomCueAttrLang, 'zh-CN', `zoom-cue span must carry UI lang='zh-CN' in zh UI mode: ${JSON.stringify(postHydrationEnBlogState)}`)
+    assert.equal(postHydrationEnBlogState.hasZoomCue, false, `zoom cue must be absent in zh UI mode: ${JSON.stringify(postHydrationEnBlogState)}`)
     assert.deepEqual(enBlogHydrationWarnings, [], `English-only blog delayed hydration must not produce hydration warnings: ${JSON.stringify(enBlogHydrationWarnings)}`)
     await enBlogLangControls.en.click()
     await expect(enBlogPage.locator('html')).toHaveAttribute('lang', 'en')
@@ -3829,12 +3852,12 @@ async function main() {
       return {
         figcaptionAttrLang: figcaption ? figcaption.getAttribute('lang') : 'missing',
         sourceCaptionEffectiveLang: sourceCaptionSpan ? sourceCaptionSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
-        zoomCueAttrLang: zoomCueSpan ? zoomCueSpan.getAttribute('lang') : 'missing',
+        hasZoomCue: Boolean(zoomCueSpan),
       }
     })
     assert.equal(enModeCaptionLangState.figcaptionAttrLang, null, `figcaption must remain without lang in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
     assert.equal(enModeCaptionLangState.sourceCaptionEffectiveLang, 'en', `English source caption must resolve lang='en' in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
-    assert.equal(enModeCaptionLangState.zoomCueAttrLang, 'en', `zoom-cue span must carry UI lang='en' in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
+    assert.equal(enModeCaptionLangState.hasZoomCue, false, `zoom cue must be absent in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
     pass('English-only blog preserves explicit lang="en" body, Chinese CodeBlock/Lightbox labels, and keyboard focus across blocked-JS and delayed hydration, without notice or TOC')
     await enBlogContext.close()
 
@@ -4579,6 +4602,68 @@ async function main() {
     pass('code block copy ignores stale out-of-order completions for live status, visible feedback, and reset timer')
     await codeCopyRaceContext.close()
 
+    // Desktop Wrap button width parity (EN & ZH) and pressed hover feedback (light & dark)
+    for (const colorScheme of ['light', 'dark']) {
+      const wrapHoverContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
+      const wrapHoverPage = await newPage(wrapHoverContext)
+      collectBrowserErrors(wrapHoverPage, errors)
+      await wrapHoverPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      await expect(wrapHoverPage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
+
+      const block = wrapHoverPage.locator('main div:has(> pre)').first()
+      const wrapBtn = block.locator('button[aria-pressed]')
+
+      for (const lang of ['en', 'zh']) {
+        if (lang === 'zh') {
+          await languageControls(wrapHoverPage).zh.click()
+        } else {
+          await languageControls(wrapHoverPage).en.click()
+        }
+        const widths = await block.evaluate((el) => ({
+          wrapWidth: el.querySelector('button[aria-pressed]').getBoundingClientRect().width,
+          copyWidth: el.querySelector('button[data-copy-status]').getBoundingClientRect().width,
+        }))
+        assert.ok(
+          widths.wrapWidth <= widths.copyWidth,
+          `desktop ${colorScheme} ${lang}: Wrap button width (${widths.wrapWidth}px) must be <= Copy button width (${widths.copyWidth}px)`,
+        )
+      }
+
+      await languageControls(wrapHoverPage).en.click()
+      await wrapBtn.click()
+      await expect(wrapBtn).toHaveAttribute('aria-pressed', 'true')
+
+      // Move pointer away so we sample the resting pressed state before hovering
+      await wrapHoverPage.mouse.move(0, 0)
+      const beforeHover = await wrapBtn.evaluate(async (el) => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        await Promise.allSettled(el.getAnimations().map((animation) => animation.finished))
+        const style = getComputedStyle(el)
+        return {
+          borderColor: style.borderColor,
+          backgroundColor: style.backgroundColor,
+        }
+      })
+
+      await wrapBtn.hover()
+      const afterHover = await wrapBtn.evaluate(async (el) => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        await Promise.allSettled(el.getAnimations().map((animation) => animation.finished))
+        const style = getComputedStyle(el)
+        return {
+          borderColor: style.borderColor,
+          backgroundColor: style.backgroundColor,
+        }
+      })
+
+      assert.ok(
+        afterHover.borderColor !== beforeHover.borderColor || afterHover.backgroundColor !== beforeHover.backgroundColor,
+        `desktop ${colorScheme}: hovering pressed Wrap button must change borderColor or backgroundColor (before=${JSON.stringify(beforeHover)}, after=${JSON.stringify(afterHover)})`,
+      )
+      await wrapHoverContext.close()
+    }
+    pass('code block Wrap button stays compact relative to Copy on desktop EN/ZH and shows hover feedback when pressed in light and dark themes')
+
     // Coarse-pointer (44px) touch targets and 320px toolbar stability checks
     {
       const touchContext = await browser.newContext({
@@ -4658,13 +4743,21 @@ async function main() {
           const span = el.querySelector(':scope > div > span')
           const wrap = el.querySelector('button[aria-pressed]')
           const copy = el.querySelector('button[data-copy-status]')
+          const wrapRect = wrap.getBoundingClientRect()
+          const copyRect = copy.getBoundingClientRect()
           return {
             labelWidth: span.getBoundingClientRect().width,
             labelScrollWidth: span.scrollWidth,
-            wrapX: wrap.getBoundingClientRect().x,
-            copyX: copy.getBoundingClientRect().x,
+            wrapX: wrapRect.x,
+            wrapWidth: wrapRect.width,
+            copyX: copyRect.x,
+            copyWidth: copyRect.width,
           }
         })
+        assert.ok(
+          beforeCopy.wrapWidth <= beforeCopy.copyWidth,
+          `320px ${lang}: Wrap button width (${beforeCopy.wrapWidth}px) must be <= Copy button width (${beforeCopy.copyWidth}px)`,
+        )
 
         await copyBtn.click()
         await expect(copyBtn).toHaveAttribute('data-copy-status', 'copied')
@@ -5479,8 +5572,8 @@ async function main() {
       await expect(lightboxTrigger.locator('> span, > svg')).toHaveCount(0)
       const figcaption = figure.locator('figcaption').first()
       for (const locale of [
-        { code: 'en', zoomName: 'Zoom', zoomCue: 'Click to zoom', viewportLabelPattern: /^Scrollable zoomed image/ },
-        { code: 'zh', zoomName: '放大', zoomCue: '点击放大', viewportLabelPattern: /^可滚动的放大图片/ },
+        { code: 'en', zoomName: 'Zoom', viewportLabelPattern: /^Scrollable zoomed image/ },
+        { code: 'zh', zoomName: '放大', viewportLabelPattern: /^可滚动的放大图片/ },
       ]) {
         if (locale.code === 'zh') {
           await languageControls(blogCuePage).zh.click()
@@ -5488,8 +5581,8 @@ async function main() {
         }
         await expect(figcaption).toBeVisible()
         await expect(figcaption).toContainText('Codex APP 远程连接HPC指南全文总结')
-        await expect(figcaption).toContainText(locale.zoomCue)
-        await expect(figcaption.locator('svg[aria-hidden="true"]')).toHaveCount(1)
+        await expect(figcaption).not.toContainText(/Click to zoom|点击放大/)
+        await expect(figcaption.locator('svg[aria-hidden="true"]')).toHaveCount(0)
         const figcaptionLangState = await figcaption.evaluate((el) => {
           const spans = Array.from(el.querySelectorAll(':scope > span'))
           const sourceSpan = spans.find((s) => (s.textContent || '').includes('Codex APP 远程连接HPC指南全文总结')) || null
@@ -5499,13 +5592,13 @@ async function main() {
             figcaptionAttrLang: el.getAttribute('lang'),
             sourceAttrLang: sourceSpan ? sourceSpan.getAttribute('lang') : 'missing',
             sourceEffectiveLang: sourceSpan ? sourceSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
-            cueAttrLang: cueSpan ? cueSpan.getAttribute('lang') : 'missing',
+            hasZoomCue: Boolean(cueSpan),
           }
         })
         assert.equal(figcaptionLangState.figcaptionAttrLang, null, `${scenarioName} (${locale.code}): figcaption must not set lang={uiLanguage}: ${JSON.stringify(figcaptionLangState)}`)
         assert.equal(figcaptionLangState.sourceAttrLang, null, `${scenarioName} (${locale.code}): source image caption span must omit lang attribute: ${JSON.stringify(figcaptionLangState)}`)
         assert.equal(figcaptionLangState.sourceEffectiveLang, 'zh-CN', `${scenarioName} (${locale.code}): Chinese source image caption must inherit lang='zh-CN' even when UI is ${figcaptionLangState.uiLang}: ${JSON.stringify(figcaptionLangState)}`)
-        assert.equal(figcaptionLangState.cueAttrLang, figcaptionLangState.uiLang, `${scenarioName} (${locale.code}): localized zoom-cue span must carry active UI lang: ${JSON.stringify(figcaptionLangState)}`)
+        assert.equal(figcaptionLangState.hasZoomCue, false, `${scenarioName} (${locale.code}): zoom cue must be absent: ${JSON.stringify(figcaptionLangState)}`)
 
         await lightboxTrigger.scrollIntoViewIfNeeded()
         await lightboxTrigger.focus()
@@ -6345,8 +6438,7 @@ async function main() {
       assert.ok(blogPrintMetrics.copyButtonDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Copy buttons hidden`)
       assert.ok(blogPrintMetrics.codeActionGroupDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): code action groups hidden`)
       assert.equal(blogPrintMetrics.zoomPillDisplays.length, 0, `print /blogs/codex-remote-guide (${theme}): no floating Zoom pills`)
-      assert.ok(blogPrintMetrics.zoomCueDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected Zoom cues`)
-      assert.ok(blogPrintMetrics.zoomCueDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): Zoom cues hidden`)
+      assert.equal(blogPrintMetrics.zoomCueDisplays.length, 0, `print /blogs/codex-remote-guide (${theme}): no Zoom cues`)
       assert.ok(blogPrintMetrics.dialogDisplays.length >= 1, `print /blogs/codex-remote-guide (${theme}): expected lightbox dialogs`)
       assert.ok(blogPrintMetrics.dialogDisplays.every((d) => d === 'none'), `print /blogs/codex-remote-guide (${theme}): lightbox dialogs hidden`)
       assert.equal(blogPrintMetrics.backLinkDisplays.length, 2, `print /blogs/codex-remote-guide (${theme}): expected 2 Back to all posts links`)
@@ -6857,7 +6949,7 @@ async function main() {
         }, theme)
         await visualPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'load' })
         await visualPage.waitForSelector('article figure img')
-        await expect(visualPage.locator('article figure figcaption > span.print\\:hidden')).toHaveText('Click to zoom')
+        await expect(visualPage.locator('article figure figcaption')).not.toContainText(/Click to zoom|点击放大/)
 
         const postMetrics = await visualPage.evaluate(() => {
           const middots = Array.from(document.querySelectorAll('article > p span[aria-hidden="true"]'))
@@ -6878,31 +6970,39 @@ async function main() {
           const floatingBadgeCount = trigger ? trigger.querySelectorAll(':scope > span').length : -1
           const figcaption = figure?.querySelector('figcaption')
           const captionSpans = figcaption ? Array.from(figcaption.querySelectorAll(':scope > span')) : []
-          const sourceCaption = captionSpans.find((el) => !el.classList.contains('print:hidden')) || null
-          const zoomCue = captionSpans.find((el) => el.classList.contains('print:hidden')) || null
+          const sourceCaption = captionSpans[0] || null
+          const zoomCue = captionSpans.find((el) => /Click to zoom|点击放大/.test(el.textContent || '')) || null
           const triggerCs = trigger ? getComputedStyle(trigger) : null
+          const figureCs = figure ? getComputedStyle(figure) : null
+          const frameCs = trigger?.parentElement ? getComputedStyle(trigger.parentElement) : null
+          const captionCs = figcaption ? getComputedStyle(figcaption) : null
           const imgCs = img ? getComputedStyle(img) : null
           const figureRect = figure ? figure.getBoundingClientRect() : null
           const triggerRect = trigger ? trigger.getBoundingClientRect() : null
           const imgRect = img ? img.getBoundingClientRect() : null
-          const zoomCueRect = zoomCue ? zoomCue.getBoundingClientRect() : null
+          const captionRect = figcaption ? figcaption.getBoundingClientRect() : null
 
           return {
             middots,
             floatingBadgeCount,
             triggerPadding: triggerCs ? [triggerCs.paddingTop, triggerCs.paddingRight, triggerCs.paddingBottom, triggerCs.paddingLeft] : null,
+            figureBorders: figureCs ? [figureCs.borderTopWidth, figureCs.borderRightWidth, figureCs.borderBottomWidth, figureCs.borderLeftWidth] : null,
+            figureShadow: figureCs?.boxShadow ?? null,
+            figureBackground: figureCs?.backgroundColor ?? null,
+            frameBackground: frameCs?.backgroundColor ?? null,
+            captionBackground: captionCs?.backgroundColor ?? null,
+            captionBorders: captionCs ? [captionCs.borderTopWidth, captionCs.borderRightWidth, captionCs.borderBottomWidth, captionCs.borderLeftWidth] : null,
             imgPadding: imgCs ? [imgCs.paddingTop, imgCs.paddingRight, imgCs.paddingBottom, imgCs.paddingLeft] : null,
             imgBorderRadius: imgCs ? parseFloat(imgCs.borderTopLeftRadius) : 0,
             figureRect: figureRect ? { left: figureRect.left, right: figureRect.right, top: figureRect.top, bottom: figureRect.bottom } : null,
             triggerRect: triggerRect ? { left: triggerRect.left, right: triggerRect.right, top: triggerRect.top, bottom: triggerRect.bottom } : null,
             imgRect: imgRect ? { left: imgRect.left, right: imgRect.right, top: imgRect.top, bottom: imgRect.bottom } : null,
-            zoomCueRect: zoomCueRect ? { left: zoomCueRect.left, right: zoomCueRect.right, top: zoomCueRect.top, bottom: zoomCueRect.bottom } : null,
-            zoomCueText: zoomCue?.textContent?.trim() ?? '',
-            zoomCueHasIcon: Boolean(zoomCue?.querySelector('svg[aria-hidden="true"]')),
+            captionRect: captionRect ? { left: captionRect.left, right: captionRect.right, top: captionRect.top, bottom: captionRect.bottom } : null,
+            hasZoomCue: Boolean(zoomCue),
+            captionHasZoomIcon: Boolean(figcaption?.querySelector('svg[aria-hidden="true"]')),
             figcaptionLang: figcaption?.getAttribute('lang') ?? null,
             sourceCaptionLang: sourceCaption?.getAttribute('lang') ?? null,
             sourceCaptionText: sourceCaption?.textContent?.trim() ?? '',
-            zoomCueLang: zoomCue?.getAttribute('lang') ?? null,
           }
         })
 
@@ -6915,34 +7015,39 @@ async function main() {
         }
 
         assert.equal(postMetrics.floatingBadgeCount, 0, `inline image must not render a floating zoom badge overlay (${theme})`)
-        assert.deepEqual(postMetrics.triggerPadding, ['8px', '8px', '8px', '8px'], `lightbox trigger button must have 8px padding (${theme})`)
+        assert.deepEqual(postMetrics.triggerPadding, ['0px', '0px', '0px', '0px'], `lightbox trigger must not pad around the image (${theme})`)
+        assert.deepEqual(postMetrics.figureBorders, ['0px', '0px', '0px', '0px'], `outer figure must have no border (${theme})`)
+        assert.equal(postMetrics.figureShadow, 'none', `outer figure must have no shadow (${theme})`)
+        assert.equal(postMetrics.figureBackground, 'rgba(0, 0, 0, 0)', `outer figure must have no card background (${theme})`)
+        assert.equal(postMetrics.frameBackground, 'rgba(0, 0, 0, 0)', `image wrapper must have no card background (${theme})`)
+        assert.equal(postMetrics.captionBackground, 'rgba(0, 0, 0, 0)', `caption must have no card background (${theme})`)
+        assert.deepEqual(postMetrics.captionBorders, ['0px', '0px', '0px', '0px'], `caption must have no border (${theme})`)
         assert.deepEqual(postMetrics.imgPadding, ['0px', '0px', '0px', '0px'], `lightbox inline img must have 0px padding (${theme})`)
         assert.equal(postMetrics.imgBorderRadius, 8, `lightbox inline img must have 8px rounded-lg radius (${theme})`)
         assert.ok(
           postMetrics.triggerRect &&
           postMetrics.imgRect &&
-          postMetrics.imgRect.left >= postMetrics.triggerRect.left + 7 &&
-          postMetrics.triggerRect.right - postMetrics.imgRect.right >= 7 &&
-          postMetrics.imgRect.top >= postMetrics.triggerRect.top + 7 &&
-          postMetrics.triggerRect.bottom - postMetrics.imgRect.bottom >= 7,
-          `inline image must sit inset inside the 8px-padded trigger button (${theme})`,
+          Math.abs(postMetrics.imgRect.left - postMetrics.triggerRect.left) <= 1 &&
+          Math.abs(postMetrics.imgRect.right - postMetrics.triggerRect.right) <= 1 &&
+          Math.abs(postMetrics.imgRect.top - postMetrics.triggerRect.top) <= 1 &&
+          Math.abs(postMetrics.imgRect.bottom - postMetrics.triggerRect.bottom) <= 1,
+          `inline image must fill the unpadded trigger without an outer frame (${theme})`,
         )
         assert.ok(
           postMetrics.figureRect &&
           postMetrics.imgRect &&
-          postMetrics.zoomCueRect &&
-          postMetrics.zoomCueRect.left >= postMetrics.figureRect.left &&
-          postMetrics.zoomCueRect.right <= postMetrics.figureRect.right &&
-          postMetrics.zoomCueRect.top >= postMetrics.imgRect.bottom &&
-          postMetrics.zoomCueRect.bottom <= postMetrics.figureRect.bottom,
-          `localized figcaption zoom cue must sit below the inline image inside the figure bounds (${theme})`,
+          postMetrics.captionRect &&
+          postMetrics.captionRect.left >= postMetrics.figureRect.left &&
+          postMetrics.captionRect.right <= postMetrics.figureRect.right &&
+          postMetrics.captionRect.top >= postMetrics.imgRect.bottom &&
+          postMetrics.captionRect.bottom <= postMetrics.figureRect.bottom,
+          `source figcaption must sit below the inline image inside the figure bounds (${theme})`,
         )
-        assert.equal(postMetrics.zoomCueHasIcon, true, `figcaption zoom cue must include an aria-hidden icon (${theme})`)
-        assert.equal(postMetrics.zoomCueText, 'Click to zoom', `figcaption zoom cue must render localized EN text (${theme})`)
+        assert.equal(postMetrics.captionHasZoomIcon, false, `figcaption must omit the zoom cue icon (${theme})`)
+        assert.equal(postMetrics.hasZoomCue, false, `figcaption must omit the zoom cue text (${theme})`)
         assert.equal(postMetrics.figcaptionLang, null, `figcaption must not override article content language (${theme})`)
         assert.ok(postMetrics.sourceCaptionText.length > 0, `expected non-empty source caption in figcaption (${theme})`)
         assert.equal(postMetrics.sourceCaptionLang, null, `source caption must inherit article content language (${theme})`)
-        assert.equal(postMetrics.zoomCueLang, 'en', `figcaption zoom cue must carry UI lang="en" (${theme})`)
       }
 
       // 2. ListEntry hover-gated classes and rounded-lg radius on /blogs and /projects
