@@ -2678,9 +2678,15 @@ async function main() {
         })
         assert.equal(
           brandMetrics.text,
-          language === 'en' ? 'Shiyang Zhou' : '周世扬',
+          language === 'en' ? 'S. Zhou' : '周世扬',
           `${label}: unexpected brand text ${JSON.stringify(brandMetrics)}`,
         )
+        await expect(
+          narrowPage.getByRole('link', {
+            name: language === 'en' ? 'S. Zhou — Home' : '周世扬 — 首页',
+            exact: true,
+          }),
+        ).toHaveCount(1)
         assert.ok(
           brandMetrics.scrollWidth <= brandMetrics.clientWidth + 1,
           `${label}: brand label horizontally clipped ${JSON.stringify(brandMetrics)}`,
@@ -2834,8 +2840,152 @@ async function main() {
       scrollOffsetCheck.mainTop >= scrollOffsetCheck.headerBottom - 1,
       `320x568 #main-content should stay below sticky header bottom edge: ${JSON.stringify(scrollOffsetCheck)}`,
     )
+    await narrowLang.en.click()
+    await expect(narrowPage.locator('html')).toHaveAttribute('lang', 'en')
+    await narrowPage.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    for (const enlargedViewport of [
+      { width: 320, height: 568 },
+      { width: 370, height: 800 },
+    ]) {
+      await narrowPage.setViewportSize(enlargedViewport)
+      await narrowPage.evaluate(() => document.fonts.ready)
+      await narrowPage.evaluate(() => {
+        if (window.location.hash) {
+          history.replaceState(null, '', window.location.pathname + window.location.search)
+        }
+        window.scrollTo(0, 600)
+      })
+      const skipLink = narrowPage.locator('a.skip-link')
+      await skipLink.focus()
+      await narrowPage.keyboard.press('Enter')
+      const enlargedAnchorCheck = await narrowPage.evaluate(() => {
+        const header = document.querySelector('header')
+        const main = document.getElementById('main-content')
+        const rootStyle = getComputedStyle(document.documentElement)
+        return {
+          rootFontSize: parseFloat(rootStyle.fontSize),
+          scrollPaddingTop: parseFloat(rootStyle.scrollPaddingTop),
+          headerHeight: Math.round(header.getBoundingClientRect().height),
+          mainTop: main.getBoundingClientRect().top,
+          scrollY: window.scrollY,
+          hash: window.location.hash,
+        }
+      })
+      const label = `${enlargedViewport.width}x${enlargedViewport.height} /resume en (200% root font size)`
+      assert.equal(
+        enlargedAnchorCheck.rootFontSize,
+        32,
+        `${label}: enlarged 200% root font size must remain active when exercising #main-content ${JSON.stringify(enlargedAnchorCheck)}`,
+      )
+      assert.equal(
+        enlargedAnchorCheck.hash,
+        '#main-content',
+        `${label}: skip link should activate #main-content without renavigating ${JSON.stringify(enlargedAnchorCheck)}`,
+      )
+      assert.ok(
+        enlargedAnchorCheck.scrollPaddingTop >= 272 - 1,
+        `${label}: narrow 8.5rem scroll-padding-top protection (272px) must be preserved ${JSON.stringify(enlargedAnchorCheck)}`,
+      )
+      assert.ok(
+        enlargedAnchorCheck.mainTop >= enlargedAnchorCheck.scrollPaddingTop - 1,
+        `${label}: #main-content anchor offset must preserve 272px scroll-padding-top ${JSON.stringify(enlargedAnchorCheck)}`,
+      )
+    }
     pass('320px narrow mobile header reflows cleanly in EN/ZH across normal, WCAG 1.4.12 spacing, and 200% text-only zoom without horizontal overflow')
     await narrowContext.close()
+
+    const compactHeaderContext = await browser.newContext({ viewport: { width: 320, height: 568 } })
+    const compactHeaderPage = await newPage(compactHeaderContext)
+    collectBrowserErrors(compactHeaderPage, errors)
+    const compactHeaderLang = languageControls(compactHeaderPage)
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 360, height: 800 },
+      { width: 370, height: 800 },
+    ]) {
+      await compactHeaderPage.setViewportSize(viewport)
+      for (const route of ['/', '/publications', '/blogs/codex-remote-guide']) {
+        await compactHeaderPage.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
+        const heights = {}
+        for (const language of ['en', 'zh']) {
+          await compactHeaderLang[language].click()
+          await expect(compactHeaderPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+          await compactHeaderPage.evaluate(() => document.fonts.ready)
+          const label = `${viewport.width}x${viewport.height} ${route} ${language}`
+          const metrics = await compactHeaderPage.evaluate(() => {
+            const header = document.querySelector('header')
+            const brandSpan = document.querySelector('header > div > a > span:nth-of-type(2)')
+            return {
+              headerHeight: Math.round(header.getBoundingClientRect().height),
+              scrollWidth: document.documentElement.scrollWidth,
+              innerWidth: window.innerWidth,
+              brandText: brandSpan.innerText.trim(),
+            }
+          })
+          heights[language] = metrics.headerHeight
+          assert.equal(
+            metrics.headerHeight,
+            65,
+            `${label}: sticky header should stay single-row 65px tall ${JSON.stringify(metrics)}`,
+          )
+          assert.ok(
+            metrics.scrollWidth <= metrics.innerWidth + 1,
+            `${label}: horizontal overflow ${JSON.stringify(metrics)}`,
+          )
+          assert.equal(
+            metrics.brandText,
+            language === 'en' ? 'S. Zhou' : '周世扬',
+            `${label}: unexpected narrow brand label ${JSON.stringify(metrics)}`,
+          )
+          await expect(
+            compactHeaderPage.getByRole('link', {
+              name: language === 'en' ? 'S. Zhou — Home' : '周世扬 — 首页',
+              exact: true,
+            }),
+          ).toHaveCount(1)
+        }
+        if (viewport.width === 360) {
+          await compactHeaderLang.en.click()
+          await expect(compactHeaderPage.locator('html')).toHaveAttribute('lang', 'en')
+          const enReturnHeight = await compactHeaderPage.evaluate(() => Math.round(document.querySelector('header').getBoundingClientRect().height))
+          assert.equal(heights.en, heights.zh, `360px ${route}: toggling EN -> ZH shifted header height (${heights.en} -> ${heights.zh})`)
+          assert.equal(enReturnHeight, heights.zh, `360px ${route}: toggling ZH -> EN shifted header height (${heights.zh} -> ${enReturnHeight})`)
+        }
+      }
+    }
+    await compactHeaderPage.setViewportSize({ width: 384, height: 800 })
+    await compactHeaderPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+    for (const language of ['en', 'zh']) {
+      await compactHeaderLang[language].click()
+      await expect(compactHeaderPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+      await compactHeaderPage.evaluate(() => document.fonts.ready)
+      const label = `384x800 ${language}`
+      const restoredMetrics = await compactHeaderPage.evaluate(() => {
+        const header = document.querySelector('header')
+        const brandSpan = document.querySelector('header > div > a > span:nth-of-type(2)')
+        return {
+          headerHeight: Math.round(header.getBoundingClientRect().height),
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          brandText: brandSpan.innerText.trim(),
+        }
+      })
+      assert.equal(restoredMetrics.headerHeight, 65, `${label}: sticky header should stay 65px tall ${JSON.stringify(restoredMetrics)}`)
+      assert.ok(restoredMetrics.scrollWidth <= restoredMetrics.innerWidth + 1, `${label}: horizontal overflow ${JSON.stringify(restoredMetrics)}`)
+      assert.equal(
+        restoredMetrics.brandText,
+        language === 'en' ? 'Shiyang Zhou' : '周世扬',
+        `${label}: unexpected brand label at 24rem ${JSON.stringify(restoredMetrics)}`,
+      )
+      await expect(
+        compactHeaderPage.getByRole('link', {
+          name: language === 'en' ? 'Shiyang Zhou — Home' : '周世扬 — 首页',
+          exact: true,
+        }),
+      ).toHaveCount(1)
+    }
+    pass('320px/360px/370px headers stay 65px tall with zero overflow, matching visible/accessible brand names across EN/ZH and restoring full brand at 384px')
+    await compactHeaderContext.close()
 
     const desktopBreakpointContext = await browser.newContext({ viewport: { width: 1024, height: 900 } })
     const desktopBreakpointPage = await newPage(desktopBreakpointContext)
@@ -2901,6 +3051,12 @@ async function main() {
           language === 'en' ? 'Shiyang Zhou' : 'Shiyang Zhou（周世扬）',
           `${label}: unexpected brand text ${JSON.stringify(metrics)}`,
         )
+        await expect(
+          desktopBreakpointPage.getByRole('link', {
+            name: language === 'en' ? 'Shiyang Zhou — Home' : 'Shiyang Zhou（周世扬） — 首页',
+            exact: true,
+          }),
+        ).toHaveCount(1)
         assert.ok(
           metrics.brandScrollWidth <= metrics.brandClientWidth + 1 && metrics.brandScrollHeight <= metrics.brandClientHeight + 1,
           `${label}: brand label clipped ${JSON.stringify(metrics)}`,
