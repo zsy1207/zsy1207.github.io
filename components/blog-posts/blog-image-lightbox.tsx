@@ -144,7 +144,6 @@ export function BlogImageLightbox({
       : alt
         ? `放大查看图片：${alt}`
         : "放大查看图片"
-  const captionHint = uiLanguage === "en" ? "Click to zoom" : "点击放大"
   const zoomLabel = uiLanguage === "en" ? "Zoom" : "放大"
   const closeLabel = uiLanguage === "en" ? "Close" : "关闭"
   const dialogLabel =
@@ -158,8 +157,8 @@ export function BlogImageLightbox({
   const zoomedViewportLabel = getZoomedImageViewportLabel(uiLanguage, alt)
 
   return (
-    <figure className="my-6 overflow-hidden rounded-xl border border-rule-strong bg-card shadow-media">
-      <div className="relative bg-secondary">
+    <figure className="my-6">
+      <div className="relative">
         {!ready && (
           <span id={triggerLabelId} className="sr-only">
             <Bilingual
@@ -176,7 +175,7 @@ export function BlogImageLightbox({
           onClick={openLightbox}
           aria-label={ready ? triggerAriaLabel : undefined}
           aria-labelledby={ready ? undefined : triggerLabelId}
-          className="focus-ring focus-ring-inset group relative block w-full p-2"
+          className="focus-ring group relative block w-full cursor-zoom-in rounded-lg"
           style={{ textAlign: "left" }}
         >
           <img
@@ -193,39 +192,11 @@ export function BlogImageLightbox({
           />
         </button>
       </div>
-      <figcaption
-        className={cn(
-          "flex items-center gap-3 border-t border-rule bg-secondary px-4 py-2 text-xs text-muted-foreground",
-          captionText ? "justify-between" : "justify-center print:hidden",
-        )}
-      >
-        {captionText && (
-          <span className="min-w-0 truncate text-left">
-            {captionText}
-          </span>
-        )}
-        <span
-          lang={ready ? langTag : undefined}
-          className="inline-flex shrink-0 items-center gap-1 print:hidden"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{ strokeWidth: 2 }}
-            className="h-3.5 w-3.5 shrink-0"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" x2="16.65" y1="21" y2="16.65" />
-            <line x1="11" x2="11" y1="8" y2="14" />
-            <line x1="8" x2="14" y1="11" y2="11" />
-          </svg>
-          <Bilingual en="Click to zoom" zh="点击放大" />
-        </span>
-      </figcaption>
+      {captionText && (
+        <figcaption className="mt-2 text-xs text-muted-foreground">
+          <span className="block min-w-0 truncate text-left">{captionText}</span>
+        </figcaption>
+      )}
 
       <dialog
         ref={dialogRef}
@@ -244,7 +215,7 @@ export function BlogImageLightbox({
           <div className="flex h-full w-full flex-col">
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rule bg-background px-4 py-2 [@media(pointer:coarse)]:py-1.5">
               <p className="min-w-0 truncate text-xs font-medium text-muted-foreground">
-                {alt || captionHint}
+                {alt || dialogLabel}
               </p>
               <div className="flex shrink-0 items-center gap-2">
                 <ToggleButton
