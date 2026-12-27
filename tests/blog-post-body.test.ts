@@ -1605,7 +1605,7 @@ test("BlogPostRoute and extractBlogHeadings reserve pre-existing GFM footnote ID
   }
 })
 
-test("BlogPostBody renders standalone lightbox figcaption with alt text and bilingual zoom cue, without a floating badge overlay", () => {
+test("BlogPostBody renders only the source lightbox figcaption, without a zoom cue or floating badge overlay", () => {
   const withAltHtml = renderBody("![Codex APP 远程连接HPC指南全文总结](/blog/blog1.webp)")
   const buttonMatch = withAltHtml.match(/<button\b[^>]*>([\s\S]*?)<\/button>/)
   assert.ok(buttonMatch, `expected figure trigger button: ${withAltHtml}`)
@@ -1614,30 +1614,22 @@ test("BlogPostBody renders standalone lightbox figcaption with alt text and bili
   const figcaptionMatch = withAltHtml.match(/<figcaption\b([^>]*)>([\s\S]*?)<\/figcaption>/)
   assert.ok(figcaptionMatch, `expected figcaption: ${withAltHtml}`)
   assert.doesNotMatch(figcaptionMatch[1], /\blang=/, `figcaption must not carry lang attribute: ${figcaptionMatch[1]}`)
-  assert.match(figcaptionMatch[1], /\bjustify-between\b/)
   const captionSpanMatch = figcaptionMatch[2].match(/<span\b([^>]*)>Codex APP 远程连接HPC指南全文总结<\/span>/)
   assert.ok(captionSpanMatch, `expected source caption span: ${figcaptionMatch[2]}`)
   assert.doesNotMatch(captionSpanMatch[1], /\blang=/, `source caption span must inherit content language: ${captionSpanMatch[1]}`)
-  assert.match(figcaptionMatch[2], /<svg\b[^>]*aria-hidden="true"/)
-  assert.match(
-    figcaptionMatch[2],
-    /<span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span>/,
-  )
+  assert.doesNotMatch(figcaptionMatch[2], /Click to zoom|点击放大|<svg\b|print:hidden/)
+  assert.match(withAltHtml, /<img\b[^>]*alt="Codex APP 远程连接HPC指南全文总结"/)
+  assert.match(withAltHtml, /<button\b[^>]*aria-labelledby=/)
 
   const emptyAltHtml = renderBody("![](/blog/blog1.webp)")
-  const emptyFigcaptionMatch = emptyAltHtml.match(/<figcaption\b([^>]*)>([\s\S]*?)<\/figcaption>/)
-  assert.ok(emptyFigcaptionMatch, `expected figcaption for empty alt: ${emptyAltHtml}`)
-  assert.doesNotMatch(emptyFigcaptionMatch[1], /\blang=/, `empty-alt figcaption must not carry lang attribute: ${emptyFigcaptionMatch[1]}`)
-  assert.match(emptyFigcaptionMatch[1], /\bjustify-center\b/)
-  assert.doesNotMatch(emptyFigcaptionMatch[1], /\bjustify-between\b/)
-  assert.doesNotMatch(emptyFigcaptionMatch[2], /\btruncate\b/)
-  assert.match(
-    emptyFigcaptionMatch[2],
-    /<span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span>/,
-  )
+  assert.doesNotMatch(emptyAltHtml, /<figcaption\b|Click to zoom|点击放大/)
+  assert.match(emptyAltHtml, /<img\b[^>]*alt=""/)
+  assert.match(emptyAltHtml, /<button\b[^>]*aria-labelledby=/)
+  assert.match(emptyAltHtml, /Zoom image/)
+  assert.match(emptyAltHtml, /放大查看图片/)
 })
 
-test("BlogPostRoute preserves source image caption language inside bilingual articles while tagging only the zoom cue with UI language", () => {
+test("BlogPostRoute preserves source image caption language inside bilingual articles without a zoom cue", () => {
   const cases = [
     {
       slug: "__test-mixed-caption-zh__",
@@ -1704,15 +1696,7 @@ test("BlogPostRoute preserves source image caption language inside bilingual art
         `non-empty source caption must remain printable: ${sourceCaptionMatch[1]}`,
       )
 
-      const zoomCueMatch = figcaptionMatch[2].match(
-        /<span\b([^>]*\bprint:hidden\b[^>]*)><svg\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg><span class="lang-en" lang="en">Click to zoom<\/span><span class="lang-zh" lang="zh-CN">点击放大<\/span><\/span>/,
-      )
-      assert.ok(zoomCueMatch, `expected localized print:hidden zoom-cue span for ${tc.slug}: ${figcaptionMatch[2]}`)
-      assert.doesNotMatch(
-        zoomCueMatch[1],
-        /\blang=/,
-        `pre-hydration zoom-cue wrapper must omit hardcoded lang so Bilingual variants keep their own lang tags: ${zoomCueMatch[1]}`,
-      )
+      assert.doesNotMatch(figcaptionMatch[2], /Click to zoom|点击放大|<svg\b/)
     } finally {
       const index = BLOG_POSTS.findIndex((post) => post.slug === tc.slug)
       if (index !== -1) BLOG_POSTS.splice(index, 1)
@@ -1720,7 +1704,7 @@ test("BlogPostRoute preserves source image caption language inside bilingual art
   }
 })
 
-test("BlogPostBody applies dark-mode brightness and contrast filter utilities and rounded inset framing to Markdown images", () => {
+test("BlogPostBody applies dark-mode brightness and contrast filters and rounded images without an outer frame", () => {
   const html = renderBody("![Remote workflow diagram](/blog/blog1.webp)")
   const buttonMatch = html.match(/<button\b([^>]*)>[\s\S]*?<img\b([^>]*)>[\s\S]*?<\/button>/)
   assert.ok(buttonMatch, `expected lightbox trigger button wrapping img element: ${html}`)
@@ -1728,7 +1712,11 @@ test("BlogPostBody applies dark-mode brightness and contrast filter utilities an
   const buttonClassMatch = buttonMatch[1].match(/\bclass="([^"]+)"/)
   assert.ok(buttonClassMatch, `expected class attribute on lightbox trigger button: ${buttonMatch[1]}`)
   const buttonClasses = buttonClassMatch[1].split(/\s+/)
-  assert.ok(buttonClasses.includes("p-2"), `expected p-2 inset padding on lightbox trigger button: ${buttonClassMatch[1]}`)
+  assert.doesNotMatch(buttonClassMatch[1], /\bp-[1-9]/, `trigger must not pad around the image: ${buttonClassMatch[1]}`)
+  assert.ok(buttonClasses.includes("focus-ring"), `trigger must keep its keyboard focus ring: ${buttonClassMatch[1]}`)
+  const figureClassMatch = html.match(/<figure\b[^>]*class="([^"]+)"/)
+  assert.ok(figureClassMatch)
+  assert.doesNotMatch(figureClassMatch[1], /\bborder\b|\bbg-card\b|\bshadow-media\b|\brounded-xl\b/, "figure must not have outer frame styling")
 
   const imgMatch = html.match(/<img\b([^>]*)>/)
   assert.ok(imgMatch, `expected img element: ${html}`)
