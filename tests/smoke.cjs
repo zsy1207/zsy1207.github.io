@@ -5960,10 +5960,34 @@ async function main() {
 
         const expectedPeriod = language === 'en' ? 'Sep 2025 - Present' : '2025年09月 - 至今'
         await expect(printPage.locator('main')).toContainText(expectedPeriod)
-        const screenHeaderDisplay = await printPage.locator('[data-testid="resume-print-header"]').evaluate(
-          (el) => getComputedStyle(el).display,
+        const screenHeaderMetrics = await printPage.evaluate(() => {
+          const printHeader = document.querySelector('[data-testid="resume-print-header"]')
+          const visibleH1s = Array.from(document.querySelectorAll('main h1'))
+            .filter((el) => {
+              const style = getComputedStyle(el)
+              return el.getClientRects().length > 0 && style.display !== 'none' && style.visibility !== 'hidden'
+            })
+            .map((el) => el.innerText.trim())
+          return {
+            printHeaderDisplay: printHeader ? getComputedStyle(printHeader).display : null,
+            visibleH1s,
+          }
+        })
+        assert.equal(
+          screenHeaderMetrics.printHeaderDisplay,
+          'none',
+          `screen /resume (${theme}/${language}): print identity header must be hidden`,
         )
-        assert.equal(screenHeaderDisplay, 'none', `screen /resume (${theme}/${language}): print identity header must be hidden`)
+        assert.equal(
+          screenHeaderMetrics.visibleH1s.length,
+          1,
+          `screen /resume (${theme}/${language}): expected exactly 1 visible main h1, got ${JSON.stringify(screenHeaderMetrics.visibleH1s)}`,
+        )
+        assert.equal(
+          screenHeaderMetrics.visibleH1s[0],
+          language === 'en' ? 'Resume' : '简历',
+          `screen /resume (${theme}/${language}): visible main h1 text must match localized page title`,
+        )
 
         await printPage.emulateMedia({ media: 'print' })
         const resumePrintMetrics = await printPage.evaluate(() => {
@@ -5974,8 +5998,16 @@ async function main() {
           const footer = document.querySelector('footer')
           const downloadBtn = document.querySelector('main a[download]')
           const printHeader = document.querySelector('[data-testid="resume-print-header"]')
-          const pageHeader = document.querySelector('main h1')?.parentElement?.parentElement ?? null
-          const printHeaderName = printHeader?.querySelector('p') ?? null
+          const allMainH1s = Array.from(document.querySelectorAll('main h1'))
+          const mainH1 = allMainH1s[0] ?? null
+          const pageHeader = mainH1?.parentElement?.parentElement ?? null
+          const webTitleSpan = mainH1?.querySelector(':scope > span.print\\:hidden') ?? null
+          const visibleMainH1s = allMainH1s
+            .filter((el) => {
+              const style = getComputedStyle(el)
+              return el.getClientRects().length > 0 && style.display !== 'none' && style.visibility !== 'hidden'
+            })
+            .map((el) => el.innerText.trim())
           const firstSection = document.querySelector('main section')
           const bodyForegroundColors = Array.from(document.querySelectorAll('main .text-body-foreground')).map(
             (el) => getComputedStyle(el).color,
@@ -6006,8 +6038,10 @@ async function main() {
             },
             bodyForegroundColors,
             printHeaderBorderWidth: printHeader ? getComputedStyle(printHeader).borderBottomWidth : null,
-            printHeaderNameFontSize: printHeaderName ? getComputedStyle(printHeaderName).fontSize : null,
-            pageHeaderDisplay: pageHeader ? getComputedStyle(pageHeader).display : null,
+            printHeaderNameFontSize: mainH1 ? getComputedStyle(mainH1).fontSize : null,
+            visibleMainH1s,
+            webTitleDisplay: webTitleSpan ? getComputedStyle(webTitleSpan).display : null,
+            pageHeaderMarginBottom: pageHeader ? getComputedStyle(pageHeader).marginBottom : null,
             sectionRuleWidth: firstSection ? getComputedStyle(firstSection).borderTopWidth : null,
             sectionRuleColor: firstSection ? getComputedStyle(firstSection).borderTopColor : null,
             skipLinkDisplay: skipLink ? getComputedStyle(skipLink).display : null,
@@ -6056,12 +6090,27 @@ async function main() {
         assert.equal(
           resumePrintMetrics.printHeaderNameFontSize,
           '28px',
-          `print /resume (${theme}/${language}): candidate name must scale to 1.75rem (28px)`,
+          `print /resume (${theme}/${language}): candidate name <h1> must scale to 1.75rem (28px)`,
         )
         assert.equal(
-          resumePrintMetrics.pageHeaderDisplay,
+          resumePrintMetrics.visibleMainH1s.length,
+          1,
+          `print /resume (${theme}/${language}): expected exactly 1 visible main h1, got ${JSON.stringify(resumePrintMetrics.visibleMainH1s)}`,
+        )
+        assert.equal(
+          resumePrintMetrics.visibleMainH1s[0],
+          language === 'en' ? 'Shiyang (Zephyr) Zhou' : '周世扬',
+          `print /resume (${theme}/${language}): visible print h1 text must match localized candidate name`,
+        )
+        assert.equal(
+          resumePrintMetrics.webTitleDisplay,
           'none',
-          `print /resume (${theme}/${language}): web PageHeader must be hidden in print`,
+          `print /resume (${theme}/${language}): generic web title must be hidden in print`,
+        )
+        assert.equal(
+          resumePrintMetrics.pageHeaderMarginBottom,
+          '0px',
+          `print /resume (${theme}/${language}): PageHeader bottom margin must collapse in print`,
         )
         assert.equal(
           resumePrintMetrics.sectionRuleWidth,
@@ -6082,10 +6131,6 @@ async function main() {
         assert.equal(resumePrintMetrics.footerDisplay, 'none', `print /resume (${theme}/${language}): footer hidden`)
         assert.equal(resumePrintMetrics.downloadBtnDisplay, 'none', `print /resume (${theme}/${language}): Download PDF button hidden`)
         assert.equal(resumePrintMetrics.printHeaderDisplay, 'block', `print /resume (${theme}/${language}): candidate identity header visible`)
-        assert.ok(
-          resumePrintMetrics.printHeaderText.includes(language === 'en' ? 'Shiyang (Zephyr) Zhou' : '周世扬'),
-          `print /resume (${theme}/${language}): identity header includes localized candidate name`,
-        )
         assert.ok(
           resumePrintMetrics.printHeaderText.includes(language === 'en' ? 'Fudan University' : '复旦大学'),
           `print /resume (${theme}/${language}): identity header includes Fudan University affiliation`,
@@ -6109,6 +6154,69 @@ async function main() {
         assert.ok(resumePrintMetrics.honorRows.every((v) => v === 'avoid'), `print /resume (${theme}/${language}): honor rows must use break-inside: avoid`)
         assert.ok(resumePrintMetrics.skillRows.length >= 1, `print /resume (${theme}/${language}): expected skill rows`)
         assert.ok(resumePrintMetrics.skillRows.every((v) => v === 'avoid'), `print /resume (${theme}/${language}): skill rows must use break-inside: avoid`)
+
+        // Verify real Chromium tagged PDF structure retains one /H1 for the printed name ahead of /H2 and /H3 headings.
+        const pdfBuffer = await printPage.pdf({ tagged: true, outline: true, format: 'Letter' })
+        const pdfText = pdfBuffer.toString('latin1')
+        assert.ok(
+          pdfText.includes('/StructTreeRoot'),
+          `print PDF /resume (${theme}/${language}): expected /StructTreeRoot in tagged PDF`,
+        )
+        const pdfHeadingTags = Array.from(pdfText.matchAll(/<<[^>]*\/Type\s*\/StructElem[^>]*>>/g))
+          .map((match) => match[0].match(/\/S\s*\/(H[1-6])\b/)?.[1] ?? null)
+          .filter((tag) => tag !== null)
+        const pdfH1Count = pdfHeadingTags.filter((tag) => tag === 'H1').length
+        const pdfH2Count = pdfHeadingTags.filter((tag) => tag === 'H2').length
+        const pdfH3Count = pdfHeadingTags.filter((tag) => tag === 'H3').length
+        assert.equal(
+          pdfH1Count,
+          1,
+          `print PDF /resume (${theme}/${language}): expected exactly 1 /H1 structure element, got ${pdfH1Count} (${JSON.stringify(pdfHeadingTags)})`,
+        )
+        assert.ok(
+          pdfH2Count >= 4,
+          `print PDF /resume (${theme}/${language}): expected >= 4 /H2 structure elements, got ${pdfH2Count}`,
+        )
+        assert.ok(
+          pdfH3Count >= 1,
+          `print PDF /resume (${theme}/${language}): expected >= 1 /H3 structure elements, got ${pdfH3Count}`,
+        )
+        assert.equal(
+          pdfHeadingTags[0],
+          'H1',
+          `print PDF /resume (${theme}/${language}): first heading structure tag must be H1, got ${JSON.stringify(pdfHeadingTags.slice(0, 6))}`,
+        )
+        assert.equal(
+          pdfHeadingTags[1],
+          'H2',
+          `print PDF /resume (${theme}/${language}): H1 must be followed by H2 section heading, got ${JSON.stringify(pdfHeadingTags.slice(0, 6))}`,
+        )
+        const pdfOutlineTitles = Array.from(
+          pdfText.matchAll(/\/Title\s*\(((?:\\.|[^\\)])*)\)|\/Title\s*<([0-9A-Fa-f]+)>/g),
+        ).map((match) => {
+          if (match[1] !== undefined) {
+            return match[1].replace(/\\([()\\])/g, '$1')
+          }
+          const bytes = Buffer.from(match[2], 'hex')
+          if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+            let decoded = ''
+            for (let i = 2; i + 1 < bytes.length; i += 2) {
+              decoded += String.fromCharCode((bytes[i] << 8) | bytes[i + 1])
+            }
+            return decoded
+          }
+          return bytes.toString('latin1')
+        })
+        const expectedPdfName = language === 'en' ? 'Shiyang (Zephyr) Zhou' : '周世扬'
+        const hiddenWebHeading = language === 'en' ? 'Resume' : '简历'
+        assert.ok(
+          pdfOutlineTitles.includes(expectedPdfName),
+          `print PDF /resume (${theme}/${language}): PDF outline must include printed H1 name "${expectedPdfName}", got ${JSON.stringify(pdfOutlineTitles)}`,
+        )
+        assert.ok(
+          !pdfOutlineTitles.includes(hiddenWebHeading),
+          `print PDF /resume (${theme}/${language}): PDF outline must not include hidden web heading "${hiddenWebHeading}"`,
+        )
       }
 
       await printPage.emulateMedia({ media: 'print' })

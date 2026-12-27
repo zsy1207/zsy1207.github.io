@@ -51,18 +51,29 @@ test("ResumePage hides PageHeader in print, removes duplicate print header rule,
   assert.ok(!printHeaderClasses.includes("border-b"), "resume-print-header must not render a duplicate bottom border")
   assert.ok(!printHeaderClasses.includes("mb-6"), "resume-print-header must not add dead margin above the first section")
 
-  assert.match(
-    html,
-    /<p class="[^"]*text-\[1\.75rem\][^"]*leading-display[^"]*">[\s\S]*?Shiyang \(Zephyr\) Zhou/,
-    "candidate name must remain a <p> promoted to 1.75rem with leading-display",
+  assert.equal(
+    html.match(/<h1\b/g)?.length,
+    1,
+    "ResumePage must render exactly one semantic <h1> shared across screen and print media",
   )
-  assert.equal(html.match(/<h1\b/g)?.length, 1, "ResumePage must keep a single <h1> for screen DOM queries")
 
-  const pageHeaderMatch = html.match(/<div class="([^"]*mb-8[^"]*)"><div class="min-w-0"><h1\b/)
+  const pageHeaderMatch = html.match(/<div class="([^"]*mb-8[^"]*)"><div class="min-w-0"><h1 class="([^"]+)">([\s\S]*?)<\/h1>/)
   assert.ok(pageHeaderMatch, "ResumePage must render PageHeader around <h1>")
   assert.ok(
-    pageHeaderMatch[1].split(/\s+/).includes("print:hidden"),
-    "ResumePage PageHeader must include print:hidden",
+    pageHeaderMatch[1].split(/\s+/).includes("print:mb-0"),
+    "ResumePage PageHeader must collapse bottom margin in print",
+  )
+  const h1Classes = pageHeaderMatch[2].split(/\s+/)
+  assert.ok(h1Classes.includes("leading-display"), "ResumePage <h1> must keep leading-display")
+  assert.ok(h1Classes.includes("print:text-[1.75rem]"), "ResumePage <h1> must scale to 1.75rem in print")
+  assert.match(
+    pageHeaderMatch[3],
+    /<span class="print:hidden">[\s\S]*?Resume[\s\S]*?简历[\s\S]*?<\/span><span class="hidden print:inline">[\s\S]*?Shiyang \(Zephyr\) Zhou[\s\S]*?周世扬[\s\S]*?<\/span>/,
+    "ResumePage <h1> must hide the web title in print and reveal the localized candidate name in print",
+  )
+  assert.ok(
+    html.indexOf(pageHeaderMatch[0]) < html.indexOf(printHeaderMatch[0]),
+    "PageHeader <h1> must precede resume-print-header affiliation and contact metadata",
   )
 
   assert.match(

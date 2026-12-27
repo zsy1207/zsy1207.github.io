@@ -9,13 +9,37 @@ import { getSocialLinkLabel, SOCIAL_LINKS } from "@/content/home"
 export function ResumePage() {
   return (
     <>
+      <PageHeader
+        title={
+          <>
+            <span className="print:hidden">
+              <Bilingual en={RESUME_COPY.title.en} zh={RESUME_COPY.title.zh} />
+            </span>
+            <span className="hidden print:inline">
+              <Bilingual en="Shiyang (Zephyr) Zhou" zh="周世扬" />
+            </span>
+          </>
+        }
+        className="print:mb-0"
+        titleClassName="print:text-[1.75rem]"
+      >
+        <a
+          href="/周世扬_复旦大学_简历.pdf"
+          download
+          className={buttonVariants({ size: "compact", className: "group gap-2 print:hidden" })}
+        >
+          <Download
+            className="h-4 w-4 transition-transform duration-150 motion-safe:group-hover:translate-y-0.5"
+            aria-hidden="true"
+          />
+          <Bilingual en={RESUME_COPY.download.en} zh={RESUME_COPY.download.zh} />
+        </a>
+      </PageHeader>
+
       <div
         data-testid="resume-print-header"
         className="hidden pb-6 print:block"
       >
-        <p className="text-[1.75rem] font-semibold leading-display tracking-display text-foreground">
-          <Bilingual en="Shiyang (Zephyr) Zhou" zh="周世扬" />
-        </p>
         <p className="mt-1 text-sm text-body-foreground">
           <Bilingual
             en={`${RESUME_COPY.fudanInstitution.en} · ${RESUME_COPY.fudanDegree.en} (${RESUME_COPY.fudanLocation.en})`}
@@ -41,23 +65,6 @@ export function ResumePage() {
           })}
         </ul>
       </div>
-
-      <PageHeader
-        title={<Bilingual en={RESUME_COPY.title.en} zh={RESUME_COPY.title.zh} />}
-        className="print:hidden"
-      >
-        <a
-          href="/周世扬_复旦大学_简历.pdf"
-          download
-          className={buttonVariants({ size: "compact", className: "group gap-2 print:hidden" })}
-        >
-          <Download
-            className="h-4 w-4 transition-transform duration-150 motion-safe:group-hover:translate-y-0.5"
-            aria-hidden="true"
-          />
-          <Bilingual en={RESUME_COPY.download.en} zh={RESUME_COPY.download.zh} />
-        </a>
-      </PageHeader>
 
       <div>
         <Section label={<Bilingual en={RESUME_COPY.educationTitle.en} zh={RESUME_COPY.educationTitle.zh} />} className="space-y-7">
