@@ -28,6 +28,7 @@ export function Navigation() {
   const menuButton = useRef<HTMLButtonElement>(null)
   const header = useRef<HTMLElement>(null)
   const mobileMenu = useRef<HTMLDivElement | null>(null)
+  const scrim = useRef<HTMLDivElement>(null)
 
   useEffect(() => { setMobileMenuOpen(false) }, [pathname])
 
@@ -73,7 +74,7 @@ export function Navigation() {
     }
     function closeOutside(event: Event) {
       const target = event.target
-      if (target instanceof Element && !header.current?.contains(target)) {
+      if (target instanceof Element && !header.current?.contains(target) && target !== scrim.current) {
         setMobileMenuOpen(false)
       }
     }
@@ -229,6 +230,7 @@ export function Navigation() {
         </div>
       </header>
       <div
+        ref={scrim}
         aria-hidden="true"
         data-state={mobileMenuOpen ? "open" : "closed"}
         onClick={() => setMobileMenuOpen(false)}

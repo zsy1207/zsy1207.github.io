@@ -3064,19 +3064,32 @@ async function main() {
         const drawerMetrics = await desktopBreakpointPage.evaluate(() => {
           const headerBar = document.querySelector('header > div')
           const drawer = document.getElementById('mobile-navigation')
-          const scrimStyle = getComputedStyle(document.querySelector('.mobile-navigation-scrim'))
+          const scrimEl = document.querySelector('.mobile-navigation-scrim')
+          const scrimStyle = getComputedStyle(scrimEl)
+          const scrimRect = scrimEl.getBoundingClientRect()
+          const drawerRect = drawer.getBoundingClientRect()
+          const clickX = Math.round(window.innerWidth / 2)
+          const clickY = Math.min(window.innerHeight - 20, Math.ceil(drawerRect.bottom) + 24)
+          const hitEl = document.elementFromPoint(clickX, clickY)
           const links = Array.from(drawer.querySelectorAll('a')).map((a) => {
             const r = a.getBoundingClientRect()
             return { text: a.innerText.trim(), top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }
           })
           return {
             headerBarBottom: headerBar.getBoundingClientRect().bottom,
-            drawerTop: drawer.getBoundingClientRect().top,
-            drawerBottom: drawer.getBoundingClientRect().bottom,
-            drawerHeight: drawer.getBoundingClientRect().height,
+            drawerTop: drawerRect.top,
+            drawerBottom: drawerRect.bottom,
+            drawerHeight: drawerRect.height,
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight,
+            scrimWidth: scrimRect.width,
+            scrimHeight: scrimRect.height,
             scrimDisplay: scrimStyle.display,
             scrimVisibility: scrimStyle.visibility,
             scrimPointerEvents: scrimStyle.pointerEvents,
+            clickX,
+            clickY,
+            hitIsScrim: hitEl === scrimEl,
             linkCount: links.length,
             links,
           }
@@ -3088,6 +3101,46 @@ async function main() {
         assert.notEqual(drawerMetrics.scrimDisplay, 'none', `${label}: backdrop scrim should stay rendered under 200% enlarged text`)
         assert.equal(drawerMetrics.scrimVisibility, 'visible', `${label}: backdrop scrim should be visible when drawer is open under 200% enlarged text`)
         assert.equal(drawerMetrics.scrimPointerEvents, 'auto', `${label}: backdrop scrim should be interactive when drawer is open under 200% enlarged text`)
+        assert.ok(
+          drawerMetrics.scrimHeight >= drawerMetrics.viewportHeight - 1 && drawerMetrics.scrimWidth >= drawerMetrics.viewportWidth - 1,
+          `${label}: backdrop scrim should cover the full viewport under 200% enlarged text ${JSON.stringify(drawerMetrics)}`,
+        )
+        assert.ok(
+          drawerMetrics.hitIsScrim,
+          `${label}: backdrop scrim should intercept pointer hits below the open drawer ${JSON.stringify(drawerMetrics)}`,
+        )
+
+        await desktopBreakpointPage.evaluate(() => {
+          const main = document.getElementById('main-content')
+          window.__scrimInterceptMainEvents = []
+          const record = (ev) => { window.__scrimInterceptMainEvents.push(ev.type) }
+          window.__scrimInterceptCleanup = () => {
+            for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+              main.removeEventListener(type, record, true)
+            }
+          }
+          for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+            main.addEventListener(type, record, true)
+          }
+        })
+        await desktopBreakpointPage.mouse.click(drawerMetrics.clickX, drawerMetrics.clickY, { delay: 50 })
+        await expect(menuBtnLocator).toHaveAttribute('aria-expanded', 'false')
+        await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
+        await expect(desktopBreakpointPage.locator('.mobile-navigation-scrim')).toHaveAttribute('data-state', 'closed')
+        await expect.poll(() => desktopBreakpointPage.evaluate(() => document.getElementById('mobile-navigation').getBoundingClientRect().height)).toBe(0)
+        const leakedMainEvents = await desktopBreakpointPage.evaluate(() => {
+          const events = window.__scrimInterceptMainEvents.slice()
+          window.__scrimInterceptCleanup?.()
+          return events
+        })
+        assert.deepEqual(
+          leakedMainEvents,
+          [],
+          `${label}: clicking backdrop scrim should close drawer without leaking pointer or click events to #main-content`,
+        )
+
+        await menuBtnLocator.click()
+        await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
         await desktopBreakpointPage.keyboard.press('Escape')
         await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
         await expect(desktopBreakpointPage.locator('.mobile-navigation-scrim')).toHaveAttribute('data-state', 'closed')
