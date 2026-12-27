@@ -3080,6 +3080,8 @@ async function main() {
         )
         await desktopBreakpointPage.keyboard.press('Escape')
         await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
+        // The closed state precedes the end of the grid transition. Measure the next locale only after collapse.
+        await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveCSS('height', '0px')
       }
 
       await desktopBreakpointPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
