@@ -53,6 +53,24 @@ async function loadNotFoundPageTestHarness() {
             ),
           )
         }
+
+        export function renderNotFoundActionSlots() {
+          const tree = NotFoundPage()
+          const actionsEl = tree.props.children.find(
+            (child) => React.isValidElement(child) && child.props && "blogLink" in child.props,
+          )
+          return {
+            blogLinkHtml: renderToStaticMarkup(
+              React.createElement(LanguageProvider, null, actionsEl.props.blogLink),
+            ),
+            homeLinkHtml: renderToStaticMarkup(
+              React.createElement(LanguageProvider, null, actionsEl.props.homeLink),
+            ),
+            blogHomeLinkHtml: renderToStaticMarkup(
+              React.createElement(LanguageProvider, null, actionsEl.props.blogHomeLink),
+            ),
+          }
+        }
       `,
       resolveDir: repoRoot,
       loader: "tsx",
@@ -104,15 +122,22 @@ async function loadNotFoundPageTestHarness() {
     exports: {} as {
       isBlogNotFoundPath?: (pathname: string | null | undefined) => boolean
       renderNotFoundSsrForPathname?: (pathname: string | null) => string
+      renderNotFoundActionSlots?: () => {
+        blogLinkHtml: string
+        homeLinkHtml: string
+        blogHomeLinkHtml: string
+      }
     },
   }
   const fn = new Function("require", "module", "exports", built.outputFiles[0].text)
   fn(require, mod, mod.exports)
   assert.ok(mod.exports.isBlogNotFoundPath, "expected isBlogNotFoundPath export")
   assert.ok(mod.exports.renderNotFoundSsrForPathname, "expected renderNotFoundSsrForPathname export")
+  assert.ok(mod.exports.renderNotFoundActionSlots, "expected renderNotFoundActionSlots export")
   return {
     isBlogNotFoundPath: mod.exports.isBlogNotFoundPath,
     renderNotFoundSsrForPathname: mod.exports.renderNotFoundSsrForPathname,
+    renderNotFoundActionSlots: mod.exports.renderNotFoundActionSlots,
   }
 }
 
@@ -142,6 +167,23 @@ test("app/error.tsx is a client component that renders bilingual recovery contro
     assert.match(html, /<a\b[^>]*href="\/"[^>]*>/)
     assert.match(html, /h-9 px-4/)
     assert.match(html, /motion-reduce:transition-none/)
+
+    const retryButtonMatch = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/)
+    assert.ok(retryButtonMatch, "expected Try again button markup")
+    assert.match(retryButtonMatch[0], /\bborder-primary\b/)
+    assert.match(retryButtonMatch[0], /\bbg-primary\b/)
+    assert.match(retryButtonMatch[0], /\btext-primary-foreground\b/)
+    assert.match(retryButtonMatch[0], /\bshadow-control\b/)
+    assert.match(retryButtonMatch[0], /motion-safe:group-hover:-rotate-45/)
+
+    const homeLinkMatch = html.match(/<a\b[^>]*href="\/"[^>]*>[\s\S]*?<\/a>/)
+    assert.ok(homeLinkMatch, "expected Back to home link markup")
+    assert.match(homeLinkMatch[0], /\bborder-control-border\b/)
+    assert.match(homeLinkMatch[0], /\bbg-card\b/)
+    assert.match(homeLinkMatch[0], /\btext-foreground\b/)
+    assert.doesNotMatch(homeLinkMatch[0], /\bbg-primary\b/)
+    assert.doesNotMatch(homeLinkMatch[0], /-translate-x-0\.5/)
+    assert.doesNotMatch(homeLinkMatch[0], /transition-transform/)
   }
 })
 
@@ -164,7 +206,11 @@ test("app/error.tsx Try again button invokes reset()", () => {
 })
 
 test("NotFoundPage matches /blogs/* paths via isBlogNotFoundPath and prerenders static 404.html safely", async () => {
-  const { isBlogNotFoundPath, renderNotFoundSsrForPathname } = await loadNotFoundPageTestHarness()
+  const {
+    isBlogNotFoundPath,
+    renderNotFoundSsrForPathname,
+    renderNotFoundActionSlots,
+  } = await loadNotFoundPageTestHarness()
 
   for (const blogPath of ["/blogs/nonexistent", "/blogs/nested/missing-post"]) {
     assert.equal(isBlogNotFoundPath(blogPath), true, `${blogPath}: expected blog 404 match`)
@@ -183,6 +229,29 @@ test("NotFoundPage matches /blogs/* paths via isBlogNotFoundPath and prerenders 
     assert.match(html, /返回首页/, `${String(pathname)}: expected Chinese home recovery copy`)
     assert.match(html, /motion-reduce:transition-none/, `${String(pathname)}: expected reduced-motion icon guard`)
   }
+
+  const { blogLinkHtml, homeLinkHtml, blogHomeLinkHtml } = renderNotFoundActionSlots()
+
+  assert.match(blogLinkHtml, /href="\/blogs"/)
+  assert.match(blogLinkHtml, /\bborder-primary\b/)
+  assert.match(blogLinkHtml, /\bbg-primary\b/)
+  assert.match(blogLinkHtml, /\btext-primary-foreground\b/)
+  assert.match(blogLinkHtml, /\bshadow-control\b/)
+  assert.match(blogLinkHtml, /motion-safe:group-hover:-translate-x-0\.5/)
+
+  assert.match(homeLinkHtml, /href="\/"/)
+  assert.match(homeLinkHtml, /\bborder-control-border\b/)
+  assert.match(homeLinkHtml, /\bbg-card\b/)
+  assert.match(homeLinkHtml, /\btext-foreground\b/)
+  assert.doesNotMatch(homeLinkHtml, /\bbg-primary\b/)
+
+  assert.match(blogHomeLinkHtml, /href="\/"/)
+  assert.match(blogHomeLinkHtml, /\bborder-control-border\b/)
+  assert.match(blogHomeLinkHtml, /\bbg-card\b/)
+  assert.match(blogHomeLinkHtml, /\btext-foreground\b/)
+  assert.doesNotMatch(blogHomeLinkHtml, /\bbg-primary\b/)
+  assert.doesNotMatch(blogHomeLinkHtml, /-translate-x-0\.5/)
+  assert.doesNotMatch(blogHomeLinkHtml, /transition-transform/)
 
   const source = fs.readFileSync(
     path.resolve(__dirname, "..", "components", "pages", "not-found-page.tsx"),
