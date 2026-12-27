@@ -27,7 +27,7 @@ export function NotFoundPage() {
         blogLink={
           <a
             href="/blogs"
-            className={buttonVariants({ size: "compactWide", className: "group gap-2" })}
+            className={buttonVariants({ variant: "primary", size: "compactWide", className: "group gap-2" })}
           >
             <ArrowLeft
               className="h-4 w-4 transition-transform duration-150 motion-reduce:transition-none motion-safe:group-hover:-translate-x-0.5"
@@ -51,12 +51,9 @@ export function NotFoundPage() {
         blogHomeLink={
           <a
             href="/"
-            className={buttonVariants({ size: "compactWide", className: "group gap-2" })}
+            className={buttonVariants({ size: "compactWide", className: "gap-2" })}
           >
-            <Home
-              className="h-4 w-4 transition-transform duration-150 motion-reduce:transition-none motion-safe:group-hover:-translate-x-0.5"
-              aria-hidden="true"
-            />
+            <Home className="h-4 w-4" aria-hidden="true" />
             <Bilingual en="Back to home" zh="返回首页" />
           </a>
         }
