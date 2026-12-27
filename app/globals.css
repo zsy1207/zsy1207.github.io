@@ -150,6 +150,9 @@
     --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
   html { scroll-padding-top: 6rem; }
+  @media (max-width: 26rem) {
+    html { scroll-padding-top: 8.5rem; }
+  }
   body { -webkit-tap-highlight-color: transparent; }
   :where(a, button, input, [tabindex]):focus-visible,
   .focus-ring:focus-visible {
