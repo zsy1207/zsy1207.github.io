@@ -4510,6 +4510,68 @@ async function main() {
     pass('code block copy ignores stale out-of-order completions for live status, visible feedback, and reset timer')
     await codeCopyRaceContext.close()
 
+    // Desktop Wrap button width parity (EN & ZH) and pressed hover feedback (light & dark)
+    for (const colorScheme of ['light', 'dark']) {
+      const wrapHoverContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme })
+      const wrapHoverPage = await newPage(wrapHoverContext)
+      collectBrowserErrors(wrapHoverPage, errors)
+      await wrapHoverPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      await expect(wrapHoverPage.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b).*$/)
+
+      const block = wrapHoverPage.locator('main div:has(> pre)').first()
+      const wrapBtn = block.locator('button[aria-pressed]')
+
+      for (const lang of ['en', 'zh']) {
+        if (lang === 'zh') {
+          await languageControls(wrapHoverPage).zh.click()
+        } else {
+          await languageControls(wrapHoverPage).en.click()
+        }
+        const widths = await block.evaluate((el) => ({
+          wrapWidth: el.querySelector('button[aria-pressed]').getBoundingClientRect().width,
+          copyWidth: el.querySelector('button[data-copy-status]').getBoundingClientRect().width,
+        }))
+        assert.ok(
+          widths.wrapWidth <= widths.copyWidth,
+          `desktop ${colorScheme} ${lang}: Wrap button width (${widths.wrapWidth}px) must be <= Copy button width (${widths.copyWidth}px)`,
+        )
+      }
+
+      await languageControls(wrapHoverPage).en.click()
+      await wrapBtn.click()
+      await expect(wrapBtn).toHaveAttribute('aria-pressed', 'true')
+
+      // Move pointer away so we sample the resting pressed state before hovering
+      await wrapHoverPage.mouse.move(0, 0)
+      const beforeHover = await wrapBtn.evaluate(async (el) => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        await Promise.allSettled(el.getAnimations().map((animation) => animation.finished))
+        const style = getComputedStyle(el)
+        return {
+          borderColor: style.borderColor,
+          backgroundColor: style.backgroundColor,
+        }
+      })
+
+      await wrapBtn.hover()
+      const afterHover = await wrapBtn.evaluate(async (el) => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        await Promise.allSettled(el.getAnimations().map((animation) => animation.finished))
+        const style = getComputedStyle(el)
+        return {
+          borderColor: style.borderColor,
+          backgroundColor: style.backgroundColor,
+        }
+      })
+
+      assert.ok(
+        afterHover.borderColor !== beforeHover.borderColor || afterHover.backgroundColor !== beforeHover.backgroundColor,
+        `desktop ${colorScheme}: hovering pressed Wrap button must change borderColor or backgroundColor (before=${JSON.stringify(beforeHover)}, after=${JSON.stringify(afterHover)})`,
+      )
+      await wrapHoverContext.close()
+    }
+    pass('code block Wrap button stays compact relative to Copy on desktop EN/ZH and shows hover feedback when pressed in light and dark themes')
+
     // Coarse-pointer (44px) touch targets and 320px toolbar stability checks
     {
       const touchContext = await browser.newContext({
@@ -4589,13 +4651,21 @@ async function main() {
           const span = el.querySelector(':scope > div > span')
           const wrap = el.querySelector('button[aria-pressed]')
           const copy = el.querySelector('button[data-copy-status]')
+          const wrapRect = wrap.getBoundingClientRect()
+          const copyRect = copy.getBoundingClientRect()
           return {
             labelWidth: span.getBoundingClientRect().width,
             labelScrollWidth: span.scrollWidth,
-            wrapX: wrap.getBoundingClientRect().x,
-            copyX: copy.getBoundingClientRect().x,
+            wrapX: wrapRect.x,
+            wrapWidth: wrapRect.width,
+            copyX: copyRect.x,
+            copyWidth: copyRect.width,
           }
         })
+        assert.ok(
+          beforeCopy.wrapWidth <= beforeCopy.copyWidth,
+          `320px ${lang}: Wrap button width (${beforeCopy.wrapWidth}px) must be <= Copy button width (${beforeCopy.copyWidth}px)`,
+        )
 
         await copyBtn.click()
         await expect(copyBtn).toHaveAttribute('data-copy-status', 'copied')
