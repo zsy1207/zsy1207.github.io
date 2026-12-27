@@ -7633,6 +7633,120 @@ async function main() {
     await narrowSectionContext.close()
     pass('Section h2 headings are promoted on mobile (18px semibold foreground, 20px gap) and preserved in the 14px muted left rail on desktop across /resume and /research in light/dark and EN/ZH')
 
+    // BlogPostBody mixed nested-list marker contrast in both light and dark themes
+    {
+      const repoRoot = path.resolve(__dirname, '..')
+      const tsxBin = path.join(repoRoot, 'node_modules', '.bin', 'tsx')
+      const mixedListHtml = execFileSync(
+        tsxBin,
+        [
+          '-e',
+          `
+            import React from "react"
+            import { renderToStaticMarkup } from "react-dom/server"
+            import { renderBlogPostBody } from "./components/blog-posts/blog-post-body"
+            globalThis.React = React
+            const markdown = [
+              "1. Standalone ordered item",
+              "",
+              "- Unordered parent",
+              "  1. Ordered nested under unordered",
+              "",
+              "1. Ordered parent",
+              "   - Unordered nested under ordered",
+              "",
+              "- Standalone unordered item",
+            ].join("\\n")
+            process.stdout.write(renderToStaticMarkup(renderBlogPostBody(markdown).content))
+          `,
+        ],
+        { cwd: repoRoot, encoding: 'utf8' },
+      )
+
+      for (const theme of ['light', 'dark']) {
+        const listContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+        const listPage = await newPage(listContext)
+        collectBrowserErrors(listPage, errors)
+        await listPage.addInitScript((savedTheme) => {
+          localStorage.setItem('theme', savedTheme)
+          localStorage.setItem('language', 'en')
+        }, theme)
+        await listPage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'load' })
+
+        const metrics = await listPage.evaluate((fixtureHtml) => {
+          const article = document.querySelector('article')
+          if (!article) throw new Error('expected <article> on /blogs/codex-remote-guide')
+          const container = document.createElement('div')
+          container.setAttribute('data-mixed-list-fixture', 'true')
+          container.innerHTML = fixtureHtml
+          article.appendChild(container)
+
+          const findLi = (needle) =>
+            Array.from(container.querySelectorAll('li')).find((li) =>
+              Array.from(li.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.includes(needle)),
+            )
+
+          const standaloneOlLi = findLi('Standalone ordered item')
+          const nestedOlInUlLi = findLi('Ordered nested under unordered')
+          const nestedUlInOlLi = findLi('Unordered nested under ordered')
+          const standaloneUlLi = findLi('Standalone unordered item')
+
+          return {
+            isDark: document.documentElement.classList.contains('dark'),
+            bodyBg: getComputedStyle(document.body).backgroundColor,
+            standaloneOl: standaloneOlLi ? getComputedStyle(standaloneOlLi, '::marker').color : null,
+            nestedOlInUl: nestedOlInUlLi ? getComputedStyle(nestedOlInUlLi, '::marker').color : null,
+            nestedUlInOl: nestedUlInOlLi ? getComputedStyle(nestedUlInOlLi, '::marker').color : null,
+            standaloneUl: standaloneUlLi ? getComputedStyle(standaloneUlLi, '::marker').color : null,
+          }
+        }, mixedListHtml)
+
+        assert.equal(metrics.isDark, theme === 'dark', `mixed nested-list (${theme}): expected dark class=${theme === 'dark'}`)
+        assert.ok(metrics.standaloneOl && metrics.nestedOlInUl && metrics.nestedUlInOl && metrics.standaloneUl, `mixed nested-list (${theme}): expected all list markers ${JSON.stringify(metrics)}`)
+
+        const standaloneOlRgba = parseRgba(metrics.standaloneOl)
+        const nestedOlInUlRgba = parseRgba(metrics.nestedOlInUl)
+        const standaloneUlRgba = parseRgba(metrics.standaloneUl)
+        const nestedUlInOlRgba = parseRgba(metrics.nestedUlInOl)
+
+        assert.equal(standaloneOlRgba[3], 1, `mixed nested-list (${theme}): standalone <ol> marker must be 100% opaque, got ${metrics.standaloneOl}`)
+        assert.equal(nestedOlInUlRgba[3], 1, `mixed nested-list (${theme}): <ul> > <ol> nested marker must be 100% opaque, got ${metrics.nestedOlInUl}`)
+        assert.equal(
+          metrics.nestedOlInUl,
+          metrics.standaloneOl,
+          `mixed nested-list (${theme}): <ul> > <ol> nested marker color (${metrics.nestedOlInUl}) must match standalone <ol> (${metrics.standaloneOl})`,
+        )
+
+        const standaloneOlContrast = computeCompositedContrast(metrics.standaloneOl, [metrics.bodyBg]).ratio
+        const nestedOlInUlContrast = computeCompositedContrast(metrics.nestedOlInUl, [metrics.bodyBg]).ratio
+        assert.ok(
+          standaloneOlContrast >= 4.5,
+          `mixed nested-list (${theme}): standalone <ol> marker contrast ${standaloneOlContrast} < 4.5`,
+        )
+        assert.ok(
+          nestedOlInUlContrast >= 4.5,
+          `mixed nested-list (${theme}): <ul> > <ol> nested marker contrast ${nestedOlInUlContrast} < 4.5`,
+        )
+
+        assert.ok(
+          Math.abs(standaloneUlRgba[3] - 0.6) < 0.02,
+          `mixed nested-list (${theme}): standalone <ul> marker must stay at 60% opacity, got ${metrics.standaloneUl}`,
+        )
+        assert.ok(
+          Math.abs(nestedUlInOlRgba[3] - 0.6) < 0.02,
+          `mixed nested-list (${theme}): <ol> > <ul> nested marker must stay at 60% opacity, got ${metrics.nestedUlInOl}`,
+        )
+        assert.equal(
+          metrics.nestedUlInOl,
+          metrics.standaloneUl,
+          `mixed nested-list (${theme}): <ol> > <ul> nested marker color (${metrics.nestedUlInOl}) must match standalone <ul> (${metrics.standaloneUl})`,
+        )
+
+        await listContext.close()
+      }
+    }
+    pass('BlogPostBody mixed nested-list markers keep full-opacity WCAG AA contrast on ul>ol and 60% opacity on ol>ul in light and dark themes')
+
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')
     console.log(`${passed.length} browser checks passed against ${baseURL}`)

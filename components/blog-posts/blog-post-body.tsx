@@ -182,12 +182,12 @@ export function renderBlogPostBody(
           )
         },
         ul: ({ children }) => (
-          <ul className="mt-4 list-disc space-y-1.5 pl-5 text-base prose-leading text-body-foreground marker:text-muted-foreground/60">
+          <ul className="mt-4 list-disc space-y-1.5 pl-5 text-base prose-leading text-body-foreground [&>li::marker]:text-muted-foreground/60">
             {children}
           </ul>
         ),
         ol: ({ children }) => (
-          <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-base prose-leading text-body-foreground marker:text-muted-foreground/60">
+          <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-base prose-leading text-body-foreground [&>li::marker]:text-muted-foreground">
             {children}
           </ol>
         ),
