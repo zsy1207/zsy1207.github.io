@@ -2681,9 +2681,12 @@ async function main() {
           language === 'en' ? 'S. Zhou' : '周世扬',
           `${label}: unexpected brand text ${JSON.stringify(brandMetrics)}`,
         )
-        if (language === 'en') {
-          await expect(narrowPage.getByRole('link', { name: 'Shiyang Zhou — Home', exact: true })).toHaveCount(1)
-        }
+        await expect(
+          narrowPage.getByRole('link', {
+            name: language === 'en' ? 'S. Zhou — Home' : '周世扬 — 首页',
+            exact: true,
+          }),
+        ).toHaveCount(1)
         assert.ok(
           brandMetrics.scrollWidth <= brandMetrics.clientWidth + 1,
           `${label}: brand label horizontally clipped ${JSON.stringify(brandMetrics)}`,
@@ -2883,9 +2886,12 @@ async function main() {
             language === 'en' ? 'S. Zhou' : '周世扬',
             `${label}: unexpected narrow brand label ${JSON.stringify(metrics)}`,
           )
-          if (language === 'en') {
-            await expect(compactHeaderPage.getByRole('link', { name: 'Shiyang Zhou — Home', exact: true })).toHaveCount(1)
-          }
+          await expect(
+            compactHeaderPage.getByRole('link', {
+              name: language === 'en' ? 'S. Zhou — Home' : '周世扬 — 首页',
+              exact: true,
+            }),
+          ).toHaveCount(1)
         }
         if (viewport.width === 360) {
           await compactHeaderLang.en.click()
@@ -2898,23 +2904,36 @@ async function main() {
     }
     await compactHeaderPage.setViewportSize({ width: 384, height: 800 })
     await compactHeaderPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
-    await compactHeaderLang.en.click()
-    await expect(compactHeaderPage.locator('html')).toHaveAttribute('lang', 'en')
-    await compactHeaderPage.evaluate(() => document.fonts.ready)
-    const restoredMetrics = await compactHeaderPage.evaluate(() => {
-      const header = document.querySelector('header')
-      const brandSpan = document.querySelector('header > div > a > span:nth-of-type(2)')
-      return {
-        headerHeight: Math.round(header.getBoundingClientRect().height),
-        scrollWidth: document.documentElement.scrollWidth,
-        innerWidth: window.innerWidth,
-        brandText: brandSpan.innerText.trim(),
-      }
-    })
-    assert.equal(restoredMetrics.headerHeight, 65, `384x800 EN: sticky header should stay 65px tall ${JSON.stringify(restoredMetrics)}`)
-    assert.ok(restoredMetrics.scrollWidth <= restoredMetrics.innerWidth + 1, `384x800 EN: horizontal overflow ${JSON.stringify(restoredMetrics)}`)
-    assert.equal(restoredMetrics.brandText, 'Shiyang Zhou', `384x800 EN: full brand label should restore at 24rem ${JSON.stringify(restoredMetrics)}`)
-    pass('320px/360px/370px headers stay 65px tall with zero overflow and zero 360px language-toggle shift, restoring full brand at 384px')
+    for (const language of ['en', 'zh']) {
+      await compactHeaderLang[language].click()
+      await expect(compactHeaderPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+      await compactHeaderPage.evaluate(() => document.fonts.ready)
+      const label = `384x800 ${language}`
+      const restoredMetrics = await compactHeaderPage.evaluate(() => {
+        const header = document.querySelector('header')
+        const brandSpan = document.querySelector('header > div > a > span:nth-of-type(2)')
+        return {
+          headerHeight: Math.round(header.getBoundingClientRect().height),
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          brandText: brandSpan.innerText.trim(),
+        }
+      })
+      assert.equal(restoredMetrics.headerHeight, 65, `${label}: sticky header should stay 65px tall ${JSON.stringify(restoredMetrics)}`)
+      assert.ok(restoredMetrics.scrollWidth <= restoredMetrics.innerWidth + 1, `${label}: horizontal overflow ${JSON.stringify(restoredMetrics)}`)
+      assert.equal(
+        restoredMetrics.brandText,
+        language === 'en' ? 'Shiyang Zhou' : '周世扬',
+        `${label}: unexpected brand label at 24rem ${JSON.stringify(restoredMetrics)}`,
+      )
+      await expect(
+        compactHeaderPage.getByRole('link', {
+          name: language === 'en' ? 'Shiyang Zhou — Home' : '周世扬 — 首页',
+          exact: true,
+        }),
+      ).toHaveCount(1)
+    }
+    pass('320px/360px/370px headers stay 65px tall with zero overflow, matching visible/accessible brand names across EN/ZH and restoring full brand at 384px')
     await compactHeaderContext.close()
 
     const desktopBreakpointContext = await browser.newContext({ viewport: { width: 1024, height: 900 } })
@@ -2981,6 +3000,12 @@ async function main() {
           language === 'en' ? 'Shiyang Zhou' : 'Shiyang Zhou（周世扬）',
           `${label}: unexpected brand text ${JSON.stringify(metrics)}`,
         )
+        await expect(
+          desktopBreakpointPage.getByRole('link', {
+            name: language === 'en' ? 'Shiyang Zhou — Home' : 'Shiyang Zhou（周世扬） — 首页',
+            exact: true,
+          }),
+        ).toHaveCount(1)
         assert.ok(
           metrics.brandScrollWidth <= metrics.brandClientWidth + 1 && metrics.brandScrollHeight <= metrics.brandClientHeight + 1,
           `${label}: brand label clipped ${JSON.stringify(metrics)}`,

@@ -119,8 +119,8 @@ export function Navigation() {
               <Bilingual
                 en={
                   <>
-                    <span className="site-header-brand-compact whitespace-nowrap" aria-hidden="true">S. Zhou</span>
-                    <span className="site-header-brand-full" aria-hidden="true">Shiyang Zhou</span>
+                    <span className="site-header-brand-compact whitespace-nowrap">S. Zhou</span>
+                    <span className="site-header-brand-full">Shiyang Zhou</span>
                   </>
                 }
                 zh={
@@ -132,7 +132,7 @@ export function Navigation() {
               />
             </span>
             <span className="sr-only">
-              <Bilingual en="Shiyang Zhou — Home" zh=" — 首页" />
+              <Bilingual en=" — Home" zh=" — 首页" />
             </span>
           </Link>
           <nav
