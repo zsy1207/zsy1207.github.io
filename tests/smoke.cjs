@@ -7132,6 +7132,65 @@ async function main() {
     await desktopFoldContext.close()
     pass('mobile homepage fits above the fold at 390x844 and 375x812 in EN and ZH with 100% visible footer, 44px coarse social targets, and unchanged 1280x800 desktop layout')
 
+    // Homepage mobile heading fluid scale: >=30px at 320px/360px/390px, single-line EN at 360px/390px,
+    // 48px at 640px, and no horizontal overflow in EN or ZH.
+    for (const check of [
+      { width: 320, height: 568, minFontSize: 30, exactFontSize: null, expectSingleLineEn: false },
+      { width: 360, height: 740, minFontSize: 30, exactFontSize: null, expectSingleLineEn: true },
+      { width: 390, height: 844, minFontSize: 30, exactFontSize: null, expectSingleLineEn: true },
+      { width: 640, height: 800, minFontSize: 48, exactFontSize: 48, expectSingleLineEn: true },
+    ]) {
+      const scaleContext = await browser.newContext({ viewport: { width: check.width, height: check.height } })
+      const scalePage = await newPage(scaleContext)
+      collectBrowserErrors(scalePage, errors)
+      await scalePage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+      const scaleLang = languageControls(scalePage)
+
+      for (const language of ['en', 'zh']) {
+        await scaleLang[language].click()
+        await expect(scalePage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+        await scalePage.evaluate(() => document.fonts.ready)
+
+        const label = `home-h1-scale/${check.width}x${check.height}/${language}`
+        const metrics = await scalePage.evaluate(() => {
+          const h1 = document.querySelector('main h1')
+          const h1Style = h1 ? getComputedStyle(h1) : null
+          const h1Rect = h1 ? h1.getBoundingClientRect() : null
+          return {
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+            fontSize: h1Style ? parseFloat(h1Style.fontSize) : 0,
+            height: h1Rect ? h1Rect.height : 0,
+            lineHeight: h1Style ? parseFloat(h1Style.lineHeight) : 0,
+          }
+        })
+
+        assert.ok(
+          metrics.scrollWidth <= metrics.innerWidth + 1,
+          `${label}: horizontal overflow (${metrics.scrollWidth} > ${metrics.innerWidth})`,
+        )
+        assert.ok(
+          metrics.fontSize >= check.minFontSize - 0.05,
+          `${label}: expected h1 fontSize >= ${check.minFontSize}px, got ${metrics.fontSize}px`,
+        )
+        if (check.exactFontSize !== null) {
+          assert.ok(
+            Math.abs(metrics.fontSize - check.exactFontSize) <= 0.05,
+            `${label}: expected h1 fontSize ${check.exactFontSize}px, got ${metrics.fontSize}px`,
+          )
+        }
+        if (language === 'en' && check.expectSingleLineEn) {
+          assert.ok(
+            metrics.lineHeight > 0 && metrics.height <= metrics.lineHeight * 1.5,
+            `${label}: EN h1 wrapped onto multiple lines (height=${metrics.height}, lineHeight=${metrics.lineHeight})`,
+          )
+        }
+      }
+
+      await scaleContext.close()
+    }
+    pass('homepage mobile h1 scales smoothly from >=30px at 320px/360px/390px to 48px at 640px with single-line EN at 360px/390px and no horizontal overflow in EN or ZH')
+
     // Responsive Section h2 hierarchy on /resume and /research across 390x844 (mobile),
     // 360x800 (narrow mobile overflow/wrapping), and 1280x800 (desktop left rail) in light/dark and EN/ZH.
     for (const theme of ['light', 'dark']) {
