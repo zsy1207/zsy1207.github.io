@@ -44,6 +44,7 @@ export function BlogImageLightbox({
   const { language: uiLanguage } = useLanguage()
   const ready = useLanguageReady()
   const triggerLabelId = useId()
+  const dialogLabelId = useId()
   const [isOpen, setIsOpen] = useState(false)
   const [isZoomed, setIsZoomed] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -136,46 +137,33 @@ export function BlogImageLightbox({
 
   const langTag = toBcp47LanguageTag(uiLanguage)
   const captionText = alt.trim()
-  const triggerAriaLabel =
-    uiLanguage === "en"
-      ? alt
-        ? `Zoom image: ${alt}`
-        : "Zoom image"
-      : alt
-        ? `放大查看图片：${alt}`
-        : "放大查看图片"
   const captionHint = uiLanguage === "en" ? "Click to zoom" : "点击放大"
   const zoomLabel = uiLanguage === "en" ? "Zoom" : "放大"
   const closeLabel = uiLanguage === "en" ? "Close" : "关闭"
-  const dialogLabel =
-    uiLanguage === "en"
-      ? alt
-        ? `Expanded image: ${alt}`
-        : "Expanded image"
-      : alt
-        ? `放大图片：${alt}`
-        : "放大图片"
   const zoomedViewportLabel = getZoomedImageViewportLabel(uiLanguage, alt)
 
   return (
     <figure className="my-6 overflow-hidden rounded-xl border border-rule-strong bg-card shadow-media">
       <div className="relative bg-secondary">
-        {!ready && (
-          <span id={triggerLabelId} className="sr-only">
+        <span
+          id={triggerLabelId}
+          hidden={ready || undefined}
+          className={ready ? undefined : "sr-only"}
+        >
+          <span lang={ready ? langTag : undefined}>
             <Bilingual
-              en={alt ? `Zoom image: ${alt}` : "Zoom image"}
-              zh={alt ? `放大查看图片：${alt}` : "放大查看图片"}
+              en={captionText ? "Zoom image: " : "Zoom image"}
+              zh={captionText ? "放大查看图片：" : "放大查看图片"}
             />
           </span>
-        )}
+          {captionText || null}
+        </span>
         <button
           ref={triggerRef}
           type="button"
-          lang={ready ? langTag : undefined}
           aria-disabled={!ready || undefined}
           onClick={openLightbox}
-          aria-label={ready ? triggerAriaLabel : undefined}
-          aria-labelledby={ready ? undefined : triggerLabelId}
+          aria-labelledby={triggerLabelId}
           className="focus-ring focus-ring-inset group relative block w-full p-2"
           style={{ textAlign: "left" }}
         >
@@ -229,8 +217,7 @@ export function BlogImageLightbox({
 
       <dialog
         ref={dialogRef}
-        aria-label={dialogLabel}
-        lang={ready ? langTag : undefined}
+        aria-labelledby={dialogLabelId}
         onCancel={(event) => {
           event.preventDefault()
           closeLightbox()
@@ -240,13 +227,32 @@ export function BlogImageLightbox({
         className="h-full w-full text-foreground print:hidden"
         style={{ margin: 0, padding: 0, maxWidth: "none", maxHeight: "none", background: "transparent" }}
       >
+        <span
+          id={dialogLabelId}
+          hidden={ready || undefined}
+          className={ready ? undefined : "sr-only"}
+        >
+          <span lang={ready ? langTag : undefined}>
+            <Bilingual
+              en={captionText ? "Expanded image: " : "Expanded image"}
+              zh={captionText ? "放大图片：" : "放大图片"}
+            />
+          </span>
+          {captionText || null}
+        </span>
         {isOpen && (
           <div className="flex h-full w-full flex-col">
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rule bg-background px-4 py-2 [@media(pointer:coarse)]:py-1.5">
-              <p className="min-w-0 truncate text-xs font-medium text-muted-foreground">
-                {alt || captionHint}
+              <p
+                lang={!captionText && ready ? langTag : undefined}
+                className="min-w-0 truncate text-xs font-medium text-muted-foreground"
+              >
+                {captionText || captionHint}
               </p>
-              <div className="flex shrink-0 items-center gap-2">
+              <div
+                lang={ready ? langTag : undefined}
+                className="flex shrink-0 items-center gap-2"
+              >
                 <ToggleButton
                   pressed={isZoomed}
                   label={zoomLabel}

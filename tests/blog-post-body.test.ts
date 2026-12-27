@@ -1713,10 +1713,75 @@ test("BlogPostRoute preserves source image caption language inside bilingual art
         /\blang=/,
         `pre-hydration zoom-cue wrapper must omit hardcoded lang so Bilingual variants keep their own lang tags: ${zoomCueMatch[1]}`,
       )
+
+      // Trigger button and nested img omit lang so alt text inherits contentLanguage
+      const triggerButtonMatch = html.match(/<button\b([^>]*)>([\s\S]*?)<\/button>/)
+      assert.ok(triggerButtonMatch, `expected trigger button for ${tc.slug}: ${html}`)
+      assert.doesNotMatch(triggerButtonMatch[1], /\blang=/, `trigger button must not override content language: ${triggerButtonMatch[1]}`)
+      assert.doesNotMatch(triggerButtonMatch[1], /\baria-label=/, `trigger button must use aria-labelledby: ${triggerButtonMatch[1]}`)
+      const triggerLabelId = triggerButtonMatch[1].match(/\baria-labelledby="([^"]+)"/)?.[1]
+      assert.ok(triggerLabelId, `expected aria-labelledby on trigger button: ${triggerButtonMatch[1]}`)
+      assert.doesNotMatch(triggerButtonMatch[2], /<span\b|<svg\b/, `trigger button must not contain span or svg: ${triggerButtonMatch[2]}`)
+      const triggerImgMatch = triggerButtonMatch[2].match(/<img\b([^>]*)>/)
+      assert.ok(triggerImgMatch, `expected img inside trigger button: ${triggerButtonMatch[2]}`)
+      assert.doesNotMatch(triggerImgMatch[1], /\blang=/, `trigger img must inherit content language: ${triggerImgMatch[1]}`)
+
+      const triggerLabelPattern = new RegExp(
+        `<span\\b([^>]*\\bid="${escapeRegExp(triggerLabelId)}"[^>]*)><span\\b([^>]*)><span class="lang-en" lang="en">Zoom image: </span><span class="lang-zh" lang="zh-CN">放大查看图片：</span></span>${escapeRegExp(tc.alt)}</span>`,
+      )
+      const triggerLabelMatch = html.match(triggerLabelPattern)
+      assert.ok(triggerLabelMatch, `expected scoped bilingual trigger label #${triggerLabelId}: ${html}`)
+      assert.doesNotMatch(triggerLabelMatch[1], /\blang=/)
+      assert.match(triggerLabelMatch[1], /\bclass="sr-only"/)
+      assert.doesNotMatch(triggerLabelMatch[1], /\bhidden\b/)
+      assert.doesNotMatch(triggerLabelMatch[2], /\blang=/)
+
+      // Dialog omits lang and wires aria-labelledby to a scoped bilingual prefix label
+      const dialogMatch = html.match(/<dialog\b([^>]*)>([\s\S]*?)<\/dialog>/)
+      assert.ok(dialogMatch, `expected dialog element for ${tc.slug}: ${html}`)
+      assert.doesNotMatch(dialogMatch[1], /\blang=/, `dialog must not override content language: ${dialogMatch[1]}`)
+      assert.doesNotMatch(dialogMatch[1], /\baria-label=/, `dialog must use aria-labelledby: ${dialogMatch[1]}`)
+      const dialogLabelId = dialogMatch[1].match(/\baria-labelledby="([^"]+)"/)?.[1]
+      assert.ok(dialogLabelId, `expected aria-labelledby on dialog: ${dialogMatch[1]}`)
+
+      const dialogLabelPattern = new RegExp(
+        `<span\\b([^>]*\\bid="${escapeRegExp(dialogLabelId)}"[^>]*)><span\\b([^>]*)><span class="lang-en" lang="en">Expanded image: </span><span class="lang-zh" lang="zh-CN">放大图片：</span></span>${escapeRegExp(tc.alt)}</span>`,
+      )
+      const dialogLabelMatch = dialogMatch[2].match(dialogLabelPattern)
+      assert.ok(dialogLabelMatch, `expected scoped bilingual dialog label #${dialogLabelId}: ${dialogMatch[2]}`)
+      assert.doesNotMatch(dialogLabelMatch[1], /\blang=/)
+      assert.match(dialogLabelMatch[1], /\bclass="sr-only"/)
+      assert.doesNotMatch(dialogLabelMatch[1], /\bhidden\b/)
+      assert.doesNotMatch(dialogLabelMatch[2], /\blang=/)
     } finally {
       const index = BLOG_POSTS.findIndex((post) => post.slug === tc.slug)
       if (index !== -1) BLOG_POSTS.splice(index, 1)
     }
+  }
+
+  for (const blankAlt of ["", "   "]) {
+    const blankHtml = renderBody(`![${blankAlt}](/blog/blog1.webp)`)
+    const triggerMatch = blankHtml.match(/<button\b([^>]*)>/)
+    assert.ok(triggerMatch, `expected trigger button for blank alt ${JSON.stringify(blankAlt)}`)
+    const triggerLabelId = triggerMatch[1].match(/\baria-labelledby="([^"]+)"/)?.[1]
+    assert.ok(triggerLabelId)
+    assert.match(
+      blankHtml,
+      new RegExp(
+        `<span\\b[^>]*\\bid="${escapeRegExp(triggerLabelId)}"[^>]*><span><span class="lang-en" lang="en">Zoom image</span><span class="lang-zh" lang="zh-CN">放大查看图片</span></span></span>`,
+      ),
+    )
+
+    const dialogMatch = blankHtml.match(/<dialog\b([^>]*)>([\s\S]*?)<\/dialog>/)
+    assert.ok(dialogMatch, `expected dialog for blank alt ${JSON.stringify(blankAlt)}`)
+    const dialogLabelId = dialogMatch[1].match(/\baria-labelledby="([^"]+)"/)?.[1]
+    assert.ok(dialogLabelId)
+    assert.match(
+      dialogMatch[2],
+      new RegExp(
+        `<span\\b[^>]*\\bid="${escapeRegExp(dialogLabelId)}"[^>]*><span><span class="lang-en" lang="en">Expanded image</span><span class="lang-zh" lang="zh-CN">放大图片</span></span></span>`,
+      ),
+    )
   }
 })
 

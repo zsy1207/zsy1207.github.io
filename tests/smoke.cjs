@@ -3747,25 +3747,102 @@ async function main() {
     assert.equal(postHydrationEnBlogState.sourceCaptionEffectiveLang, 'en', `English source caption must inherit lang='en' in zh UI mode: ${JSON.stringify(postHydrationEnBlogState)}`)
     assert.equal(postHydrationEnBlogState.zoomCueAttrLang, 'zh-CN', `zoom-cue span must carry UI lang='zh-CN' in zh UI mode: ${JSON.stringify(postHydrationEnBlogState)}`)
     assert.deepEqual(enBlogHydrationWarnings, [], `English-only blog delayed hydration must not produce hydration warnings: ${JSON.stringify(enBlogHydrationWarnings)}`)
+    await expect(enBlogPage.getByRole('button', { name: '放大查看图片：English diagram', exact: true })).toBeVisible()
+    const enBlogZhTriggerLang = await enBlogPage.evaluate(() => {
+      const trigger = document.querySelector('article figure button')
+      const img = trigger ? trigger.querySelector('img') : null
+      const labelId = trigger ? trigger.getAttribute('aria-labelledby') : null
+      const labelEl = labelId ? document.getElementById(labelId) : null
+      const prefixEl = labelEl ? labelEl.querySelector(':scope > span') : null
+      return {
+        buttonAttrLang: trigger ? trigger.getAttribute('lang') : 'missing',
+        buttonAriaLabel: trigger ? trigger.getAttribute('aria-label') : 'missing',
+        imgAttrLang: img ? img.getAttribute('lang') : 'missing',
+        imgEffectiveLang: img ? img.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+        labelHidden: labelEl ? labelEl.hidden : false,
+        labelAttrLang: labelEl ? labelEl.getAttribute('lang') : 'missing',
+        prefixAttrLang: prefixEl ? prefixEl.getAttribute('lang') : 'missing',
+      }
+    })
+    assert.equal(enBlogZhTriggerLang.buttonAttrLang, null, `English blog lightbox trigger must not carry UI lang in zh mode: ${JSON.stringify(enBlogZhTriggerLang)}`)
+    assert.equal(enBlogZhTriggerLang.buttonAriaLabel, null, `English blog lightbox trigger must use aria-labelledby: ${JSON.stringify(enBlogZhTriggerLang)}`)
+    assert.equal(enBlogZhTriggerLang.imgAttrLang, null, `English blog trigger img must omit lang: ${JSON.stringify(enBlogZhTriggerLang)}`)
+    assert.equal(enBlogZhTriggerLang.imgEffectiveLang, 'en', `English blog trigger img must inherit lang='en' in zh UI mode: ${JSON.stringify(enBlogZhTriggerLang)}`)
+    assert.equal(enBlogZhTriggerLang.labelHidden, true, `English blog trigger label span must stay hidden after hydration: ${JSON.stringify(enBlogZhTriggerLang)}`)
+    assert.equal(enBlogZhTriggerLang.labelAttrLang, null, `English blog trigger label outer span must omit lang: ${JSON.stringify(enBlogZhTriggerLang)}`)
+    assert.equal(enBlogZhTriggerLang.prefixAttrLang, 'zh-CN', `English blog trigger label prefix must carry UI lang='zh-CN': ${JSON.stringify(enBlogZhTriggerLang)}`)
+
+    await enBlogPage.locator('article figure button').first().click()
+    const enBlogDialog = enBlogPage.locator('article figure dialog[open]').first()
+    await expect(enBlogDialog).toBeVisible()
+    await expect(enBlogPage.getByRole('dialog', { name: '放大图片：English diagram', exact: true })).toBeVisible()
+    const enBlogZhDialogLang = await enBlogDialog.evaluate((dlg) => {
+      const labelId = dlg.getAttribute('aria-labelledby')
+      const labelEl = labelId ? document.getElementById(labelId) : null
+      const prefixEl = labelEl ? labelEl.querySelector(':scope > span') : null
+      const headerP = dlg.querySelector('p')
+      const zoomBtn = dlg.querySelector('button[aria-pressed]')
+      const closeBtn = dlg.querySelector('button:not([aria-pressed])')
+      const actionsContainer = zoomBtn ? zoomBtn.parentElement : null
+      const expandedImg = dlg.querySelector('img')
+      return {
+        dialogAttrLang: dlg.getAttribute('lang'),
+        dialogAriaLabel: dlg.getAttribute('aria-label'),
+        labelHidden: labelEl ? labelEl.hidden : false,
+        labelAttrLang: labelEl ? labelEl.getAttribute('lang') : 'missing',
+        prefixAttrLang: prefixEl ? prefixEl.getAttribute('lang') : 'missing',
+        headerPAttrLang: headerP ? headerP.getAttribute('lang') : 'missing',
+        headerPEffectiveLang: headerP ? headerP.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+        actionsAttrLang: actionsContainer ? actionsContainer.getAttribute('lang') : 'missing',
+        zoomEffectiveLang: zoomBtn ? zoomBtn.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+        closeEffectiveLang: closeBtn ? closeBtn.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+        imgAttrLang: expandedImg ? expandedImg.getAttribute('lang') : 'missing',
+        imgEffectiveLang: expandedImg ? expandedImg.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+      }
+    })
+    assert.equal(enBlogZhDialogLang.dialogAttrLang, null, `English blog dialog must not carry UI lang: ${JSON.stringify(enBlogZhDialogLang)}`)
+    assert.equal(enBlogZhDialogLang.dialogAriaLabel, null, `English blog dialog must use aria-labelledby: ${JSON.stringify(enBlogZhDialogLang)}`)
+    assert.equal(enBlogZhDialogLang.labelHidden, true, `English blog dialog label span must be hidden after hydration: ${JSON.stringify(enBlogZhDialogLang)}`)
+    assert.equal(enBlogZhDialogLang.labelAttrLang, null, `English blog dialog label outer span must omit lang: ${JSON.stringify(enBlogZhDialogLang)}`)
+    assert.equal(enBlogZhDialogLang.prefixAttrLang, 'zh-CN', `English blog dialog label prefix must carry UI lang='zh-CN': ${JSON.stringify(enBlogZhDialogLang)}`)
+    assert.equal(enBlogZhDialogLang.headerPAttrLang, null, `English blog modal header caption must omit lang: ${JSON.stringify(enBlogZhDialogLang)}`)
+    assert.equal(enBlogZhDialogLang.headerPEffectiveLang, 'en', `English blog modal header caption must inherit lang='en' in zh UI mode: ${JSON.stringify(enBlogZhDialogLang)}`)
+    assert.equal(enBlogZhDialogLang.actionsAttrLang, 'zh-CN', `English blog modal action container must carry UI lang='zh-CN': ${JSON.stringify(enBlogZhDialogLang)}`)
+    assert.equal(enBlogZhDialogLang.zoomEffectiveLang, 'zh-CN', `English blog modal zoom button must resolve UI lang='zh-CN': ${JSON.stringify(enBlogZhDialogLang)}`)
+    assert.equal(enBlogZhDialogLang.closeEffectiveLang, 'zh-CN', `English blog modal close button must resolve UI lang='zh-CN': ${JSON.stringify(enBlogZhDialogLang)}`)
+    assert.equal(enBlogZhDialogLang.imgAttrLang, null, `English blog expanded img must omit lang: ${JSON.stringify(enBlogZhDialogLang)}`)
+    assert.equal(enBlogZhDialogLang.imgEffectiveLang, 'en', `English blog expanded img must inherit lang='en' in zh UI mode: ${JSON.stringify(enBlogZhDialogLang)}`)
+    await enBlogPage.keyboard.press('Escape')
+    await expect(enBlogDialog).toHaveCount(0)
+
     await enBlogLangControls.en.click()
     await expect(enBlogPage.locator('html')).toHaveAttribute('lang', 'en')
     await expect(enBlogPage.locator('article aside[role="note"], article nav')).toHaveCount(0)
     await expect(enBlogPage.locator('article > div')).toHaveCount(1)
     assert.equal(await enBlogPage.locator('article > div').getAttribute('lang'), null, 'English body may inherit matching root language')
+    await expect(enBlogPage.getByRole('button', { name: 'Zoom image: English diagram', exact: true })).toBeVisible()
     const enModeCaptionLangState = await enBlogPage.evaluate(() => {
       const figcaption = document.querySelector('article figure figcaption')
       const figcaptionSpans = figcaption ? Array.from(figcaption.querySelectorAll(':scope > span')) : []
       const sourceCaptionSpan = figcaptionSpans.find((el) => (el.textContent || '').includes('English diagram')) || null
       const zoomCueSpan = figcaptionSpans.find((el) => /Click to zoom|点击放大/.test(el.textContent || '')) || null
+      const trigger = document.querySelector('article figure button')
+      const triggerImg = trigger ? trigger.querySelector('img') : null
+      const triggerLabelId = trigger ? trigger.getAttribute('aria-labelledby') : null
+      const triggerPrefix = triggerLabelId ? document.getElementById(triggerLabelId)?.querySelector(':scope > span') : null
       return {
         figcaptionAttrLang: figcaption ? figcaption.getAttribute('lang') : 'missing',
         sourceCaptionEffectiveLang: sourceCaptionSpan ? sourceCaptionSpan.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
         zoomCueAttrLang: zoomCueSpan ? zoomCueSpan.getAttribute('lang') : 'missing',
+        triggerImgEffectiveLang: triggerImg ? triggerImg.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+        triggerPrefixAttrLang: triggerPrefix ? triggerPrefix.getAttribute('lang') : 'missing',
       }
     })
     assert.equal(enModeCaptionLangState.figcaptionAttrLang, null, `figcaption must remain without lang in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
     assert.equal(enModeCaptionLangState.sourceCaptionEffectiveLang, 'en', `English source caption must resolve lang='en' in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
     assert.equal(enModeCaptionLangState.zoomCueAttrLang, 'en', `zoom-cue span must carry UI lang='en' in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
+    assert.equal(enModeCaptionLangState.triggerImgEffectiveLang, 'en', `English trigger img must resolve lang='en' in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
+    assert.equal(enModeCaptionLangState.triggerPrefixAttrLang, 'en', `English trigger label prefix must carry UI lang='en' in en UI mode: ${JSON.stringify(enModeCaptionLangState)}`)
     pass('English-only blog preserves explicit lang="en" body, Chinese CodeBlock/Lightbox labels, and keyboard focus across blocked-JS and delayed hydration, without notice or TOC')
     await enBlogContext.close()
 
@@ -5403,8 +5480,22 @@ async function main() {
       await expect(lightboxTrigger.locator('> span, > svg')).toHaveCount(0)
       const figcaption = figure.locator('figcaption').first()
       for (const locale of [
-        { code: 'en', zoomName: 'Zoom', zoomCue: 'Click to zoom', viewportLabelPattern: /^Scrollable zoomed image/ },
-        { code: 'zh', zoomName: '放大', zoomCue: '点击放大', viewportLabelPattern: /^可滚动的放大图片/ },
+        {
+          code: 'en',
+          zoomName: 'Zoom',
+          zoomCue: 'Click to zoom',
+          triggerName: 'Zoom image: Codex APP 远程连接HPC指南全文总结',
+          dialogName: 'Expanded image: Codex APP 远程连接HPC指南全文总结',
+          viewportLabelPattern: /^Scrollable zoomed image/,
+        },
+        {
+          code: 'zh',
+          zoomName: '放大',
+          zoomCue: '点击放大',
+          triggerName: '放大查看图片：Codex APP 远程连接HPC指南全文总结',
+          dialogName: '放大图片：Codex APP 远程连接HPC指南全文总结',
+          viewportLabelPattern: /^可滚动的放大图片/,
+        },
       ]) {
         if (locale.code === 'zh') {
           await languageControls(blogCuePage).zh.click()
@@ -5431,12 +5522,76 @@ async function main() {
         assert.equal(figcaptionLangState.sourceEffectiveLang, 'zh-CN', `${scenarioName} (${locale.code}): Chinese source image caption must inherit lang='zh-CN' even when UI is ${figcaptionLangState.uiLang}: ${JSON.stringify(figcaptionLangState)}`)
         assert.equal(figcaptionLangState.cueAttrLang, figcaptionLangState.uiLang, `${scenarioName} (${locale.code}): localized zoom-cue span must carry active UI lang: ${JSON.stringify(figcaptionLangState)}`)
 
+        await expect(blogCuePage.getByRole('button', { name: locale.triggerName, exact: true })).toBeVisible()
+        const triggerLangState = await lightboxTrigger.evaluate((btn) => {
+          const img = btn.querySelector('img')
+          const labelId = btn.getAttribute('aria-labelledby')
+          const labelEl = labelId ? document.getElementById(labelId) : null
+          const prefixEl = labelEl ? labelEl.querySelector(':scope > span') : null
+          return {
+            uiLang: document.documentElement.lang,
+            buttonAttrLang: btn.getAttribute('lang'),
+            buttonAriaLabel: btn.getAttribute('aria-label'),
+            imgAttrLang: img ? img.getAttribute('lang') : 'missing',
+            imgEffectiveLang: img ? img.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+            labelHidden: labelEl ? labelEl.hidden : false,
+            labelAttrLang: labelEl ? labelEl.getAttribute('lang') : 'missing',
+            prefixAttrLang: prefixEl ? prefixEl.getAttribute('lang') : 'missing',
+          }
+        })
+        assert.equal(triggerLangState.buttonAttrLang, null, `${scenarioName} (${locale.code}): lightbox trigger button must not set lang: ${JSON.stringify(triggerLangState)}`)
+        assert.equal(triggerLangState.buttonAriaLabel, null, `${scenarioName} (${locale.code}): lightbox trigger button must use aria-labelledby: ${JSON.stringify(triggerLangState)}`)
+        assert.equal(triggerLangState.imgAttrLang, null, `${scenarioName} (${locale.code}): trigger img must omit lang: ${JSON.stringify(triggerLangState)}`)
+        assert.equal(triggerLangState.imgEffectiveLang, 'zh-CN', `${scenarioName} (${locale.code}): Chinese trigger img must inherit lang='zh-CN' even when UI is ${triggerLangState.uiLang}: ${JSON.stringify(triggerLangState)}`)
+        assert.equal(triggerLangState.labelHidden, true, `${scenarioName} (${locale.code}): trigger label span must stay hidden after hydration: ${JSON.stringify(triggerLangState)}`)
+        assert.equal(triggerLangState.labelAttrLang, null, `${scenarioName} (${locale.code}): trigger label outer span must omit lang: ${JSON.stringify(triggerLangState)}`)
+        assert.equal(triggerLangState.prefixAttrLang, triggerLangState.uiLang, `${scenarioName} (${locale.code}): trigger label prefix must carry active UI lang: ${JSON.stringify(triggerLangState)}`)
+
         await lightboxTrigger.scrollIntoViewIfNeeded()
         await lightboxTrigger.focus()
         const scrollYBeforeOpen = await blogCuePage.evaluate(() => window.scrollY)
         await blogCuePage.keyboard.press('Enter')
         const dialog = blogCuePage.locator('article figure dialog[open]').first()
         await expect(dialog).toBeVisible()
+        await expect(blogCuePage.getByRole('dialog', { name: locale.dialogName, exact: true })).toBeVisible()
+
+        const dialogLangState = await dialog.evaluate((dlg) => {
+          const labelId = dlg.getAttribute('aria-labelledby')
+          const labelEl = labelId ? document.getElementById(labelId) : null
+          const prefixEl = labelEl ? labelEl.querySelector(':scope > span') : null
+          const headerP = dlg.querySelector('p')
+          const zoomBtn = dlg.querySelector('button[aria-pressed]')
+          const closeBtn = dlg.querySelector('button:not([aria-pressed])')
+          const actionsContainer = zoomBtn ? zoomBtn.parentElement : null
+          const expandedImg = dlg.querySelector('img')
+          return {
+            uiLang: document.documentElement.lang,
+            dialogAttrLang: dlg.getAttribute('lang'),
+            dialogAriaLabel: dlg.getAttribute('aria-label'),
+            labelHidden: labelEl ? labelEl.hidden : false,
+            labelAttrLang: labelEl ? labelEl.getAttribute('lang') : 'missing',
+            prefixAttrLang: prefixEl ? prefixEl.getAttribute('lang') : 'missing',
+            headerPAttrLang: headerP ? headerP.getAttribute('lang') : 'missing',
+            headerPEffectiveLang: headerP ? headerP.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+            actionsAttrLang: actionsContainer ? actionsContainer.getAttribute('lang') : 'missing',
+            zoomEffectiveLang: zoomBtn ? zoomBtn.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+            closeEffectiveLang: closeBtn ? closeBtn.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+            imgAttrLang: expandedImg ? expandedImg.getAttribute('lang') : 'missing',
+            imgEffectiveLang: expandedImg ? expandedImg.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+          }
+        })
+        assert.equal(dialogLangState.dialogAttrLang, null, `${scenarioName} (${locale.code}): lightbox dialog must not set lang: ${JSON.stringify(dialogLangState)}`)
+        assert.equal(dialogLangState.dialogAriaLabel, null, `${scenarioName} (${locale.code}): lightbox dialog must use aria-labelledby: ${JSON.stringify(dialogLangState)}`)
+        assert.equal(dialogLangState.labelHidden, true, `${scenarioName} (${locale.code}): dialog label span must be hidden after hydration: ${JSON.stringify(dialogLangState)}`)
+        assert.equal(dialogLangState.labelAttrLang, null, `${scenarioName} (${locale.code}): dialog label outer span must omit lang: ${JSON.stringify(dialogLangState)}`)
+        assert.equal(dialogLangState.prefixAttrLang, dialogLangState.uiLang, `${scenarioName} (${locale.code}): dialog label prefix must carry active UI lang: ${JSON.stringify(dialogLangState)}`)
+        assert.equal(dialogLangState.headerPAttrLang, null, `${scenarioName} (${locale.code}): modal header caption must omit lang when alt is present: ${JSON.stringify(dialogLangState)}`)
+        assert.equal(dialogLangState.headerPEffectiveLang, 'zh-CN', `${scenarioName} (${locale.code}): Chinese modal header caption must inherit lang='zh-CN': ${JSON.stringify(dialogLangState)}`)
+        assert.equal(dialogLangState.actionsAttrLang, dialogLangState.uiLang, `${scenarioName} (${locale.code}): modal action container must carry active UI lang: ${JSON.stringify(dialogLangState)}`)
+        assert.equal(dialogLangState.zoomEffectiveLang, dialogLangState.uiLang, `${scenarioName} (${locale.code}): modal zoom button must resolve active UI lang: ${JSON.stringify(dialogLangState)}`)
+        assert.equal(dialogLangState.closeEffectiveLang, dialogLangState.uiLang, `${scenarioName} (${locale.code}): modal close button must resolve active UI lang: ${JSON.stringify(dialogLangState)}`)
+        assert.equal(dialogLangState.imgAttrLang, null, `${scenarioName} (${locale.code}): expanded img must omit lang: ${JSON.stringify(dialogLangState)}`)
+        assert.equal(dialogLangState.imgEffectiveLang, 'zh-CN', `${scenarioName} (${locale.code}): Chinese expanded img must inherit lang='zh-CN': ${JSON.stringify(dialogLangState)}`)
 
         // Verify scroll lock, overscroll containment, and backdrop styling
         const openState = await dialog.evaluate((el) => {
