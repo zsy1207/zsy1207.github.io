@@ -1872,3 +1872,26 @@ test("BlogPostBody uses bilingual display leading, stepped heading scale, tighte
   assert.match(parentLi[1], /\[(?:&amp;|&)(?:&gt;|>)ul\]:mt-1\.5/)
   assert.match(parentLi[1], /\[(?:&amp;|&)(?:&gt;|>)ol\]:mt-1\.5/)
 })
+
+test("BlogPostBody uses full muted-foreground opacity for ordered list markers while keeping unordered disc bullets at 60%", () => {
+  const markdown = [
+    "1. First step",
+    "2. Second step",
+    "   1. Nested step",
+    "",
+    "- Bullet item",
+  ].join("\n")
+
+  const html = renderBody(markdown)
+
+  const olMatches = Array.from(html.matchAll(/<ol\b([^>]*)>/g))
+  assert.equal(olMatches.length, 2, `expected top-level and nested <ol> elements: ${html}`)
+  for (const [, attrs] of olMatches) {
+    assert.match(attrs, /\bmarker:text-muted-foreground(?:\s|")/)
+    assert.doesNotMatch(attrs, /\bmarker:text-muted-foreground\//)
+  }
+
+  const ulMatch = html.match(/<ul\b([^>]*)>/)
+  assert.ok(ulMatch, `expected <ul> element: ${html}`)
+  assert.match(ulMatch[1], /\bmarker:text-muted-foreground\/60(?:\s|")/)
+})

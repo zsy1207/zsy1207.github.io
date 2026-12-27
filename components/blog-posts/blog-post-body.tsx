@@ -187,7 +187,7 @@ export function renderBlogPostBody(
           </ul>
         ),
         ol: ({ children }) => (
-          <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-base prose-leading text-body-foreground marker:text-muted-foreground/60">
+          <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-base prose-leading text-body-foreground marker:text-muted-foreground">
             {children}
           </ol>
         ),

@@ -35,6 +35,20 @@ function hasMarkerVariant(token: string): boolean {
   return variants.includes("marker")
 }
 
+function isOnUnorderedListElement(node: ts.Node): boolean {
+  let current: ts.Node | undefined = node.parent
+  while (current) {
+    if (ts.isJsxOpeningElement(current) || ts.isJsxSelfClosingElement(current)) {
+      return ts.isIdentifier(current.tagName) && current.tagName.text === "ul"
+    }
+    if (ts.isJsxElement(current)) {
+      return false
+    }
+    current = current.parent
+  }
+  return false
+}
+
 function hasAriaHiddenTrue(
   attributes: ts.JsxAttributes
 ): boolean {
@@ -197,7 +211,7 @@ function findMutedTextOpacityViolations(
         const rawOpacity = match[2]
 
         if (!isSubFullOpacity(rawOpacity)) continue
-        if (hasMarkerVariant(token)) continue
+        if (hasMarkerVariant(token) && isOnUnorderedListElement(node)) continue
         if (isInsideDecorativeAriaHiddenElement(node)) continue
 
         const { line } = sourceFile.getLineAndCharacterOfPosition(
@@ -254,7 +268,7 @@ test("readable text in app/ and components/ does not use sub-100% opacity on tex
   )
 })
 
-test("guard rejects sub-100% opacity modifiers on readable text, placeholders, and aria-hidden alphanumeric text", () => {
+test("guard rejects sub-100% opacity modifiers on readable text, placeholders, ordered list markers, and aria-hidden alphanumeric text", () => {
   const sample = `
     export function Example() {
       return (
@@ -263,6 +277,17 @@ test("guard rejects sub-100% opacity modifiers on readable text, placeholders, a
           <input className="placeholder:text-muted-foreground/85" />
           <span className="text-muted-foreground/[0.85]">Arbitrary</span>
           <span className="dark:text-muted-foreground/70">Dark muted</span>
+          <ol className="list-decimal marker:text-muted-foreground/60">
+            <li>Step one</li>
+          </ol>
+          <ul className="list-disc marker:text-muted-foreground/60">
+            <li>
+              Parent
+              <ol className="list-decimal dark:marker:text-muted-foreground/60">
+                <li>Nested step</li>
+              </ol>
+            </li>
+          </ul>
           <p
             aria-hidden={true}
             className="select-none text-5xl text-muted-foreground/35"
@@ -282,12 +307,14 @@ test("guard rejects sub-100% opacity modifiers on readable text, placeholders, a
       "placeholder:text-muted-foreground/85",
       "text-muted-foreground/[0.85]",
       "dark:text-muted-foreground/70",
+      "marker:text-muted-foreground/60",
+      "dark:marker:text-muted-foreground/60",
       "text-muted-foreground/35",
     ]
   )
 })
 
-test("guard allows aria-hidden decorative elements, list markers, and 100% opacity", () => {
+test("guard allows aria-hidden decorative elements, unordered list markers, and 100% opacity", () => {
   const sample = `
     export function Decorative({ active }: { active: boolean }) {
       return (
@@ -303,6 +330,9 @@ test("guard allows aria-hidden decorative elements, list markers, and 100% opaci
             <li className="text-muted-foreground/[1]">Opaque decimal</li>
             <li className="text-muted-foreground/[100%]">Opaque percent</li>
           </ul>
+          <ol className="list-decimal marker:text-muted-foreground">
+            <li>Full opacity ordered marker</li>
+          </ol>
         </div>
       )
     }
