@@ -152,8 +152,8 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
               if (!ready) return
               setIsWrapped((prev) => !prev)
             }}
-            className="focus-ring inline-flex min-w-[5.5rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-11 print:hidden"
-            pressedClassName="border-control-border bg-background text-foreground shadow-control-subtle forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]"
+            className="focus-ring inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-11 print:hidden"
+            pressedClassName="border-control-border bg-background text-foreground shadow-control-subtle hover:border-foreground/60 hover:bg-secondary/70 forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]"
             unpressedClassName="border-transparent text-muted-foreground hover:bg-accent/70 hover:text-foreground"
           />
           <button
