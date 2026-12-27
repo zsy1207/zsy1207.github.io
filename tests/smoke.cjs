@@ -3058,10 +3058,13 @@ async function main() {
 
         await menuBtnLocator.click()
         await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
+        await expect(desktopBreakpointPage.locator('.mobile-navigation-scrim')).toHaveAttribute('data-state', 'open')
         await expect.poll(() => desktopBreakpointPage.evaluate(() => document.getElementById('mobile-navigation').getBoundingClientRect().height)).toBeGreaterThan(0)
+        await expect.poll(() => desktopBreakpointPage.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.mobile-navigation-scrim')).opacity))).toBe(1)
         const drawerMetrics = await desktopBreakpointPage.evaluate(() => {
           const headerBar = document.querySelector('header > div')
           const drawer = document.getElementById('mobile-navigation')
+          const scrimStyle = getComputedStyle(document.querySelector('.mobile-navigation-scrim'))
           const links = Array.from(drawer.querySelectorAll('a')).map((a) => {
             const r = a.getBoundingClientRect()
             return { text: a.innerText.trim(), top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }
@@ -3069,7 +3072,11 @@ async function main() {
           return {
             headerBarBottom: headerBar.getBoundingClientRect().bottom,
             drawerTop: drawer.getBoundingClientRect().top,
+            drawerBottom: drawer.getBoundingClientRect().bottom,
             drawerHeight: drawer.getBoundingClientRect().height,
+            scrimDisplay: scrimStyle.display,
+            scrimVisibility: scrimStyle.visibility,
+            scrimPointerEvents: scrimStyle.pointerEvents,
             linkCount: links.length,
             links,
           }
@@ -3078,8 +3085,13 @@ async function main() {
           drawerMetrics.drawerTop >= drawerMetrics.headerBarBottom - 1 && drawerMetrics.drawerHeight > 0 && drawerMetrics.linkCount === 5,
           `${label}: #mobile-navigation drawer should open cleanly below header bar ${JSON.stringify(drawerMetrics)}`,
         )
+        assert.notEqual(drawerMetrics.scrimDisplay, 'none', `${label}: backdrop scrim should stay rendered under 200% enlarged text`)
+        assert.equal(drawerMetrics.scrimVisibility, 'visible', `${label}: backdrop scrim should be visible when drawer is open under 200% enlarged text`)
+        assert.equal(drawerMetrics.scrimPointerEvents, 'auto', `${label}: backdrop scrim should be interactive when drawer is open under 200% enlarged text`)
         await desktopBreakpointPage.keyboard.press('Escape')
         await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
+        await expect(desktopBreakpointPage.locator('.mobile-navigation-scrim')).toHaveAttribute('data-state', 'closed')
+        await expect.poll(() => desktopBreakpointPage.evaluate(() => document.getElementById('mobile-navigation').getBoundingClientRect().height)).toBe(0)
       }
 
       await desktopBreakpointPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
@@ -3114,8 +3126,12 @@ async function main() {
     await expect(resizeMenuBtn).toBeVisible()
     await resizeMenuBtn.click()
     await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
+    await expect(desktopBreakpointPage.locator('.mobile-navigation-scrim')).toHaveAttribute('data-state', 'open')
+    await expect.poll(() => desktopBreakpointPage.evaluate(() => getComputedStyle(document.querySelector('.mobile-navigation-scrim')).display)).not.toBe('none')
     await zoomStyleHandle.evaluate((el) => el.remove())
     await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
+    await expect(desktopBreakpointPage.locator('.mobile-navigation-scrim')).toHaveAttribute('data-state', 'closed')
+    await expect.poll(() => desktopBreakpointPage.evaluate(() => getComputedStyle(document.querySelector('.mobile-navigation-scrim')).display)).toBe('none')
     await expect(resizeMenuBtn).toBeHidden()
     await expect(desktopBreakpointPage.locator('header > div > nav')).toBeVisible()
     pass('1024x768, 1280x800, and 1440x900 viewports at 200% text resize fall back to mobile drawer without overlap or overflow and close on return to 100%')
