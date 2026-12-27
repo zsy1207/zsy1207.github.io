@@ -20,12 +20,17 @@ interface BlogImageLightboxProps {
   alt: string
 }
 
+function getZoomedImageViewportPrefix(language: Language, hasCaption: boolean): string {
+  if (language === "en") {
+    return hasCaption ? "Scrollable zoomed image: " : "Scrollable zoomed image"
+  }
+  return hasCaption ? "可滚动的放大图片：" : "可滚动的放大图片"
+}
+
 export function getZoomedImageViewportLabel(language: Language, alt?: string): string {
   const trimmedAlt = alt?.trim()
-  if (language === "en") {
-    return trimmedAlt ? `Scrollable zoomed image: ${trimmedAlt}` : "Scrollable zoomed image"
-  }
-  return trimmedAlt ? `可滚动的放大图片：${trimmedAlt}` : "可滚动的放大图片"
+  const prefix = getZoomedImageViewportPrefix(language, Boolean(trimmedAlt))
+  return trimmedAlt ? `${prefix}${trimmedAlt}` : prefix
 }
 
 export function BlogImageLightbox({
@@ -45,6 +50,7 @@ export function BlogImageLightbox({
   const ready = useLanguageReady()
   const triggerLabelId = useId()
   const dialogLabelId = useId()
+  const viewportLabelId = useId()
   const [isOpen, setIsOpen] = useState(false)
   const [isZoomed, setIsZoomed] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -140,7 +146,13 @@ export function BlogImageLightbox({
   const captionHint = uiLanguage === "en" ? "Click to zoom" : "点击放大"
   const zoomLabel = uiLanguage === "en" ? "Zoom" : "放大"
   const closeLabel = uiLanguage === "en" ? "Close" : "关闭"
-  const zoomedViewportLabel = getZoomedImageViewportLabel(uiLanguage, alt)
+  const triggerPrefixEn = captionText ? "Zoom image: " : "Zoom image"
+  const triggerPrefixZh = captionText ? "放大查看图片：" : "放大查看图片"
+  const triggerPrefix = uiLanguage === "en" ? triggerPrefixEn : triggerPrefixZh
+  const dialogPrefixEn = captionText ? "Expanded image: " : "Expanded image"
+  const dialogPrefixZh = captionText ? "放大图片：" : "放大图片"
+  const dialogPrefix = uiLanguage === "en" ? dialogPrefixEn : dialogPrefixZh
+  const viewportPrefix = getZoomedImageViewportPrefix(uiLanguage, Boolean(captionText))
 
   return (
     <figure className="my-6 overflow-hidden rounded-xl border border-rule-strong bg-card shadow-media">
@@ -151,10 +163,11 @@ export function BlogImageLightbox({
           className={ready ? undefined : "sr-only"}
         >
           <span lang={ready ? langTag : undefined}>
-            <Bilingual
-              en={captionText ? "Zoom image: " : "Zoom image"}
-              zh={captionText ? "放大查看图片：" : "放大查看图片"}
-            />
+            {ready ? (
+              triggerPrefix
+            ) : (
+              <Bilingual en={triggerPrefixEn} zh={triggerPrefixZh} />
+            )}
           </span>
           {captionText || null}
         </span>
@@ -233,10 +246,11 @@ export function BlogImageLightbox({
           className={ready ? undefined : "sr-only"}
         >
           <span lang={ready ? langTag : undefined}>
-            <Bilingual
-              en={captionText ? "Expanded image: " : "Expanded image"}
-              zh={captionText ? "放大图片：" : "放大图片"}
-            />
+            {ready ? (
+              dialogPrefix
+            ) : (
+              <Bilingual en={dialogPrefixEn} zh={dialogPrefixZh} />
+            )}
           </span>
           {captionText || null}
         </span>
@@ -278,11 +292,17 @@ export function BlogImageLightbox({
                 </button>
               </div>
             </div>
+            {isZoomed && (
+              <span id={viewportLabelId} hidden>
+                <span lang={ready ? langTag : undefined}>{viewportPrefix}</span>
+                {captionText || null}
+              </span>
+            )}
             <div
               ref={viewportRef}
               tabIndex={isZoomed ? 0 : undefined}
               role={isZoomed ? "region" : undefined}
-              aria-label={isZoomed ? zoomedViewportLabel : undefined}
+              aria-labelledby={isZoomed ? viewportLabelId : undefined}
               className={cn(
                 "focus-ring focus-ring-inset flex flex-1 p-4",
                 !isZoomed && "items-center justify-center",

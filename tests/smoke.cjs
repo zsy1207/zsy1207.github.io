@@ -3812,6 +3812,33 @@ async function main() {
     assert.equal(enBlogZhDialogLang.closeEffectiveLang, 'zh-CN', `English blog modal close button must resolve UI lang='zh-CN': ${JSON.stringify(enBlogZhDialogLang)}`)
     assert.equal(enBlogZhDialogLang.imgAttrLang, null, `English blog expanded img must omit lang: ${JSON.stringify(enBlogZhDialogLang)}`)
     assert.equal(enBlogZhDialogLang.imgEffectiveLang, 'en', `English blog expanded img must inherit lang='en' in zh UI mode: ${JSON.stringify(enBlogZhDialogLang)}`)
+    await enBlogDialog.locator('button[aria-pressed]').click()
+    await expect(enBlogDialog.getByRole('region', { name: '可滚动的放大图片：English diagram', exact: true })).toBeVisible()
+    const enBlogZhViewportLang = await enBlogDialog.evaluate((dlg) => {
+      const viewportEl = dlg.querySelector('div[role="region"]')
+      const labelId = viewportEl ? viewportEl.getAttribute('aria-labelledby') : null
+      const labelEl = labelId ? document.getElementById(labelId) : null
+      const prefixEl = labelEl ? labelEl.querySelector(':scope > span') : null
+      const expandedImg = viewportEl ? viewportEl.querySelector('img') : null
+      return {
+        viewportAttrLang: viewportEl ? viewportEl.getAttribute('lang') : 'missing',
+        viewportAriaLabel: viewportEl ? viewportEl.getAttribute('aria-label') : 'missing',
+        labelHidden: labelEl ? labelEl.hidden : false,
+        labelAttrLang: labelEl ? labelEl.getAttribute('lang') : 'missing',
+        labelEffectiveLang: labelEl ? labelEl.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+        prefixAttrLang: prefixEl ? prefixEl.getAttribute('lang') : 'missing',
+        prefixText: prefixEl ? prefixEl.textContent : null,
+        imgEffectiveLang: expandedImg ? expandedImg.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+      }
+    })
+    assert.equal(enBlogZhViewportLang.viewportAttrLang, null, `English blog zoomed viewport must omit lang: ${JSON.stringify(enBlogZhViewportLang)}`)
+    assert.equal(enBlogZhViewportLang.viewportAriaLabel, null, `English blog zoomed viewport must use aria-labelledby: ${JSON.stringify(enBlogZhViewportLang)}`)
+    assert.equal(enBlogZhViewportLang.labelHidden, true, `English blog zoomed viewport label span must be hidden: ${JSON.stringify(enBlogZhViewportLang)}`)
+    assert.equal(enBlogZhViewportLang.labelAttrLang, null, `English blog zoomed viewport label outer span must omit lang: ${JSON.stringify(enBlogZhViewportLang)}`)
+    assert.equal(enBlogZhViewportLang.labelEffectiveLang, 'en', `English blog zoomed viewport source caption must inherit lang='en': ${JSON.stringify(enBlogZhViewportLang)}`)
+    assert.equal(enBlogZhViewportLang.prefixAttrLang, 'zh-CN', `English blog zoomed viewport prefix must carry UI lang='zh-CN': ${JSON.stringify(enBlogZhViewportLang)}`)
+    assert.equal(enBlogZhViewportLang.prefixText, '可滚动的放大图片：', `English blog zoomed viewport prefix text mismatch: ${JSON.stringify(enBlogZhViewportLang)}`)
+    assert.equal(enBlogZhViewportLang.imgEffectiveLang, 'en', `English blog zoomed expanded img must inherit lang='en': ${JSON.stringify(enBlogZhViewportLang)}`)
     await enBlogPage.keyboard.press('Escape')
     await expect(enBlogDialog).toHaveCount(0)
 
@@ -3896,6 +3923,7 @@ async function main() {
       assert.ok(prePruneState.queuedCount > 0, `deferred pruning callback must be queued after readiness commit: ${JSON.stringify(prePruneState)}`)
       assert.ok(prePruneState.inactiveEnCount > 0, `inactive .lang-en spans must remain until deferred pruning runs: ${JSON.stringify(prePruneState)}`)
       assert.equal(prePruneState.copyBtnDisabled, null, 'interactive controls must enable before deferred pruning runs')
+      await expect(deferPage.getByRole('button', { name: '放大查看图片：Codex APP 远程连接HPC指南全文总结', exact: true })).toBeVisible()
 
       await deferPage.evaluate(() => window.__flushIdleQueue())
       await expect.poll(() => deferPage.evaluate(() => document.querySelectorAll('.lang-en').length)).toBe(0)
@@ -3938,6 +3966,116 @@ async function main() {
       assert.ok(afterSwitchState.activeEnCount > 0, 'switching to English before idle pruning must render active .lang-en spans')
       assert.equal(afterSwitchState.allEnHaveLangAttr, true, 'active .lang-en spans must keep stable lang="en"')
       await earlySwitchContext.close()
+
+      // 3) Mixed-language lightbox accessibility regression before idle pruning:
+      // English UI on a Chinese blog post must expose exactly one EN prefix on
+      // the trigger, dialog, and zoomed viewport while keeping source captions
+      // in zh-CN even before requestIdleCallback pruning runs.
+      const mixedPrePruneContext = await browser.newContext({ colorScheme: 'light' })
+      await mixedPrePruneContext.addInitScript(installIdleQueue)
+      const mixedPrePrunePage = await newPage(mixedPrePruneContext)
+      collectBrowserErrors(mixedPrePrunePage, errors)
+      await mixedPrePrunePage.goto(`${baseURL}/blogs/codex-remote-guide`, { waitUntil: 'networkidle' })
+      const mixedLang = languageControls(mixedPrePrunePage)
+      await expect(mixedLang.en).toHaveAttribute('aria-pressed', 'true')
+      await expect(mixedLang.en).not.toHaveAttribute('aria-disabled', 'true')
+
+      const mixedTrigger = mixedPrePrunePage.locator('article figure button').first()
+      await expect(mixedTrigger).not.toHaveAttribute('aria-disabled', 'true')
+
+      const mixedPrePruneMeta = await mixedPrePrunePage.evaluate(() => ({
+        htmlLang: document.documentElement.lang,
+        queuedCount: window.__deferredIdleQueue.size,
+        inactiveZhCount: document.querySelectorAll('.lang-zh').length,
+      }))
+      assert.equal(mixedPrePruneMeta.htmlLang, 'en', `mixed pre-prune root lang must be en: ${JSON.stringify(mixedPrePruneMeta)}`)
+      assert.ok(mixedPrePruneMeta.queuedCount > 0, `idle pruning callback must still be queued: ${JSON.stringify(mixedPrePruneMeta)}`)
+      assert.ok(mixedPrePruneMeta.inactiveZhCount > 0, `inactive .lang-zh spans must still exist before idle pruning: ${JSON.stringify(mixedPrePruneMeta)}`)
+
+      await expect(
+        mixedPrePrunePage.getByRole('button', { name: 'Zoom image: Codex APP 远程连接HPC指南全文总结', exact: true }),
+      ).toBeVisible()
+      await mixedTrigger.click()
+      const mixedDialog = mixedPrePrunePage.locator('article figure dialog[open]').first()
+      await expect(mixedDialog).toBeVisible()
+      await expect(
+        mixedPrePrunePage.getByRole('dialog', { name: 'Expanded image: Codex APP 远程连接HPC指南全文总结', exact: true }),
+      ).toBeVisible()
+
+      await mixedDialog.locator('button[aria-pressed]').click()
+      await expect(
+        mixedDialog.getByRole('region', { name: 'Scrollable zoomed image: Codex APP 远程连接HPC指南全文总结', exact: true }),
+      ).toBeVisible()
+
+      const mixedPrePruneState = await mixedPrePrunePage.evaluate(() => {
+        const trigger = document.querySelector('article figure button')
+        const triggerLabel = trigger?.getAttribute('aria-labelledby')
+          ? document.getElementById(trigger.getAttribute('aria-labelledby'))
+          : null
+        const triggerPrefix = triggerLabel?.querySelector(':scope > span') ?? null
+        const dialog = document.querySelector('article figure dialog[open]')
+        const dialogLabel = dialog?.getAttribute('aria-labelledby')
+          ? document.getElementById(dialog.getAttribute('aria-labelledby'))
+          : null
+        const dialogPrefix = dialogLabel?.querySelector(':scope > span') ?? null
+        const viewport = dialog?.querySelector('div[role="region"]') ?? null
+        const viewportLabel = viewport?.getAttribute('aria-labelledby')
+          ? document.getElementById(viewport.getAttribute('aria-labelledby'))
+          : null
+        const viewportPrefix = viewportLabel?.querySelector(':scope > span') ?? null
+        const expandedImg = viewport?.querySelector('img') ?? null
+        return {
+          queuedCount: window.__deferredIdleQueue.size,
+          inactiveZhCount: document.querySelectorAll('.lang-zh').length,
+          triggerPrefixText: triggerPrefix?.textContent ?? null,
+          triggerPrefixLang: triggerPrefix?.getAttribute('lang') ?? null,
+          triggerLabelEffectiveLang: triggerLabel?.closest('[lang]')?.getAttribute('lang') ?? null,
+          triggerLabelBilingualCount: triggerLabel ? triggerLabel.querySelectorAll('.lang-en, .lang-zh').length : -1,
+          dialogPrefixText: dialogPrefix?.textContent ?? null,
+          dialogPrefixLang: dialogPrefix?.getAttribute('lang') ?? null,
+          dialogLabelEffectiveLang: dialogLabel?.closest('[lang]')?.getAttribute('lang') ?? null,
+          dialogLabelBilingualCount: dialogLabel ? dialogLabel.querySelectorAll('.lang-en, .lang-zh').length : -1,
+          viewportAttrLang: viewport?.getAttribute('lang') ?? null,
+          viewportAriaLabel: viewport?.getAttribute('aria-label') ?? null,
+          viewportPrefixText: viewportPrefix?.textContent ?? null,
+          viewportPrefixLang: viewportPrefix?.getAttribute('lang') ?? null,
+          viewportLabelEffectiveLang: viewportLabel?.closest('[lang]')?.getAttribute('lang') ?? null,
+          viewportLabelBilingualCount: viewportLabel ? viewportLabel.querySelectorAll('.lang-en, .lang-zh').length : -1,
+          expandedImgEffectiveLang: expandedImg?.closest('[lang]')?.getAttribute('lang') ?? null,
+        }
+      })
+      assert.ok(mixedPrePruneState.queuedCount > 0, `idle pruning must still be pending during lightbox check: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.ok(mixedPrePruneState.inactiveZhCount > 0, `inactive .lang-zh spans must remain pending during lightbox check: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.triggerPrefixText, 'Zoom image: ', `trigger prefix must expose only EN before pruning: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.triggerPrefixLang, 'en', `trigger prefix must carry lang="en" before pruning: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.triggerLabelEffectiveLang, 'zh-CN', `trigger source caption must inherit zh-CN before pruning: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.triggerLabelBilingualCount, 0, `ready hidden trigger label must not retain Bilingual spans: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.dialogPrefixText, 'Expanded image: ', `dialog prefix must expose only EN before pruning: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.dialogPrefixLang, 'en', `dialog prefix must carry lang="en" before pruning: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.dialogLabelEffectiveLang, 'zh-CN', `dialog source caption must inherit zh-CN before pruning: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.dialogLabelBilingualCount, 0, `ready hidden dialog label must not retain Bilingual spans: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.viewportAttrLang, null, `zoomed viewport must omit lang: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.viewportAriaLabel, null, `zoomed viewport must use aria-labelledby: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.viewportPrefixText, 'Scrollable zoomed image: ', `zoomed viewport prefix must expose only EN: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.viewportPrefixLang, 'en', `zoomed viewport prefix must carry lang="en": ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.viewportLabelEffectiveLang, 'zh-CN', `zoomed viewport source caption must inherit zh-CN: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.viewportLabelBilingualCount, 0, `zoomed viewport label must not retain Bilingual spans: ${JSON.stringify(mixedPrePruneState)}`)
+      assert.equal(mixedPrePruneState.expandedImgEffectiveLang, 'zh-CN', `expanded img must inherit zh-CN while zoomed: ${JSON.stringify(mixedPrePruneState)}`)
+
+      await mixedPrePrunePage.evaluate(() => window.__flushIdleQueue())
+      await expect.poll(() => mixedPrePrunePage.evaluate(() => document.querySelectorAll('.lang-zh').length)).toBe(0)
+      await expect(
+        mixedPrePrunePage.getByRole('dialog', { name: 'Expanded image: Codex APP 远程连接HPC指南全文总结', exact: true }),
+      ).toBeVisible()
+      await expect(
+        mixedDialog.getByRole('region', { name: 'Scrollable zoomed image: Codex APP 远程连接HPC指南全文总结', exact: true }),
+      ).toBeVisible()
+      await mixedPrePrunePage.keyboard.press('Escape')
+      await expect(mixedDialog).toHaveCount(0)
+      await expect(
+        mixedPrePrunePage.getByRole('button', { name: 'Zoom image: Codex APP 远程连接HPC指南全文总结', exact: true }),
+      ).toBeVisible()
+      await mixedPrePruneContext.close()
     }
     pass('Bilingual pruning runs in a deferred transition without blocking readiness, keeps active span attributes stable, and prunes immediately on early language switch')
 
@@ -5486,7 +5624,8 @@ async function main() {
           zoomCue: 'Click to zoom',
           triggerName: 'Zoom image: Codex APP 远程连接HPC指南全文总结',
           dialogName: 'Expanded image: Codex APP 远程连接HPC指南全文总结',
-          viewportLabelPattern: /^Scrollable zoomed image/,
+          viewportName: 'Scrollable zoomed image: Codex APP 远程连接HPC指南全文总结',
+          viewportPrefix: 'Scrollable zoomed image: ',
         },
         {
           code: 'zh',
@@ -5494,7 +5633,8 @@ async function main() {
           zoomCue: '点击放大',
           triggerName: '放大查看图片：Codex APP 远程连接HPC指南全文总结',
           dialogName: '放大图片：Codex APP 远程连接HPC指南全文总结',
-          viewportLabelPattern: /^可滚动的放大图片/,
+          viewportName: '可滚动的放大图片：Codex APP 远程连接HPC指南全文总结',
+          viewportPrefix: '可滚动的放大图片：',
         },
       ]) {
         if (locale.code === 'zh') {
@@ -5638,11 +5778,32 @@ async function main() {
         await expect(dialog.getByRole('button', { name: locale.zoomName, exact: true })).toBeVisible()
         await expect(dialogViewport).toHaveAttribute('tabindex', '0')
         await expect(dialogViewport).toHaveAttribute('role', 'region')
-        const zoomedAriaLabel = await dialogViewport.getAttribute('aria-label')
-        assert.ok(
-          zoomedAriaLabel && locale.viewportLabelPattern.test(zoomedAriaLabel),
-          `${scenarioName} (${locale.code}): zoomed lightbox viewport must have a localized aria-label, got ${JSON.stringify(zoomedAriaLabel)}`,
-        )
+        await expect(dialog.getByRole('region', { name: locale.viewportName, exact: true })).toBeVisible()
+        const zoomedViewportLangState = await dialogViewport.evaluate((el) => {
+          const labelId = el.getAttribute('aria-labelledby')
+          const labelEl = labelId ? document.getElementById(labelId) : null
+          const prefixEl = labelEl ? labelEl.querySelector(':scope > span') : null
+          const expandedImg = el.querySelector('img')
+          return {
+            uiLang: document.documentElement.lang,
+            viewportAttrLang: el.getAttribute('lang'),
+            viewportAriaLabel: el.getAttribute('aria-label'),
+            labelHidden: labelEl ? labelEl.hidden : false,
+            labelAttrLang: labelEl ? labelEl.getAttribute('lang') : 'missing',
+            labelEffectiveLang: labelEl ? labelEl.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+            prefixAttrLang: prefixEl ? prefixEl.getAttribute('lang') : 'missing',
+            prefixText: prefixEl ? prefixEl.textContent : null,
+            imgEffectiveLang: expandedImg ? expandedImg.closest('[lang]')?.getAttribute('lang') ?? null : 'missing',
+          }
+        })
+        assert.equal(zoomedViewportLangState.viewportAttrLang, null, `${scenarioName} (${locale.code}): zoomed viewport must omit lang: ${JSON.stringify(zoomedViewportLangState)}`)
+        assert.equal(zoomedViewportLangState.viewportAriaLabel, null, `${scenarioName} (${locale.code}): zoomed viewport must use aria-labelledby: ${JSON.stringify(zoomedViewportLangState)}`)
+        assert.equal(zoomedViewportLangState.labelHidden, true, `${scenarioName} (${locale.code}): zoomed viewport label span must be hidden: ${JSON.stringify(zoomedViewportLangState)}`)
+        assert.equal(zoomedViewportLangState.labelAttrLang, null, `${scenarioName} (${locale.code}): zoomed viewport label outer span must omit lang: ${JSON.stringify(zoomedViewportLangState)}`)
+        assert.equal(zoomedViewportLangState.labelEffectiveLang, 'zh-CN', `${scenarioName} (${locale.code}): zoomed viewport source caption must inherit lang='zh-CN': ${JSON.stringify(zoomedViewportLangState)}`)
+        assert.equal(zoomedViewportLangState.prefixAttrLang, zoomedViewportLangState.uiLang, `${scenarioName} (${locale.code}): zoomed viewport prefix must carry active UI lang: ${JSON.stringify(zoomedViewportLangState)}`)
+        assert.equal(zoomedViewportLangState.prefixText, locale.viewportPrefix, `${scenarioName} (${locale.code}): zoomed viewport prefix text mismatch: ${JSON.stringify(zoomedViewportLangState)}`)
+        assert.equal(zoomedViewportLangState.imgEffectiveLang, 'zh-CN', `${scenarioName} (${locale.code}): zoomed expanded img must inherit lang='zh-CN': ${JSON.stringify(zoomedViewportLangState)}`)
         await expect(dialogViewport).toHaveClass(/\bfocus-ring\b/)
         await expect(dialogViewport).toHaveClass(/\bfocus-ring-inset\b/)
         const zoomPressed = await readToggleSnapshot(dialogZoomBtn)
