@@ -7132,6 +7132,186 @@ async function main() {
     await desktopFoldContext.close()
     pass('mobile homepage fits above the fold at 390x844 and 375x812 in EN and ZH with 100% visible footer, 44px coarse social targets, and unchanged 1280x800 desktop layout')
 
+    // Responsive Section h2 hierarchy on /resume and /research across 390x844 (mobile),
+    // 360x800 (narrow mobile overflow/wrapping), and 1280x800 (desktop left rail) in light/dark and EN/ZH.
+    for (const theme of ['light', 'dark']) {
+      for (const viewport of [
+        { name: 'mobile', width: 390, height: 844 },
+        { name: 'desktop', width: 1280, height: 800 },
+      ]) {
+        const sectionContext = await browser.newContext({
+          viewport: { width: viewport.width, height: viewport.height },
+          colorScheme: theme,
+        })
+        await sectionContext.addInitScript((savedTheme) => {
+          localStorage.setItem('theme', savedTheme)
+        }, theme)
+        const sectionPage = await newPage(sectionContext)
+        collectBrowserErrors(sectionPage, errors)
+
+        for (const route of ['/resume', '/research']) {
+          await sectionPage.goto(`${baseURL}${route}`, { waitUntil: 'networkidle' })
+          const langToggle = languageControls(sectionPage)
+
+          for (const language of ['en', 'zh']) {
+            await langToggle[language].click()
+            await expect(sectionPage.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en' : 'zh-CN')
+            if (theme === 'dark') {
+              await expect(sectionPage.locator('html')).toHaveClass(/\bdark\b/)
+            } else {
+              await expect(sectionPage.locator('html')).not.toHaveClass(/\bdark\b/)
+            }
+            await sectionPage.evaluate(() => document.fonts.ready)
+
+            const label = `section-hierarchy${route}/${viewport.name}/${theme}/${language}`
+            const metrics = await sectionPage.evaluate(() => {
+              const probe = (className) => {
+                const el = document.createElement('span')
+                el.className = className
+                el.style.position = 'absolute'
+                el.style.visibility = 'hidden'
+                document.body.appendChild(el)
+                const color = getComputedStyle(el).color
+                el.remove()
+                return color
+              }
+              const foregroundColor = probe('text-foreground')
+              const mutedColor = probe('text-muted-foreground')
+              const sections = Array.from(document.querySelectorAll('main section')).map((section) => {
+                const h2 = section.querySelector(':scope > h2')
+                const content = section.querySelector(':scope > div')
+                const h3s = Array.from(section.querySelectorAll('h3')).map((h3) => {
+                  const cs = getComputedStyle(h3)
+                  return { fontSize: parseFloat(cs.fontSize), fontWeight: cs.fontWeight }
+                })
+                const dts = Array.from(section.querySelectorAll('dt')).map((dt) => {
+                  const cs = getComputedStyle(dt)
+                  return {
+                    fontSize: parseFloat(cs.fontSize),
+                    fontWeight: cs.fontWeight,
+                    color: cs.color,
+                  }
+                })
+                const sectionCs = getComputedStyle(section)
+                const h2Cs = h2 ? getComputedStyle(h2) : null
+                const h2Rect = h2 ? h2.getBoundingClientRect() : null
+                const contentRect = content ? content.getBoundingClientRect() : null
+                return {
+                  headingText: (h2?.textContent || '').trim(),
+                  rowGap: parseFloat(sectionCs.rowGap),
+                  h2FontSize: h2Cs ? parseFloat(h2Cs.fontSize) : 0,
+                  h2FontWeight: h2Cs ? h2Cs.fontWeight : null,
+                  h2Color: h2Cs ? h2Cs.color : null,
+                  h2Rect: h2Rect
+                    ? { top: h2Rect.top, bottom: h2Rect.bottom, left: h2Rect.left, right: h2Rect.right, height: h2Rect.height }
+                    : null,
+                  contentRect: contentRect
+                    ? { top: contentRect.top, bottom: contentRect.bottom, left: contentRect.left, right: contentRect.right }
+                    : null,
+                  h3s,
+                  dts,
+                }
+              })
+              return {
+                innerWidth: window.innerWidth,
+                scrollWidth: document.documentElement.scrollWidth,
+                foregroundColor,
+                mutedColor,
+                sections,
+              }
+            })
+
+            assert.ok(
+              metrics.scrollWidth <= metrics.innerWidth + 1,
+              `${label}: unexpected horizontal overflow (${metrics.scrollWidth} > ${metrics.innerWidth})`,
+            )
+            assert.notEqual(
+              metrics.foregroundColor,
+              metrics.mutedColor,
+              `${label}: foreground and muted-foreground tokens must be distinct`,
+            )
+            const expectedCount = route === '/resume' ? 4 : 1
+            assert.equal(metrics.sections.length, expectedCount, `${label}: expected ${expectedCount} Section blocks`)
+
+            for (const section of metrics.sections) {
+              assert.ok(section.h2Rect && section.contentRect, `${label}: missing h2 or content container for "${section.headingText}"`)
+              if (viewport.name === 'mobile') {
+                assert.equal(section.rowGap, 20, `${label}: "${section.headingText}" mobile rowGap expected 20px (gap-y-5), got ${section.rowGap}`)
+                assert.equal(section.h2FontSize, 18, `${label}: "${section.headingText}" mobile h2 fontSize expected 18px (text-lg), got ${section.h2FontSize}`)
+                assert.equal(section.h2FontWeight, '600', `${label}: "${section.headingText}" mobile h2 fontWeight expected 600 (font-semibold), got ${section.h2FontWeight}`)
+                assert.equal(section.h2Color, metrics.foregroundColor, `${label}: "${section.headingText}" mobile h2 must use foreground ink`)
+                assert.ok(
+                  section.contentRect.top >= section.h2Rect.bottom + 18,
+                  `${label}: "${section.headingText}" mobile h2 must stack above content with ~20px gap (h2.bottom=${section.h2Rect.bottom}, content.top=${section.contentRect.top})`,
+                )
+                for (const h3 of section.h3s) {
+                  assert.ok(
+                    section.h2FontSize > h3.fontSize,
+                    `${label}: "${section.headingText}" mobile h2 (${section.h2FontSize}px) must exceed h3 (${h3.fontSize}px)`,
+                  )
+                }
+                for (const dt of section.dts) {
+                  assert.ok(
+                    section.h2FontSize > dt.fontSize,
+                    `${label}: "${section.headingText}" mobile h2 (${section.h2FontSize}px) must exceed Skills dt (${dt.fontSize}px)`,
+                  )
+                  assert.equal(dt.fontSize, 14, `${label}: Skills dt fontSize expected 14px, got ${dt.fontSize}`)
+                  assert.equal(dt.color, metrics.mutedColor, `${label}: Skills dt must remain muted-foreground`)
+                }
+              } else {
+                assert.equal(section.h2FontSize, 14, `${label}: "${section.headingText}" desktop h2 fontSize expected 14px (md:text-sm), got ${section.h2FontSize}`)
+                assert.equal(section.h2FontWeight, '500', `${label}: "${section.headingText}" desktop h2 fontWeight expected 500 (md:font-medium), got ${section.h2FontWeight}`)
+                assert.equal(section.h2Color, metrics.mutedColor, `${label}: "${section.headingText}" desktop h2 must stay muted-foreground in the left rail`)
+                assert.ok(
+                  section.h2Rect.right <= section.contentRect.left + 1,
+                  `${label}: "${section.headingText}" desktop h2 must sit in left rail (h2.right=${section.h2Rect.right}, content.left=${section.contentRect.left})`,
+                )
+              }
+            }
+          }
+        }
+
+        await sectionContext.close()
+      }
+    }
+
+    // Narrow 360px mobile check: ensure long headings like "Research Experience" do not overflow or wrap awkwardly.
+    const narrowSectionContext = await browser.newContext({ viewport: { width: 360, height: 800 } })
+    const narrowSectionPage = await newPage(narrowSectionContext)
+    collectBrowserErrors(narrowSectionPage, errors)
+    await narrowSectionPage.goto(`${baseURL}/resume`, { waitUntil: 'networkidle' })
+    await narrowSectionPage.evaluate(() => document.fonts.ready)
+    const narrowResumeMetrics = await narrowSectionPage.evaluate(() => {
+      const headings = Array.from(document.querySelectorAll('main section > h2')).map((h2) => {
+        const r = h2.getBoundingClientRect()
+        const cs = getComputedStyle(h2)
+        return {
+          text: (h2.textContent || '').trim(),
+          height: r.height,
+          lineHeight: parseFloat(cs.lineHeight),
+          left: r.left,
+          right: r.right,
+        }
+      })
+      return {
+        innerWidth: window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        headings,
+      }
+    })
+    assert.ok(
+      narrowResumeMetrics.scrollWidth <= narrowResumeMetrics.innerWidth + 1,
+      `360px /resume: horizontal overflow (${narrowResumeMetrics.scrollWidth} > ${narrowResumeMetrics.innerWidth})`,
+    )
+    for (const h of narrowResumeMetrics.headings) {
+      assert.ok(
+        h.height <= h.lineHeight * 1.5,
+        `360px /resume: section heading "${h.text}" wrapped unexpectedly (height=${h.height}, lineHeight=${h.lineHeight})`,
+      )
+    }
+    await narrowSectionContext.close()
+    pass('Section h2 headings are promoted on mobile (18px semibold foreground, 20px gap) and preserved in the 14px muted left rail on desktop across /resume and /research in light/dark and EN/ZH')
+
     assert.deepEqual(errors, [], 'uncaught browser errors')
     pass('no uncaught browser errors')
     console.log(`${passed.length} browser checks passed against ${baseURL}`)
