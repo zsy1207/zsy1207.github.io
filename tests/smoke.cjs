@@ -2282,7 +2282,7 @@ async function main() {
     pass('mobile menu closes after navigation')
 
     await menuButton.click()
-    await page.locator('main h1').click()
+    await page.locator('.mobile-navigation-scrim').click({ position: { x: 10, y: 700 } })
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')
     pass('mobile menu closes on outside pointer interaction')
 
@@ -3214,18 +3214,38 @@ async function main() {
 
         await menuBtnLocator.click()
         await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
+        await expect(desktopBreakpointPage.locator('.mobile-navigation-scrim')).toHaveAttribute('data-state', 'open')
         await expect.poll(() => desktopBreakpointPage.evaluate(() => document.getElementById('mobile-navigation').getBoundingClientRect().height)).toBeGreaterThan(0)
+        await expect.poll(() => desktopBreakpointPage.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.mobile-navigation-scrim')).opacity))).toBe(1)
         const drawerMetrics = await desktopBreakpointPage.evaluate(() => {
           const headerBar = document.querySelector('header > div')
           const drawer = document.getElementById('mobile-navigation')
+          const scrimEl = document.querySelector('.mobile-navigation-scrim')
+          const scrimStyle = getComputedStyle(scrimEl)
+          const scrimRect = scrimEl.getBoundingClientRect()
+          const drawerRect = drawer.getBoundingClientRect()
+          const clickX = Math.round(window.innerWidth / 2)
+          const clickY = Math.min(window.innerHeight - 20, Math.ceil(drawerRect.bottom) + 24)
+          const hitEl = document.elementFromPoint(clickX, clickY)
           const links = Array.from(drawer.querySelectorAll('a')).map((a) => {
             const r = a.getBoundingClientRect()
             return { text: a.innerText.trim(), top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }
           })
           return {
             headerBarBottom: headerBar.getBoundingClientRect().bottom,
-            drawerTop: drawer.getBoundingClientRect().top,
-            drawerHeight: drawer.getBoundingClientRect().height,
+            drawerTop: drawerRect.top,
+            drawerBottom: drawerRect.bottom,
+            drawerHeight: drawerRect.height,
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight,
+            scrimWidth: scrimRect.width,
+            scrimHeight: scrimRect.height,
+            scrimDisplay: scrimStyle.display,
+            scrimVisibility: scrimStyle.visibility,
+            scrimPointerEvents: scrimStyle.pointerEvents,
+            clickX,
+            clickY,
+            hitIsScrim: hitEl === scrimEl,
             linkCount: links.length,
             links,
           }
@@ -3234,8 +3254,52 @@ async function main() {
           drawerMetrics.drawerTop >= drawerMetrics.headerBarBottom - 1 && drawerMetrics.drawerHeight > 0 && drawerMetrics.linkCount === 5,
           `${label}: #mobile-navigation drawer should open cleanly below header bar ${JSON.stringify(drawerMetrics)}`,
         )
+        assert.notEqual(drawerMetrics.scrimDisplay, 'none', `${label}: backdrop scrim should stay rendered under 200% enlarged text`)
+        assert.equal(drawerMetrics.scrimVisibility, 'visible', `${label}: backdrop scrim should be visible when drawer is open under 200% enlarged text`)
+        assert.equal(drawerMetrics.scrimPointerEvents, 'auto', `${label}: backdrop scrim should be interactive when drawer is open under 200% enlarged text`)
+        assert.ok(
+          drawerMetrics.scrimHeight >= drawerMetrics.viewportHeight - 1 && drawerMetrics.scrimWidth >= drawerMetrics.viewportWidth - 1,
+          `${label}: backdrop scrim should cover the full viewport under 200% enlarged text ${JSON.stringify(drawerMetrics)}`,
+        )
+        assert.ok(
+          drawerMetrics.hitIsScrim,
+          `${label}: backdrop scrim should intercept pointer hits below the open drawer ${JSON.stringify(drawerMetrics)}`,
+        )
+
+        await desktopBreakpointPage.evaluate(() => {
+          const main = document.getElementById('main-content')
+          window.__scrimInterceptMainEvents = []
+          const record = (ev) => { window.__scrimInterceptMainEvents.push(ev.type) }
+          window.__scrimInterceptCleanup = () => {
+            for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+              main.removeEventListener(type, record, true)
+            }
+          }
+          for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+            main.addEventListener(type, record, true)
+          }
+        })
+        await desktopBreakpointPage.mouse.click(drawerMetrics.clickX, drawerMetrics.clickY, { delay: 50 })
+        await expect(menuBtnLocator).toHaveAttribute('aria-expanded', 'false')
+        await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
+        await expect(desktopBreakpointPage.locator('.mobile-navigation-scrim')).toHaveAttribute('data-state', 'closed')
+        await expect.poll(() => desktopBreakpointPage.evaluate(() => document.getElementById('mobile-navigation').getBoundingClientRect().height)).toBe(0)
+        const leakedMainEvents = await desktopBreakpointPage.evaluate(() => {
+          const events = window.__scrimInterceptMainEvents.slice()
+          window.__scrimInterceptCleanup?.()
+          return events
+        })
+        assert.deepEqual(
+          leakedMainEvents,
+          [],
+          `${label}: clicking backdrop scrim should close drawer without leaking pointer or click events to #main-content`,
+        )
+
+        await menuBtnLocator.click()
+        await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
         await desktopBreakpointPage.keyboard.press('Escape')
         await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
+        await expect(desktopBreakpointPage.locator('.mobile-navigation-scrim')).toHaveAttribute('data-state', 'closed')
         // The closed state precedes the end of the grid transition. Measure the next locale only after collapse.
         await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveCSS('height', '0px')
       }
@@ -3272,8 +3336,12 @@ async function main() {
     await expect(resizeMenuBtn).toBeVisible()
     await resizeMenuBtn.click()
     await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'open')
+    await expect(desktopBreakpointPage.locator('.mobile-navigation-scrim')).toHaveAttribute('data-state', 'open')
+    await expect.poll(() => desktopBreakpointPage.evaluate(() => getComputedStyle(document.querySelector('.mobile-navigation-scrim')).display)).not.toBe('none')
     await zoomStyleHandle.evaluate((el) => el.remove())
     await expect(desktopBreakpointPage.locator('#mobile-navigation')).toHaveAttribute('data-state', 'closed')
+    await expect(desktopBreakpointPage.locator('.mobile-navigation-scrim')).toHaveAttribute('data-state', 'closed')
+    await expect.poll(() => desktopBreakpointPage.evaluate(() => getComputedStyle(document.querySelector('.mobile-navigation-scrim')).display)).toBe('none')
     await expect(resizeMenuBtn).toBeHidden()
     await expect(desktopBreakpointPage.locator('header > div > nav')).toBeVisible()
     pass('1024x768, 1280x800, and 1440x900 viewports at 200% text resize fall back to mobile drawer without overlap or overflow and close on return to 100%')
@@ -5446,12 +5514,16 @@ async function main() {
       const mobileCanvasBg = await mobileForcedPage.evaluate(() => getComputedStyle(document.body).backgroundColor)
       const mobileActiveStyle = await mobileForcedPage.locator('#mobile-navigation a[aria-current="page"]').evaluate((el) => {
         const computed = getComputedStyle(el)
+        const before = getComputedStyle(el, '::before')
         return {
           borderTopWidth: computed.borderTopWidth,
           borderTopStyle: computed.borderTopStyle,
           borderTopColor: computed.borderTopColor,
           backgroundColor: computed.backgroundColor,
           color: computed.color,
+          cueBorderLeftWidth: before.borderLeftWidth,
+          cueBorderLeftStyle: before.borderLeftStyle,
+          cueBorderLeftColor: before.borderLeftColor,
         }
       })
       const mobileInactiveStyle = await mobileForcedPage.locator('#mobile-navigation a:not([aria-current="page"])').first().evaluate((el) => {
@@ -5467,6 +5539,9 @@ async function main() {
       assert.equal(mobileActiveStyle.borderTopWidth, '2px', `forced-colors ${colorScheme} mobile nav: active link has 2px border`)
       assert.equal(mobileActiveStyle.borderTopStyle, 'solid', `forced-colors ${colorScheme} mobile nav: active link has solid border`)
       assert.notEqual(mobileActiveStyle.borderTopColor, mobileInactiveStyle.borderTopColor, `forced-colors ${colorScheme} mobile nav: active link border color differs from inactive link`)
+      assert.equal(mobileActiveStyle.cueBorderLeftWidth, '2px', `forced-colors ${colorScheme} mobile nav: active cue has 2px left bar`)
+      assert.equal(mobileActiveStyle.cueBorderLeftStyle, 'solid', `forced-colors ${colorScheme} mobile nav: active cue has solid left bar`)
+      assert.equal(mobileActiveStyle.cueBorderLeftColor, mobileActiveStyle.borderTopColor, `forced-colors ${colorScheme} mobile nav: active cue maps to Highlight`)
       const mobileActiveContrast = computeForcedColorsContrast(mobileActiveStyle.color, mobileActiveStyle.backgroundColor, mobileCanvasBg)
       assert.ok(
         mobileActiveContrast >= 4.5,
@@ -7452,6 +7527,132 @@ async function main() {
       await scaleContext.close()
     }
     pass('homepage mobile h1 scales smoothly from >=30px at 320px/360px/390px to 48px at 640px with single-line EN at 360px/390px and no horizontal overflow in EN or ZH')
+
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+    ]) {
+      for (const theme of ['light', 'dark']) {
+        const drawerCtx = await browser.newContext({ viewport, colorScheme: theme })
+        await drawerCtx.addInitScript((savedTheme) => {
+          localStorage.setItem('theme', savedTheme)
+          localStorage.setItem('language', 'en')
+        }, theme)
+        const drawerPage = await newPage(drawerCtx)
+        collectBrowserErrors(drawerPage, errors)
+        await drawerPage.goto(`${baseURL}/`, { waitUntil: 'networkidle' })
+        if (theme === 'dark') {
+          await expect(drawerPage.locator('html')).toHaveClass(/\bdark\b/)
+        } else {
+          await expect(drawerPage.locator('html')).not.toHaveClass(/\bdark\b/)
+        }
+
+        const label = `mobile drawer ${viewport.width}x${viewport.height} ${theme}`
+        const openBtn = drawerPage.getByRole('button', { name: 'Open menu', exact: true })
+        const drawer = drawerPage.locator('#mobile-navigation')
+        const scrim = drawerPage.locator('.mobile-navigation-scrim')
+
+        await expect(drawer).toHaveAttribute('data-state', 'closed')
+        await expect(scrim).toHaveAttribute('data-state', 'closed')
+        await expect(scrim).toHaveAttribute('aria-hidden', 'true')
+
+        await openBtn.click()
+        await expect(drawer).toHaveAttribute('data-state', 'open')
+        await expect(scrim).toHaveAttribute('data-state', 'open')
+        await expect.poll(() => drawerPage.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.mobile-navigation-scrim')).opacity))).toBe(1)
+
+        const metrics = await drawerPage.evaluate(() => {
+          const probe = (colorExpr) => {
+            const el = document.createElement('span')
+            el.style.color = colorExpr
+            document.body.appendChild(el)
+            const resolved = getComputedStyle(el).color
+            el.remove()
+            return resolved
+          }
+          const headerEl = document.querySelector('header.site-header')
+          const surfaceEl = document.querySelector('#mobile-navigation > div > div')
+          const scrimEl = document.querySelector('.mobile-navigation-scrim')
+          const activeLink = document.querySelector('#mobile-navigation a[aria-current="page"]')
+          const inactiveLink = document.querySelector('#mobile-navigation a:not([aria-current="page"])')
+          const headerStyle = getComputedStyle(headerEl)
+          const surfaceStyle = getComputedStyle(surfaceEl)
+          const scrimStyle = getComputedStyle(scrimEl)
+          const activeBefore = getComputedStyle(activeLink, '::before')
+          const inactiveBefore = getComputedStyle(inactiveLink, '::before')
+          return {
+            bodyBg: getComputedStyle(document.body).backgroundColor,
+            surfaceBg: surfaceStyle.backgroundColor,
+            surfaceBorderBottomWidth: surfaceStyle.borderBottomWidth,
+            surfaceBorderBottomStyle: surfaceStyle.borderBottomStyle,
+            surfaceBorderBottomColor: surfaceStyle.borderBottomColor,
+            expectedPopover: probe('hsl(var(--popover) / 0.98)'),
+            expectedRuleStrong: probe('hsl(var(--rule-strong))'),
+            expectedAccentInk: probe('hsl(var(--accent-ink))'),
+            headerZIndex: Number(headerStyle.zIndex),
+            scrimZIndex: Number(scrimStyle.zIndex),
+            scrimPosition: scrimStyle.position,
+            scrimBg: scrimStyle.backgroundColor,
+            scrimVisibility: scrimStyle.visibility,
+            scrimPointerEvents: scrimStyle.pointerEvents,
+            scrimTabIndex: scrimEl.tabIndex,
+            drawerBottom: document.getElementById('mobile-navigation').getBoundingClientRect().bottom,
+            activeCueContent: activeBefore.content,
+            activeCueWidth: activeBefore.borderLeftWidth,
+            activeCueStyle: activeBefore.borderLeftStyle,
+            activeCueColor: activeBefore.borderLeftColor,
+            inactiveCueContent: inactiveBefore.content,
+          }
+        })
+
+        assert.equal(metrics.surfaceBg, metrics.expectedPopover, `${label}: drawer surface should use --popover/[0.98], got ${metrics.surfaceBg}`)
+        if (theme === 'dark') {
+          assert.notEqual(metrics.surfaceBg, metrics.bodyBg, `${label}: dark drawer surface should elevate above --background`)
+        }
+        assert.equal(metrics.surfaceBorderBottomWidth, '1px', `${label}: drawer bottom border width`)
+        assert.equal(metrics.surfaceBorderBottomStyle, 'solid', `${label}: drawer bottom border style`)
+        assert.equal(metrics.surfaceBorderBottomColor, metrics.expectedRuleStrong, `${label}: drawer bottom border should use --rule-strong`)
+        assert.equal(metrics.scrimPosition, 'fixed', `${label}: scrim position`)
+        assert.ok(metrics.scrimZIndex < metrics.headerZIndex, `${label}: scrim z-index (${metrics.scrimZIndex}) must sit below header (${metrics.headerZIndex})`)
+        assert.equal(metrics.scrimVisibility, 'visible', `${label}: scrim visible when open`)
+        assert.equal(metrics.scrimPointerEvents, 'auto', `${label}: scrim interactive when open`)
+        assert.ok(metrics.scrimTabIndex < 0, `${label}: scrim must not be keyboard focusable`)
+        const scrimRgba = parseRgba(metrics.scrimBg)
+        assert.ok(scrimRgba && scrimRgba[3] > 0 && scrimRgba[3] < 1, `${label}: scrim background should be semi-transparent, got ${metrics.scrimBg}`)
+        assert.notEqual(metrics.activeCueContent, 'none', `${label}: active mobile link should render ::before cue`)
+        assert.equal(metrics.activeCueWidth, '2px', `${label}: active mobile link cue should be 2px wide`)
+        assert.equal(metrics.activeCueStyle, 'solid', `${label}: active mobile link cue should be solid`)
+        assert.equal(metrics.activeCueColor, metrics.expectedAccentInk, `${label}: active mobile link cue should use --accent-ink`)
+        assert.equal(metrics.inactiveCueContent, 'none', `${label}: inactive mobile link should not render ::before cue`)
+
+        const clickY = Math.min(viewport.height - 20, Math.ceil(metrics.drawerBottom) + 40)
+        await scrim.click({ position: { x: 20, y: clickY } })
+        await expect(drawer).toHaveAttribute('data-state', 'closed')
+        await expect(scrim).toHaveAttribute('data-state', 'closed')
+
+        await openBtn.click()
+        await expect(drawer).toHaveAttribute('data-state', 'open')
+        await drawerPage.keyboard.press('Escape')
+        await expect(drawer).toHaveAttribute('data-state', 'closed')
+        await expect(scrim).toHaveAttribute('data-state', 'closed')
+        await expect(openBtn).toBeFocused()
+
+        await openBtn.click()
+        await expect(scrim).toHaveAttribute('data-state', 'open')
+        await drawerPage.emulateMedia({ media: 'print' })
+        const printScrimDisplay = await scrim.evaluate((el) => getComputedStyle(el).display)
+        assert.equal(printScrimDisplay, 'none', `${label}: scrim must be hidden in print media`)
+        await drawerPage.emulateMedia({ media: 'screen' })
+
+        await drawerPage.setViewportSize({ width: 1024, height: 800 })
+        await expect(drawer).toHaveAttribute('data-state', 'closed')
+        const desktopScrimDisplay = await scrim.evaluate((el) => getComputedStyle(el).display)
+        assert.equal(desktopScrimDisplay, 'none', `${label}: scrim must be hidden at min-width 64rem (1024px)`)
+
+        await drawerCtx.close()
+      }
+    }
+    pass('mobile drawer uses elevated --popover surface, --rule-strong bottom border, z-40 backdrop scrim, and 2px --accent-ink active cue at 390x844 and 768x1024 in light and dark modes')
 
     // Responsive Section h2 hierarchy on /resume and /research across 390x844 (mobile),
     // 360x800 (narrow mobile overflow/wrapping), and 1280x800 (desktop left rail) in light/dark and EN/ZH.
