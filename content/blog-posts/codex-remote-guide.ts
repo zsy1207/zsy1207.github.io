@@ -4,6 +4,8 @@ import type { BlogPost } from "./types"
 const CODEX_REMOTE_HPC_GUIDE_SOURCE = [
   "# Codex APP 远程连接HPC指南",
   "",
+  "> **本文已过时。** 以下配置和步骤仅供历史参考，请不要直接照做。",
+  "",
   "## 全文总结",
   "",
   "![Codex APP 远程连接HPC指南全文总结](/blog/blog1.webp)",
@@ -220,8 +222,8 @@ export const codexRemoteHpcGuidePost: BlogPost = {
   date: "2026-04-17",
   tags: ["experience", "expression"],
   excerpt: {
-    en: "From SSH keys and port forwarding to Codex remote access, this guide turns the original notes into a cleaner HPC workflow walkthrough.",
-    zh: "从密钥登录、端口转发到 Codex 远程连接，将原始使用笔记整理成一篇更清晰的 HPC 远程工作流指南。",
+    en: "Outdated guide. From SSH keys and port forwarding to Codex remote access, this guide turns the original notes into a cleaner HPC workflow walkthrough.",
+    zh: "本文已过时。从密钥登录、端口转发到 Codex 远程连接，将原始使用笔记整理成一篇更清晰的 HPC 远程工作流指南。",
   },
   contentLanguage: "zh",
   socialImage: "/blog/blog1.png",
